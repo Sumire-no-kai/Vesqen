@@ -29,6 +29,17 @@ Worker 以 Stripe 的每笔付款为准，在 D1 里记一条购买记录。激�
 - 全额退款或拒付后，记录标为作废；退款通知先于付款通知到达时同样生效，沿用迁移 0004 的付款作废表。部分退款不作废。
 - 保存：内部购买编号（随机）、Checkout Session 编号、PaymentIntent 编号、时间、状态、激活码指纹和代数，以及绑定的 Google 账号指纹（可选）。不保存邮箱、姓名、地址或 IP。
 
+## 销售地区
+
+所有者 2026-12-09 决定：2.0.0 首发不向欧盟、欧洲经济区和英国销售，原因见 MONETIZATION.md 的“2026-12-09 #277 设计决定”。Stripe Managed Payments 没有按国家限制购买的设置，所以在两处挡：
+
+- **购买入口**：官网和 App 的购买按钮先经过 vesqen-api 的跳转地址。Worker 按 Cloudflare 判断的连接国家（`CF-IPCountry`）决定：名单内的转到官网“目前不在您所在的地区销售”的说明，其他的转到 Payment Link。国家信号没有、未知或是 Tor 时放行，交给下一步。Payment Link 的地址是公开的，这一步只挡正常访问。
+- **付款通知兜底**：付款通知到达时，Worker 读取 Checkout Session 的账单国家和付款方式的发卡国，需要时向 Stripe 取回。任一在名单内，就全额退款并把这笔购买标为作废，不发激活码。判断结果不保存。
+- **名单**：欧盟 27 国（AT BE BG CY CZ DE DK EE ES FI FR GR HR HU IE IT LT LU LV MT NL PL PT RO SE SI SK），有单独代码的欧盟地区（AX GF GP MQ RE YT MF），欧洲经济区的 IS LI NO，以及英国 GB。与 SkyLink 的名单一致，只在 Worker 里放一份，附单元测试。
+- 只在购买时检查。已经激活的安装到这些地区使用不受影响，兑换和找回也不按国家拒绝。
+- Stripe 受限密钥因此还需要读取 PaymentIntent 和付款方式、创建退款的权限。
+- 待定：未开售地区（欧盟、英国，以及 Link 不支持的中国大陆等）的 GitHub 版用户试用结束后怎么处理；Vesqen 在其他地区收费后，欧盟境内的免费分发是否算《网络弹性法》所说的商业活动。
+
 ## 激活码
 
 - 16 个字符，分 4 组，例如 `K7QM-2X9D-4PH3-VNA6`。字符集是 Crockford base32，不含 I、L、O、U。
@@ -128,7 +139,7 @@ Worker 以 Stripe 的每笔付款为准，在 D1 里记一条购买记录。激�
 
 ## 所有者要做的设置
 
-- Stripe 测试环境：Payment Link（数量固定为 1，价格设成含税）、指向测试 Worker 的 webhook、只能读取 Checkout Session 的受限密钥。
+- Stripe 测试环境：Payment Link（数量固定为 1，价格设成含税）、指向测试 Worker 的 webhook、受限密钥（读取 Checkout Session、PaymentIntent 和付款方式，创建退款）。
 - `wrangler login` 后部署测试用的 Worker、D1 和签名 Worker。每次部署前先确认。
 - 生成许可证签名密钥（测试和正式）以及 `CODE_KEY`、`SUBJECT_KEY`，并备份。
 - Google Cloud：新建 Vesqen 项目、网页类型的 OAuth 客户端和同意屏幕。
