@@ -1,5 +1,9 @@
 # Activation codes
 
+Being replaced: before sales open, the #277 design in [LICENSES.md](LICENSES.md) (draft of
+2026-12-09) replaces these pre-signed codes with 16-character purchase codes redeemed once for
+installation-bound licenses. This page describes the code that exists today.
+
 Website purchases unlock the GitHub build with an activation code (#120). The decisions behind
 this, the purchase flow and the Stripe constraints are in [MONETIZATION.md](MONETIZATION.md);
 this page is the technical record. The Play build never takes codes; it sells through Google Play.
