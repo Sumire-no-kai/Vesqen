@@ -215,7 +215,10 @@
 1. **Play 账号主体**：个人账号（接受公开地址），还是组织账号（需要 D-U-N-S 编号、组织电话和组织网站）。决定之后再建立 Play 付款资料。
 2. **防滥用方案**：已决定采用上面的纯客户端计时（#432 Q12）。
 3. **Google 组件的披露**：确认 Billing 带入的 Google 日志组件会发送什么，更新隐私政策和数据安全表单（#48）。
-4. **价格和各国定价**，以及 Stripe 价格是否含税。建议含税，用户看到的就是最终价格。
+4. **价格**（2026-12-09 所有者决定）：US$9.99，含税。用美元标价，不按地区分别定价，首发不设优惠；Managed Payments 默认开启 Adaptive Pricing，付款页按买家所在地换算成当地货币显示。
+   - 所有者先考虑 US$8.99。2.0.0 之后最先加入的高级功能是 DSP（参数均衡器、crossfeed、交叉淡入淡出），不需要 DAC 也能用，所以定为 9.99。对外不承诺 DSP 的上线时间。
+   - Stripe 的价格必须设成含税（`tax_behavior: inclusive`，或在 Dashboard 的税务设置里打开 Include tax in prices）。不设置时，Managed Payments 默认在标价之上另外加税（[设置说明](https://docs.stripe.com/payments/managed-payments/set-up)，2026-12-09 核对）。
+   - 按 2026-12-09 的 Stripe 澳洲费率估算（海外卡 3.5% + A$0.30，换汇 2%，Managed Payments 3.5%，合计每份约 US$1.10），每份到手约 US$7.2（欧盟按 20% 增值税）到 US$8.9（不征税的美国州）。退款不退手续费，每笔拒付另收 A$25（[价格页](https://stripe.com/au/payments/pricing)）。
 5. **离线行为**：已解锁用户在离线时必须能正常使用，依赖本地保存的权益。Play 版联网后再向 Play 核对，退款后收回解锁。
    - Play 版的退款政策：48 小时内由 Google 处理；之后按我们的政策，要和 GitHub 版的购买条款一致（第 8 条）。
 6. **两个渠道的说明**：两个渠道共用 application signing 身份，可以互相覆盖安装。发布页、官网和购买页说明 GitHub 版和 Play 版的区别，以及购买不通用。

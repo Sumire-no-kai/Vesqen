@@ -128,7 +128,7 @@ Worker 以 Stripe 的每笔付款为准，在 D1 里记一条购买记录。激�
 
 ## 所有者要做的设置
 
-- Stripe 测试环境：Payment Link（数量固定为 1）、指向测试 Worker 的 webhook、只能读取 Checkout Session 的受限密钥。
+- Stripe 测试环境：Payment Link（数量固定为 1，价格设成含税）、指向测试 Worker 的 webhook、只能读取 Checkout Session 的受限密钥。
 - `wrangler login` 后部署测试用的 Worker、D1 和签名 Worker。每次部署前先确认。
 - 生成许可证签名密钥（测试和正式）以及 `CODE_KEY`、`SUBJECT_KEY`，并备份。
 - Google Cloud：新建 Vesqen 项目、网页类型的 OAuth 客户端和同意屏幕。
@@ -138,5 +138,5 @@ Worker 以 Stripe 的每笔付款为准，在 D1 里记一条购买记录。激�
 
 ## 待定
 
-- 价格。定价后起草购买条款、退款政策和隐私政策的购买一节。
+- 购买条款、退款政策和隐私政策的购买一节。价格已定为 US$9.99 含税（2026-12-09，见 MONETIZATION.md），下一步起草，交所有者批准。
 - 中国大陆的购买渠道。
