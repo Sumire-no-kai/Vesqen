@@ -1,101 +1,87 @@
 package io.github.sumirenokai.vesqen.premium
 
 import android.content.Context
-import androidx.core.content.edit
+import android.util.AtomicFile
 import io.github.sumirenokai.vesqen.BuildConfig
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
+import java.io.File
+import java.io.FileNotFoundException
+import java.io.IOException
+import java.security.PublicKey
+import kotlinx.coroutines.CoroutineScope
+import org.json.JSONObject
 
-/**
- * The betas stay free, so their release builds take no codes: entry and links work only where the
- * build charges, or in debug builds that test the flow with the test key (#120).
- */
-internal fun createActivationCodes(context: Context, onChanged: () -> Unit): ActivationCodes? {
+internal fun createLicenseAccess(context: Context, scope: CoroutineScope, onChanged: () -> Unit): LicenseAccess? {
     if (!BuildConfig.DEBUG && !BuildConfig.PREMIUM_ENFORCED) return null
-    val revoked = context.assets.open("activation/revoked.txt").bufferedReader().useLines {
-        ActivationCodeVerifier.parseRevoked(it)
-    }
-    val verifier = ActivationCodeVerifier(ActivationKeys.trusted(includeTestKey = BuildConfig.DEBUG), revoked)
-    return ActivationCodeBook(AndroidKeptCodeStore(context), verifier, onChanged)
+    return LicenseBook(
+        scope = scope,
+        store = AndroidLicenseStore(context),
+        key = AndroidInstallationKey(),
+        verifier = LicenseVerifier(LicenseKeys.trusted(BuildConfig.LICENSE_TEST_KEY)),
+        redemption = BuildConfig.LICENSE_API_BASE_URL.takeIf(String::isNotEmpty)?.let {
+            HttpLicenseRedemption(HttpsLicenseTransport(it), BuildConfig.VERSION_NAME)
+        },
+        bundledRevocations = LicenseRevocations(), // No production licenses exist yet.
+        onChanged = onChanged,
+    )
 }
 
-internal object ActivationKeys {
-    const val TEST_KEY_ID = 0x81
+internal object LicenseKeys {
+    private val production = emptyMap<Int, PublicKey>()
 
-    /**
-     * Production keys, by key id. The owner generates each one offline (docs/ACTIVATION_CODES.md);
-     * none exists before 1.0. Old keys stay so codes already sold keep working.
-     */
-    private val production = mapOf<Int, String>()
-
-    /** Debug builds only. Its private key never signs codes that are sold. */
-    private const val TEST_KEY =
-        "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEF0tfhspwYJxvQ1R7vSJGx5J8YVNMJSfDYzkJlZVLLRtV1N9akqVnhp8UCUes/0UL7coS3zrN2Gb7Tg1UNKihTg=="
-
-    fun trusted(includeTestKey: Boolean) = buildMap {
-        production.forEach { (id, key) -> put(id, ActivationCodeVerifier.publicKey(key)) }
-        if (includeTestKey) put(TEST_KEY_ID, ActivationCodeVerifier.publicKey(TEST_KEY))
+    fun trusted(testConfig: String): Map<Int, PublicKey> {
+        val id = testConfig.substringBefore(':').toIntOrNull()?.takeIf { it in 1..255 } ?: return production
+        val key = LicenseCrypto.canonicalBase64(testConfig.substringAfter(':', ""))
+            ?.let(LicenseCrypto::publicKey) ?: return production
+        return if (id in production) production else production + (id to key)
     }
 }
 
-internal interface KeptCodeStore {
-    fun read(): String?
-    fun write(compact: String)
+internal data class KeptLicense(val code: String, val license: String, val remaining: Int)
+
+internal interface LicenseStore {
+    fun read(): KeptLicense?
+    fun write(license: KeptLicense)
 }
 
-/** The kept code, checked again at every start so a revocation in a later version takes effect. */
-internal class ActivationCodeBook(
-    private val store: KeptCodeStore,
-    private val verifier: ActivationCodeVerifier,
-    private val onChanged: () -> Unit,
-) : ActivationCodes {
-    private val mutableState = MutableStateFlow(stateOf(store.read()))
-    private val mutableResult = MutableStateFlow<ActivationResult?>(null)
-    override val state: StateFlow<ActivationState> = mutableState.asStateFlow()
-    override val lastResult: StateFlow<ActivationResult?> = mutableResult.asStateFlow()
+private class AndroidLicenseStore(context: Context) : LicenseStore {
+    private val file by lazy { AtomicFile(File(context.noBackupFilesDir, "license.json")) }
 
-    @Synchronized
-    override fun activate(text: String): ActivationResult {
-        val result = when (val outcome = verifier.check(text)) {
-            is ActivationCodeVerifier.Outcome.Genuine -> {
-                store.write(outcome.compact)
-                mutableState.value = ActivationState.Active(ActivationCodeVerifier.display(outcome.compact))
-                ActivationResult.ACTIVATED
+    override fun read(): KeptLicense? {
+        val bytes = try {
+            file.openRead().use { input ->
+                val buffer = ByteArray(1025)
+                var offset = 0
+                while (offset < buffer.size) {
+                    val count = input.read(buffer, offset, buffer.size - offset)
+                    if (count < 0) break
+                    offset += count
+                }
+                buffer.copyOf(offset)
             }
-            // A revoked code never replaces a working one.
-            is ActivationCodeVerifier.Outcome.Revoked -> ActivationResult.REVOKED
-            ActivationCodeVerifier.Outcome.Malformed -> ActivationResult.MALFORMED
-            ActivationCodeVerifier.Outcome.NotGenuine -> ActivationResult.NOT_GENUINE
+        } catch (_: FileNotFoundException) {
+            return null
         }
-        mutableResult.value = result
-        if (result == ActivationResult.ACTIVATED) onChanged()
-        return result
+        if (bytes.size > 1024) return null
+        val json = LicenseHttpResponse(200, bytes.toString(Charsets.UTF_8)).json() ?: return null
+        val code = (json.opt("code") as? String)?.let(PurchaseCode::normalize) ?: return null
+        val license = json.opt("license") as? String ?: return null
+        val remaining = (json.opt("remaining") as? Int)?.takeIf { it in 0..5 } ?: return null
+        return KeptLicense(code, license, remaining)
     }
 
-    private fun stateOf(kept: String?): ActivationState = when (val outcome = kept?.let(verifier::check)) {
-        is ActivationCodeVerifier.Outcome.Genuine -> ActivationState.Active(ActivationCodeVerifier.display(outcome.compact))
-        is ActivationCodeVerifier.Outcome.Revoked -> ActivationState.Revoked(ActivationCodeVerifier.display(outcome.compact))
-        // No code, or one this build no longer trusts (a debug test code in a release build).
-        else -> ActivationState.None
-    }
-}
-
-/**
- * Any app or page can open an activation link, with a code that may leak and be revoked later, so a
- * link never replaces a working code, and the Pro page then shows the kept one (#194 S3). Null when
- * the link was not used. The Pro page takes a typed code only while none works, so a working code
- * cannot be replaced at all yet; a way to enter another one is due before sales open (#194 B5).
- */
-internal fun ActivationCodes.activateFromLink(text: String): ActivationResult? =
-    if (state.value is ActivationState.Active) null else activate(text)
-
-private class AndroidKeptCodeStore(context: Context) : KeptCodeStore {
-    private val preferences = context.getSharedPreferences("activation", Context.MODE_PRIVATE)
-    override fun read(): String? = preferences.getString(KEY, null)
-    override fun write(compact: String) = preferences.edit { putString(KEY, compact) }
-
-    private companion object {
-        const val KEY = "code"
+    override fun write(license: KeptLicense) {
+        val bytes = JSONObject().put("code", license.code).put("license", license.license)
+            .put("remaining", license.remaining).toString().toByteArray(Charsets.UTF_8)
+        val stream = file.startWrite()
+        try {
+            stream.write(bytes)
+            stream.fd.sync()
+        } catch (failure: IOException) {
+            file.failWrite(stream)
+            throw failure
+        }
+        file.finishWrite(stream)
+        // AtomicFile reports some replacement failures through the file system, not an exception.
+        if (read() != license) throw IOException("License write did not persist")
     }
 }

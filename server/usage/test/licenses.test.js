@@ -53,8 +53,6 @@ test('invalid redeem bodies, timestamps, signatures, SPKI and codes change no ro
   const {env, code, redeem} = await setup(t);
   const install = installation();
   const invalid = [
-    [proof(code, install, now - 600001), 400, 'INVALID_REQUEST'],
-    [proof(code, install, now + 600001), 400, 'INVALID_REQUEST'],
     [proof(code, install, now, {signature:'wrong'}), 400, 'INVALID_REQUEST'],
     [proof(code, install, now, {publicKey:Buffer.alloc(91).toString('base64')}), 400, 'INVALID_SIGNATURE'],
     [proof(code, install, now, {publicKey:installation().publicKey}), 400, 'INVALID_SIGNATURE'],
@@ -69,6 +67,18 @@ test('invalid redeem bodies, timestamps, signatures, SPKI and codes change no ro
     assert.deepEqual(await response.json(), {error});
   }
   assert.equal(licenseRows(env).length, 0);
+});
+
+test('a clock skew response contains the server time and reserves no slot', async t => {
+  const {env, code, redeem} = await setup(t);
+  const install = installation();
+  for (const offset of [-600001, 600001]) {
+    const response = await redeem(proof(code, install, now + offset));
+    assert.equal(response.status, 400);
+    assert.deepEqual(await response.json(), {error:'CLOCK_SKEW', serverTime:now});
+  }
+  assert.equal(licenseRows(env).length, 0);
+  assert.equal((await redeem(proof(code, install, now - 600000))).status, 200);
 });
 
 test('sales and a fixed-key limiter short-circuit redemption before reading the body', async t => {

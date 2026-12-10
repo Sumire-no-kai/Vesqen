@@ -37,9 +37,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.sumirenokai.vesqen.R
-import io.github.sumirenokai.vesqen.premium.ActivationCodes
-import io.github.sumirenokai.vesqen.premium.ActivationResult
-import io.github.sumirenokai.vesqen.premium.ActivationState
+import io.github.sumirenokai.vesqen.premium.LicenseAccess
+import io.github.sumirenokai.vesqen.premium.LicenseResult
+import io.github.sumirenokai.vesqen.premium.LicenseState
 import io.github.sumirenokai.vesqen.premium.PremiumAccess
 import io.github.sumirenokai.vesqen.premium.PremiumState
 import io.github.sumirenokai.vesqen.ui.components.PaperCard
@@ -55,11 +55,11 @@ fun PremiumScreen(
     premiumAccess: PremiumAccess,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
-    activationCodes: ActivationCodes? = null,
+    licenseAccess: LicenseAccess? = null,
 ) {
     // Days left move with the date, so read the clock again whenever the page opens. A new
     // activation counts at once: Settings, kept under this page (#50), shows the same state.
-    val activation = activationCodes?.state?.collectAsStateWithLifecycle()?.value
+    val activation = licenseAccess?.state?.collectAsStateWithLifecycle()?.value
     LaunchedEffect(premiumAccess, activation) { premiumAccess.refresh() }
     val state by premiumAccess.state.collectAsStateWithLifecycle()
     Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
@@ -90,7 +90,9 @@ fun PremiumScreen(
                     )
                 }
             }
-            if (activationCodes != null) item { ActivationSection(activationCodes) }
+            if (licenseAccess != null && (licenseAccess.canRedeem || activation is LicenseState.Active ||
+                    activation == LicenseState.Revoked || activation == LicenseState.OtherInstallation)
+            ) item { ActivationSection(licenseAccess) }
         }
     }
 }
@@ -151,9 +153,10 @@ internal fun StrictOutputIntroductionDialog(
 
 /** #120: the GitHub build's activation code, kept visible so it can be copied for a new phone. */
 @Composable
-private fun ActivationSection(activationCodes: ActivationCodes) {
-    val activation by activationCodes.state.collectAsStateWithLifecycle()
-    val lastResult by activationCodes.lastResult.collectAsStateWithLifecycle()
+private fun ActivationSection(licenseAccess: LicenseAccess) {
+    val activation by licenseAccess.state.collectAsStateWithLifecycle()
+    val lastResult by licenseAccess.lastResult.collectAsStateWithLifecycle()
+    val redeeming by licenseAccess.redeeming.collectAsStateWithLifecycle()
     var input by rememberSaveable { mutableStateOf("") }
     Column(
         modifier = Modifier.padding(start = VesqenSpacing.lg, end = VesqenSpacing.lg, top = VesqenSpacing.lg),
@@ -164,8 +167,9 @@ private fun ActivationSection(activationCodes: ActivationCodes) {
             style = MaterialTheme.typography.titleLarge,
             modifier = Modifier.semantics { heading() },
         )
-        when (val current = activation) {
-            is ActivationState.Active -> {
+        val current = activation
+        when (current) {
+            is LicenseState.Active -> {
                 PaperCard {
                     SelectionContainer {
                         Text(
@@ -179,45 +183,48 @@ private fun ActivationSection(activationCodes: ActivationCodes) {
                 }
                 PremiumNote(stringResource(R.string.premium_activation_active))
             }
-            ActivationState.None, is ActivationState.Revoked -> {
-                if (current is ActivationState.Revoked) PremiumNote(stringResource(R.string.premium_activation_revoked))
-                OutlinedTextField(
-                    value = input,
-                    onValueChange = { input = it },
-                    label = { Text(stringResource(R.string.premium_activation_hint)) },
-                    keyboardOptions = KeyboardOptions(
-                        capitalization = KeyboardCapitalization.Characters,
-                        autoCorrectEnabled = false,
-                        keyboardType = KeyboardType.Ascii,
+            else -> Unit
+        }
+        if (licenseAccess.canRedeem && canEnterLicenseCode(current)) {
+            if (current == LicenseState.Revoked) PremiumNote(stringResource(R.string.premium_activation_revoked))
+            OutlinedTextField(
+                value = input,
+                onValueChange = { input = it },
+                label = { Text(stringResource(R.string.premium_activation_hint)) },
+                keyboardOptions = KeyboardOptions(
+                    capitalization = KeyboardCapitalization.Characters,
+                    autoCorrectEnabled = false,
+                    keyboardType = KeyboardType.Ascii,
+                ),
+                maxLines = 4,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("vesqen.premium.activation.input"),
+            )
+            Button(
+                onClick = { licenseAccess.redeem(input) },
+                enabled = input.isNotBlank() && !redeeming,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 52.dp)
+                    .testTag("vesqen.premium.activation.activate"),
+            ) { Text(stringResource(R.string.premium_activate)) }
+            lastResult?.takeIf { it != LicenseResult.ACTIVATED }?.let { result ->
+                Text(
+                    text = stringResource(
+                        when (result) {
+                            LicenseResult.MALFORMED -> R.string.premium_activation_malformed
+                            LicenseResult.NOT_GENUINE, LicenseResult.ACTIVATION_LIMIT, LicenseResult.RATE_LIMITED,
+                            LicenseResult.SERVICE_PAUSED, LicenseResult.SERVICE_UNAVAILABLE, LicenseResult.NETWORK,
+                            LicenseResult.INVALID_RESPONSE, LicenseResult.LOCAL_FAILURE -> R.string.premium_activation_not_genuine
+                            LicenseResult.REVOKED -> R.string.premium_activation_revoked
+                            LicenseResult.ACTIVATED -> R.string.premium_status_unlocked
+                        },
                     ),
-                    maxLines = 4,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("vesqen.premium.activation.input"),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.testTag("vesqen.premium.activation.error"),
                 )
-                Button(
-                    onClick = { activationCodes.activate(input) },
-                    enabled = input.isNotBlank(),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 52.dp)
-                        .testTag("vesqen.premium.activation.activate"),
-                ) { Text(stringResource(R.string.premium_activate)) }
-                lastResult?.takeIf { it != ActivationResult.ACTIVATED }?.let { result ->
-                    Text(
-                        text = stringResource(
-                            when (result) {
-                                ActivationResult.MALFORMED -> R.string.premium_activation_malformed
-                                ActivationResult.NOT_GENUINE -> R.string.premium_activation_not_genuine
-                                ActivationResult.REVOKED -> R.string.premium_activation_revoked
-                                ActivationResult.ACTIVATED -> R.string.premium_status_unlocked
-                            },
-                        ),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.testTag("vesqen.premium.activation.error"),
-                    )
-                }
             }
         }
     }

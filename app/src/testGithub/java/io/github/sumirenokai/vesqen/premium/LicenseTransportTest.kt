@@ -1,0 +1,72 @@
+package io.github.sumirenokai.vesqen.premium
+
+import android.app.Application
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.net.HttpURLConnection
+import java.net.URL
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Assert.assertThrows
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], application = Application::class)
+class LicenseTransportTest {
+    @Test fun requestMatchesWorkerAndNeverFollowsRedirects() {
+        val connection = FixtureConnection(200, """{"license":"fixture","remaining":4}""")
+        val client = HttpLicenseRedemption(HttpsLicenseTransport("https://example.invalid") { url ->
+            assertEquals("https://example.invalid/v1/licenses/redeem", url.toExternalForm())
+            connection
+        }, "2.0.0-test")
+        assertEquals(RedeemReply.Received("fixture", 4), client.redeem(TestCode, "public", 234, "signature"))
+        val json = JSONObject(connection.written.toString(Charsets.UTF_8.name()))
+        assertEquals(setOf("code", "publicKey", "requestedAt", "appVersion", "signature"), json.keys().asSequence().toSet())
+        assertEquals(TestCode, json.getString("code"))
+        assertEquals(234L, json.getLong("requestedAt"))
+        assertEquals("2.0.0-test", json.getString("appVersion"))
+        assertEquals("POST", connection.requestMethod)
+        assertFalse(connection.instanceFollowRedirects)
+        assertEquals(setOf("Content-Type", "Accept"), connection.requestProperties.keys)
+        assertTrue(connection.disconnected)
+    }
+
+    @Test fun distinguishesWorkerFailuresAndBoundsTheResponse() {
+        val cases = listOf(
+            Triple(404, """{"error":"INVALID_CODE"}""", LicenseResult.NOT_GENUINE),
+            Triple(410, """{"error":"REVOKED"}""", LicenseResult.REVOKED),
+            Triple(429, """{"error":"ACTIVATION_LIMIT","remaining":0}""", LicenseResult.ACTIVATION_LIMIT),
+            Triple(429, """{"error":"RATE_LIMITED"}""", LicenseResult.RATE_LIMITED),
+            Triple(503, """{"error":"SERVICE_PAUSED"}""", LicenseResult.SERVICE_PAUSED),
+            Triple(503, """{"error":"SERVICE_UNAVAILABLE"}""", LicenseResult.SERVICE_UNAVAILABLE),
+            Triple(400, """{"error":"CLOCK_SKEW","serverTime":"123"}""", LicenseResult.INVALID_RESPONSE),
+            Triple(302, "", LicenseResult.INVALID_RESPONSE),
+            Triple(200, """{"license":"x","remaining":6}""", LicenseResult.INVALID_RESPONSE),
+        )
+        for ((status, body, result) in cases) assertEquals(RedeemReply.Failed(result), redeem(status, body))
+        assertEquals(RedeemReply.ClockSkew(123), redeem(400, """{"error":"CLOCK_SKEW","serverTime":123}"""))
+        assertThrows(InvalidLicenseResponse::class.java) { redeem(200, " ".repeat(4097)) }
+    }
+
+    private fun redeem(status: Int, body: String): RedeemReply = HttpLicenseRedemption(
+        HttpsLicenseTransport("https://example.invalid") { FixtureConnection(status, body) }, "2.0.0",
+    ).redeem(TestCode, "public", 234, "signature")
+
+    private class FixtureConnection(private val status: Int, private val body: String) :
+        HttpURLConnection(URL("https://example.invalid")) {
+        val written = ByteArrayOutputStream()
+        var disconnected = false
+        override fun getResponseCode() = status
+        override fun getInputStream() = ByteArrayInputStream(body.toByteArray())
+        override fun getErrorStream() = ByteArrayInputStream(body.toByteArray())
+        override fun getOutputStream() = written
+        override fun disconnect() { disconnected = true }
+        override fun usingProxy() = false
+        override fun connect() = Unit
+    }
+}

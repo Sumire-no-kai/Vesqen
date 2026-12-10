@@ -159,7 +159,7 @@ Worker 以 Stripe 的每笔付款为准，在 D1 里记一条购买记录。激�
 
 | 状态 | 错误码 |
 | --- | --- |
-| 400 | `INVALID_REQUEST` 格式或时间无效。Webhook 签名无效为 `INVALID_SIGNATURE`，兑换持有证明无效也是 `INVALID_SIGNATURE`。 |
+| 400 | `INVALID_REQUEST` 格式无效。兑换时间超出窗口时返回 `CLOCK_SKEW` 和 Unix 毫秒 `serverTime`，App 用服务器时间重试一次。Webhook 签名无效为 `INVALID_SIGNATURE`，兑换持有证明无效也是 `INVALID_SIGNATURE`。 |
 | 404 | `NOT_FOUND` 找不到符合商品和环境的订单，或 `INVALID_CODE` 激活码无效。 |
 | 405 / 408 / 413 / 415 | `METHOD_NOT_ALLOWED`，或因请求流超时、超出大小或媒体类型而返回 `INVALID_REQUEST`。 |
 | 409 | `NOT_PAID`。 |
@@ -174,6 +174,10 @@ Worker 以 Stripe 的每笔付款为准，在 D1 里记一条购买记录。激�
 - 签名 Worker 只通过 service binding 访问。变量 `LICENSE_KEY_ID` 是十进制密钥编号，密钥 `LICENSE_SIGNING_KEY` 是 P-256 PKCS#8 PEM 私钥。API Worker 只持有绑定。正式和测试环境都先部署各自的签名 Worker，再部署 API。签名密钥可以后设，设置完成前签名接口返回 503。
 - Managed Payments 在成功读取 PaymentIntent 但取不到发卡国时使用账单国家。Stripe 请求失败时履约重试。地区退款在调用 Stripe 前已作废该购买。退款提交和最终到账是两个状态，仍需在 Stripe 测试环境核对字段可见性和退款行为。
 - `server/usage` 和 `server/signer` 各有独立的测试配置模板。现有线上和测试配置需由所有者另行设置。
+
+### App 构建参数
+
+GitHub 版用 Gradle 属性 `vesqen.licenseApiBaseUrl` 设置 HTTPS 源站（不含路径）。地址留空时隐藏激活入口。调试和仪器测试构建可通过本地 `vesqen.licenseTestKey` 指定 `密钥编号:Base64 SPKI`，正式构建信任内置公钥。收费开关仍默认关闭。
 
 ### 所有者命令
 

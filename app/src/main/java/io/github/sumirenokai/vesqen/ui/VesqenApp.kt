@@ -119,7 +119,7 @@ import io.github.sumirenokai.vesqen.playback.PlaybackSnapshot
 import io.github.sumirenokai.vesqen.playback.UsbOutputStatus
 import io.github.sumirenokai.vesqen.playback.UsbOutputMode
 import io.github.sumirenokai.vesqen.playback.UsbOutputPhase
-import io.github.sumirenokai.vesqen.premium.ActivationCodes
+import io.github.sumirenokai.vesqen.premium.LicenseAccess
 import io.github.sumirenokai.vesqen.premium.PremiumAccess
 import io.github.sumirenokai.vesqen.premium.PremiumState
 import io.github.sumirenokai.vesqen.reports.CrashPrompt
@@ -472,7 +472,7 @@ fun VesqenApp(viewModel: VesqenViewModel = viewModel(), openPremiumRequest: Int 
         // as does every build once the owner retired uploads (#96).
         reportUploadAvailable = BuildConfig.USAGE_ENDPOINT.isNotEmpty() && serviceStatus.reportUploads != ServiceState.RETIRED,
         premiumAccess = application.premiumAccess,
-        activationCodes = application.activationCodes,
+        licenseAccess = application.licenseAccess,
         openPremiumRequest = openPremiumRequest,
         // Neither question may be shown, and counted, in the frames before the statistics settings are
         // read: the introduction can still take over the open then.
@@ -571,7 +571,7 @@ fun VesqenAppContent(
     deviceReporter: DeviceReporter? = null,
     reportUploadAvailable: Boolean = false,
     premiumAccess: PremiumAccess? = null,
-    activationCodes: ActivationCodes? = null,
+    licenseAccess: LicenseAccess? = null,
     /** Each increase opens the Pro features page, as after an activation link (#120). */
     openPremiumRequest: Int = 0,
     crashPrompt: CrashPrompt? = null,
@@ -1038,7 +1038,7 @@ fun VesqenAppContent(
             onSetUsbOutputMode = setUsbOutputMode,
             onExplainStrictUsbUnavailable = { showStrictUsbUnavailable = true },
             premiumAccess = premiumAccess,
-            activationCodes = activationCodes,
+            licenseAccess = licenseAccess,
             onOpenPremium = ::openPremium,
             artistSplit = artistSplit,
             onArtistSplitChange = onArtistSplitChange,
@@ -1319,7 +1319,7 @@ private fun VesqenDestinationFrame(
     onSetUsbOutputMode: (UsbOutputMode) -> Unit,
     onExplainStrictUsbUnavailable: () -> Unit,
     premiumAccess: PremiumAccess?,
-    activationCodes: ActivationCodes?,
+    licenseAccess: LicenseAccess?,
     onOpenPremium: () -> Unit,
     artistSplit: ArtistSplitSettings,
     onArtistSplitChange: (ArtistSplitSettings) -> Unit,
@@ -1634,7 +1634,7 @@ private fun VesqenDestinationFrame(
                     VesqenDestination.PREMIUM -> premiumAccess?.let {
                         PremiumScreen(
                             premiumAccess = it,
-                            activationCodes = activationCodes,
+                            licenseAccess = licenseAccess,
                             onBack = onNavigateBack,
                             modifier = destinationModifier,
                         )
