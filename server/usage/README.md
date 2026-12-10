@@ -130,6 +130,25 @@ Keep the link's Checkout quantity fixed at one. See the
 The API host also serves `/.well-known/assetlinks.json` and `/activate` while sales
 are closed.
 
+### Redemption and revocations
+
+`POST /v1/licenses/redeem` verifies an installation's P-256 proof before reserving
+one of five activations per purchase in a rolling 365-day window. An installation
+retry recovers its stored license, or completes an interrupted signature.
+`GET /v1/licenses/revocations` is public and works while the sales switch is
+closed. The isolated [signer Worker](../signer/wrangler.jsonc) signs both
+responses via `SIGNER`. It has no public route or preview URL, and the API has no
+copy of the signing key.
+
+Use `npm run check` and `npm run check:signer` to dry-run both builds. The test
+template points to [a separate signer template](../signer/wrangler.test.example.jsonc).
+See [LICENSES.md](../../docs/LICENSES.md#服务端接口) for the wire formats, response
+codes, secret names and owner operations. Run `node scripts/licenses.js show`
+with a purchase selector to inspect activation timestamps before deciding on a
+refund. Mutation commands emit SQL for the owner to run against the intended
+database. Share a rotated code only after the matching `UPDATE ... RETURNING`
+confirms the change.
+
 ## Retention and logs
 
 Owner-selected defaults: **reports 7 days, daily aggregates 90 UTC date buckets**.

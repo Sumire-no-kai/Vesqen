@@ -3,10 +3,11 @@ import assert from 'node:assert/strict';
 import {createTestHarness} from 'wrangler';
 import {ping} from './fixtures.js';
 import {readFileSync} from 'node:fs';
+import {codeKey, installation, paidPurchase, proof, signatureValid, signingEnv} from './license-fixtures.js';
 const sampleText=readFileSync(new URL('../../../contracts/device-report/sample-report.json',import.meta.url),'utf8');
 
 test('real local Worker and D1 apply migrations accept reports and roll back quota failures', {timeout:30000}, async t=>{
-  const server=createTestHarness({workers:[{configPath:'wrangler.jsonc'}]});
+  const server=createTestHarness({workers:[{configPath:'wrangler.jsonc'}, {configPath:'../signer/wrangler.jsonc'}]});
   t.after(()=>server.close());
   await server.listen();
   const worker=server.getWorker();
@@ -30,4 +31,36 @@ test('real local Worker and D1 apply migrations accept reports and roll back quo
   await env.DB.prepare('UPDATE reports SET expires_at=0').run();
   await worker.scheduled({cron:'0 * * * *'});
   assert.equal((await env.DB.prepare('SELECT COUNT(*) AS n FROM reports').first()).n,0);
+});
+
+test('local D1 never exceeds five concurrent redemptions through the bound signer', {timeout:30000}, async t => {
+  const server = createTestHarness({workers:[
+    {configPath:'wrangler.jsonc', vars:{ACTIVATION_INGEST:'open'}, secrets:{CODE_KEY:codeKey}},
+    {configPath:'../signer/wrangler.jsonc', vars:{LICENSE_KEY_ID:signingEnv.LICENSE_KEY_ID},
+      secrets:{LICENSE_SIGNING_KEY:signingEnv.LICENSE_SIGNING_KEY}},
+  ]});
+  t.after(() => server.close());
+  await server.listen();
+  const worker = server.getWorker();
+  await worker.applyD1Migrations('DB');
+  const env = await worker.getEnv();
+  const at = Date.now();
+  const code = await paidPurchase(env.DB, undefined, at);
+  const response = await Promise.all(Array.from({length:10}, () =>
+    worker.fetch('/v1/licenses/redeem', {method:'POST', headers:{'content-type':'application/json'},
+      body:JSON.stringify(proof(code, installation(), at))})));
+  assert.equal(response.filter(candidate => candidate.status === 200).length, 5,
+    JSON.stringify(response.map(candidate => candidate.status)));
+  assert.equal(response.filter(candidate => candidate.status === 429).length, 5);
+  const success = await response.find(candidate => candidate.ok).json();
+  const binary = Buffer.from(success.license, 'base64url');
+  assert.ok(signatureValid('vesqen.license.v1\n', binary.subarray(0, 61), binary.subarray(61)));
+  assert.equal((await env.DB.prepare('SELECT count(*) AS n FROM activations').first()).n, 5);
+  await env.DB.prepare('UPDATE activations SET revoked_at=?').bind(at).run();
+  const list = await worker.fetch('/v1/licenses/revocations');
+  assert.equal(list.status, 200);
+  const {payload, signature} = await list.json();
+  const raw = Buffer.from(payload, 'base64');
+  assert.equal(JSON.parse(raw).licenses.length, 5);
+  assert.ok(signatureValid('vesqen.revocations.v1\n', raw, Buffer.from(signature, 'base64')));
 });

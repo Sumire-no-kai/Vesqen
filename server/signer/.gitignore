@@ -1,0 +1,5 @@
+wrangler.local.jsonc
+.wrangler/
+.dev.vars
+.dev.vars.*
+.build/

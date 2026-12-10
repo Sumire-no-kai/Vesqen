@@ -1,0 +1,202 @@
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+import signer from '../../signer/src/worker.js';
+import {DAY, unsignedLicense} from '../../signer/src/license-format.js';
+import {deriveCode, displayCode} from '../src/purchase-code.js';
+import {handle} from '../src/worker.js';
+import {environment} from './database.js';
+import {codeKey, installation, now, paidPurchase, proof, purchaseId, redeemRequest, signatureValid, signingEnv} from './license-fixtures.js';
+
+const licenseRows = env => env.DB.rows('SELECT * FROM activations');
+const signInternally = (url, init) => signer.fetch(new Request(url, init), signingEnv);
+const revocations = () => new Request('https://example.invalid/v1/licenses/revocations');
+
+async function setup(t) {
+  const env = {...environment(), ACTIVATION_INGEST:'open', SIGNER:{fetch:signInternally}};
+  t.after(() => env.DB.close());
+  env.REDEEM_LIMITER = {limit:async arg => {env.calls.push(arg); return {success:true};}};
+  const code = await paidPurchase(env.DB);
+  return {env, code, redeem:(body, at = now) => handle(redeemRequest(body), env, at)};
+}
+
+test('redeem signs the specified wire format and returns a stable installation-bound license', async t => {
+  const {env, code, redeem} = await setup(t);
+  const install = installation();
+  const request = proof(code, install, now, {code:displayCode(code).toLowerCase()});
+  const response = await redeem(request);
+  assert.equal(response.status, 200);
+  const first = await response.json();
+  assert.equal(first.remaining, 4);
+  assert.match(first.license, /^[A-Za-z0-9_-]+$/);
+  assert.equal(response.headers.get('cache-control'), 'no-store');
+  const [saved] = licenseRows(env);
+  const bytes = Buffer.from(first.license, 'base64url');
+  assert.equal(bytes.length, 125);
+  assert.deepEqual([...bytes.subarray(0, 3)], [1, 42, 1]);
+  assert.equal(bytes.subarray(3, 15).toString('hex'), purchaseId);
+  assert.equal(bytes.subarray(15, 27).toString('hex'), saved.id);
+  assert.match(saved.id, /^[0-9a-f]{24}$/);
+  assert.equal(bytes.subarray(27, 59).toString('hex'), install.fingerprint);
+  assert.equal(bytes.readUInt16BE(59), Math.floor((now - Date.UTC(2026, 0, 1)) / DAY));
+  assert.ok(signatureValid('vesqen.license.v1\n', bytes.subarray(0, 61), bytes.subarray(61)));
+  assert.equal(saved.public_key_fingerprint, install.fingerprint);
+  assert.ok(!JSON.stringify(saved).includes(install.publicKey));
+  assert.ok(!JSON.stringify(saved).includes(request.appVersion));
+  const retry = await redeem(proof(code, install, now + 10), now + 10);
+  assert.deepEqual(await retry.json(), first);
+  assert.equal(licenseRows(env).length, 1);
+  assert.deepEqual(env.calls, [{key:'license-redeem'}, {key:'license-redeem'}]);
+});
+
+test('invalid redeem bodies, timestamps, signatures, SPKI and codes change no rows', async t => {
+  const {env, code, redeem} = await setup(t);
+  const install = installation();
+  const invalid = [
+    [proof(code, install, now - 600001), 400, 'INVALID_REQUEST'],
+    [proof(code, install, now + 600001), 400, 'INVALID_REQUEST'],
+    [proof(code, install, now, {signature:'wrong'}), 400, 'INVALID_REQUEST'],
+    [proof(code, install, now, {publicKey:Buffer.alloc(91).toString('base64')}), 400, 'INVALID_SIGNATURE'],
+    [proof(code, install, now, {publicKey:installation().publicKey}), 400, 'INVALID_SIGNATURE'],
+    [proof(code, install, now, {unexpected:'field'}), 400, 'INVALID_REQUEST'],
+    [proof(code, install, now, {appVersion:'x'.repeat(81)}), 400, 'INVALID_REQUEST'],
+    [proof(code, install, now, {code:'WRONG'}), 404, 'INVALID_CODE'],
+    [proof(await deriveCode(codeKey, '34'.repeat(12), 0), install), 404, 'INVALID_CODE'],
+  ];
+  for (const [body, status, error] of invalid) {
+    const response = await redeem(body);
+    assert.equal(response.status, status);
+    assert.deepEqual(await response.json(), {error});
+  }
+  assert.equal(licenseRows(env).length, 0);
+});
+
+test('sales and a fixed-key limiter short-circuit redemption before reading the body', async t => {
+  const {env, redeem} = await setup(t);
+  env.ACTIVATION_INGEST = 'closed';
+  assert.deepEqual(await (await redeem({})).json(), {error:'SERVICE_PAUSED'});
+  assert.deepEqual(env.calls, []);
+  env.ACTIVATION_INGEST = 'open';
+  env.REDEEM_LIMITER = {limit:async arg => {env.calls.push(arg); return {success:false};}};
+  const limited = await redeem({});
+  assert.equal(limited.status, 429);
+  assert.deepEqual(await limited.json(), {error:'RATE_LIMITED'});
+  assert.deepEqual(env.calls, [{key:'license-redeem'}]);
+});
+
+test('five concurrent slots are atomic and simultaneous same-install retries use one license', async t => {
+  const {env, code, redeem} = await setup(t);
+  const firstProof = proof(code, installation());
+  const retries = await Promise.all(Array.from({length:5}, () => redeem(firstProof)));
+  assert.ok(retries.every(response => response.status === 200));
+  const repeated = await Promise.all(retries.map(response => response.json()));
+  assert.equal(new Set(repeated.map(value => value.license)).size, 1);
+  const competing = await Promise.all(Array.from({length:12}, () => redeem(proof(code, installation()))));
+  assert.equal(competing.filter(response => response.status === 200).length, 4);
+  const denied = competing.filter(response => response.status === 429);
+  assert.equal(denied.length, 8);
+  for (const response of denied)
+    assert.deepEqual(await response.json(), {error:'ACTIVATION_LIMIT', remaining:0});
+  assert.equal(licenseRows(env).length, 5);
+  assert.equal((await (await redeem(firstProof)).json()).remaining, 0);
+});
+
+test('the rolling window includes its boundary and honors administrative resets', async t => {
+  const {env, code, redeem} = await setup(t);
+  const at = now - 365 * DAY;
+  let index = 0;
+  for (const date of [at - 1, at, now - DAY, now - DAY, now - DAY, now - DAY]) {
+    const hex = (++index).toString(16);
+    await env.DB.prepare('INSERT INTO activations(id,purchase_id,public_key_fingerprint,created_at) VALUES(?,?,?,?)')
+      .bind(hex.repeat(24), purchaseId, hex.repeat(64), date).run();
+  }
+  assert.equal((await redeem(proof(code, installation()))).status, 429);
+  await env.DB.prepare('UPDATE purchases SET activation_count_from=? WHERE id=?').bind(now - 1, purchaseId).run();
+  const accepted = await redeem(proof(code, installation()));
+  assert.equal(accepted.status, 200);
+  assert.equal((await accepted.json()).remaining, 4);
+  assert.equal(licenseRows(env).length, 7);
+});
+
+test('signer failure reserves one activation and an idempotent retry completes it', async t => {
+  const {env, code, redeem} = await setup(t);
+  env.SIGNER.fetch = async () => new Response('do not reflect', {status:503});
+  const request = proof(code, installation());
+  const failed = await redeem(request);
+  assert.equal(failed.status, 503);
+  assert.deepEqual(await failed.json(), {error:'SERVICE_UNAVAILABLE'});
+  const [pending] = licenseRows(env);
+  assert.equal(pending.signed_license, null);
+  env.SIGNER.fetch = signInternally;
+  const retry = await redeem(request);
+  assert.equal(retry.status, 200);
+  assert.equal((await retry.json()).remaining, 4);
+  assert.equal(licenseRows(env).length, 1);
+  assert.equal(licenseRows(env)[0].id, pending.id);
+});
+
+test('license and purchase revocation block retries, and revocation during signing prevents delivery', async t => {
+  const {env, code, redeem} = await setup(t);
+  const install = installation();
+  assert.equal((await redeem(proof(code, install))).status, 200);
+  await env.DB.prepare('UPDATE activations SET revoked_at=? WHERE public_key_fingerprint=?').bind(now, install.fingerprint).run();
+  assert.equal((await redeem(proof(code, install))).status, 410);
+
+  env.SIGNER.fetch = async (...args) => {
+    await env.DB.prepare("UPDATE purchases SET revoked_at=?,revoke_reason='refund' WHERE id=?").bind(now, purchaseId).run();
+    return signInternally(...args);
+  };
+  assert.equal((await redeem(proof(code, installation()))).status, 410);
+  assert.equal(licenseRows(env).filter(row => row.signed_license !== null).length, 1);
+  assert.equal((await redeem(proof(code, installation()))).status, 410);
+  assert.equal(licenseRows(env).length, 2);
+});
+
+test('the public list includes both revocation types and verifies over the original JSON bytes even with sales closed', async t => {
+  const {env, code, redeem} = await setup(t);
+  assert.equal((await redeem(proof(code, installation()))).status, 200);
+  const other = '56'.repeat(12);
+  await paidPurchase(env.DB, other);
+  await env.DB.prepare("UPDATE purchases SET revoked_at=?,revoke_reason='manual' WHERE id=?").bind(now, other).run();
+  await env.DB.prepare('UPDATE activations SET revoked_at=?').bind(now).run();
+  env.ACTIVATION_INGEST = 'closed';
+  const result = await handle(revocations(), env, now);
+  assert.equal(result.status, 200);
+  assert.equal(result.headers.get('cache-control'), 'public, max-age=3600');
+  const {payload, signature, keyId} = await result.json();
+  const bytes = Buffer.from(payload, 'base64');
+  assert.equal(keyId, 42);
+  assert.deepEqual(JSON.parse(bytes), {version:1, generatedAt:now, purchases:[other], licenses:[licenseRows(env)[0].id]});
+  assert.ok(signatureValid('vesqen.revocations.v1\n', bytes, Buffer.from(signature, 'base64')));
+  assert.ok(!signatureValid('vesqen.license.v1\n', bytes, Buffer.from(signature, 'base64')));
+  env.SIGNER.fetch = async () => Response.json({signature:'bad', keyId:42});
+  assert.equal((await handle(revocations(), env, now)).status, 503);
+});
+
+test('the signer only accepts the two strict formats and never reflects invalid data', async () => {
+  const body = unsignedLicense({purchaseId, licenseId:'23'.repeat(12), fingerprint:'ab'.repeat(32), issuedAt:now});
+  const internal = async (path, bytes, method = 'POST', env = signingEnv) =>
+    signer.fetch(new Request(`https://signer.internal${path}`, {method, body:bytes}), env);
+  for (const [offset, invalid] of [[0, 2], [1, 9], [2, 2]]) {
+    const wrong = body.slice();
+    wrong[offset] = invalid;
+    const response = await internal('/license', wrong);
+    assert.equal(response.status, 400);
+    assert.equal(await response.text(), '');
+  }
+  assert.equal((await internal('/license', body.slice(1))).status, 400);
+  assert.equal((await internal('/license', new Uint8Array(62))).status, 413);
+  assert.equal((await internal('/sign', body)).status, 404);
+  assert.equal((await internal('/license', undefined, 'GET')).status, 405);
+  assert.equal((await internal('/license', body, 'POST', {...signingEnv, LICENSE_KEY_ID:'256'})).status, 503);
+  assert.equal((await internal('/license', body, 'POST', {...signingEnv, LICENSE_SIGNING_KEY:'invalid'})).status, 503);
+
+  const list = {version:1, generatedAt:now, purchases:[], licenses:[]};
+  for (const extra of [{version:2}, {generatedAt:'now'}, {payload:'unrelated'},
+    {purchases:['BAD']}, {licenses:[purchaseId, purchaseId]}]) {
+    const response = await internal('/revocations', JSON.stringify({...list, ...extra}));
+    assert.equal(response.status, 400);
+    assert.equal(await response.text(), '');
+  }
+  const duplicate = JSON.stringify(list).replace('"version":1', '"version":1,"version":1');
+  assert.equal((await internal('/revocations', duplicate)).status, 400);
+});

@@ -1,6 +1,6 @@
 # 许可证设计（#277）
 
-2026-12-09 设计稿，尚未实现。决定来自 2026-12-08、12-09 与所有者的讨论，取舍和决定人记在 [MONETIZATION.md](MONETIZATION.md) 的“2026-12-09 #277 设计决定”。实现完成后，本文取代 [ACTIVATION_CODES.md](ACTIVATION_CODES.md)，后者记录的是现有的预签名激活码。本文只适用于 GitHub 版；Play 版不接受激活码，也没有 Google 登录。
+2026-12-09 设计，本文包含第 1 步 Worker 的接口契约。App、Google 登录、邮箱找回和官网仍按下文顺序推进。决定来自 2026-12-08、12-09 与所有者的讨论，取舍和决定人记在 [MONETIZATION.md](MONETIZATION.md) 的“2026-12-09 #277 设计决定”。旧版预签名码见 [ACTIVATION_CODES.md](ACTIVATION_CODES.md)。本文只适用于 GitHub 版；Play 版不接受激活码，也没有 Google 登录。
 
 ## 目标与边界
 
@@ -42,7 +42,7 @@ Worker 以 Stripe 的每笔付款为准，在 D1 里记一条购买记录。激�
 
 ## 激活码
 
-- 16 个字符，分 4 组，例如 `K7QM-2X9D-4PH3-VNA6`。字符集是 Crockford base32，不含 I、L、O、U。
+- 16 个字符，分 4 组，例如 `MPD7-YR0C-NMCS-WWM4`。字符集是 Crockford base32，不含 I、L、O、U。
 - 前 14 个字符（70 位）由 Worker 用密钥 `CODE_KEY` 从内部购买编号和代数算出（HMAC-SHA256），这个密钥只保存在 Worker 里。后 2 个字符是校验位，取前 14 个字符的 SHA-256 的前 10 位，App 不联网就能发现大多数输错。
 - 输入时可以直接粘贴，不分大小写，忽略空格和连字符，O 读作 0，I 和 L 读作 1。
 - D1 只保存激活码的指纹（SHA-256），并设唯一约束。新算出的码与已有的码指纹相同时，代数加一重新生成，所以发出去的码不会重复。码在付款时生成，没有码池，不会用完。
@@ -127,6 +127,61 @@ Worker 以 Stripe 的每笔付款为准，在 D1 里记一条购买记录。激�
 ## 测试环境
 
 单独部署测试用的 Worker、D1 和签名 Worker，接 Stripe 测试环境的密钥和 Payment Link，不和正式库混用。在测试环境里走完：购买、兑换、离线使用、退款先到和后到、拒付、作废、激活次数用完，以及用激活码、Google 和邮箱三种方式换手机恢复。本设计不授权部署、修改正式凭据或打开销售。
+
+## 服务端接口
+
+`ACTIVATION_INGEST=open` 时开放购买、付款通知、成功页查询和兑换。仓库内的配置默认关闭。作废名单和 App Link 独立于销售开关。
+
+| 接口 | 请求与响应 |
+| --- | --- |
+| `GET /v1/buy` | 读取本次请求的 `CF-IPCountry`，返回 `302`。停售地区跳到 `SALES_UNAVAILABLE_URL`，其他情况跳到 `STRIPE_PAYMENT_LINK_URL`。 |
+| `POST /v1/stripe/webhook` | 校验 `Stripe-Signature`。接受已付款的 `checkout.session.completed`、`checkout.session.async_payment_succeeded`，以及全额退款和拒付事件。处理成功或忽略不适用事件时返回 `200 {"received":true}`。地区退款请求不带金额，使用按 PaymentIntent 固定的幂等键。 |
+| `GET /v1/activation?session=<id>` | 返回 `200 {"code":"XXXX-XXXX-XXXX-XXXX"}`。没有记录时从 Stripe 核实订单，走与 Webhook 相同的履约路径。响应禁止缓存，并允许设置的官网来源读取。 |
+| `POST /v1/licenses/redeem` | 请求为 JSON，包含 `code`、`publicKey`、`requestedAt`、`appVersion` 和 `signature`。成功返回 `200 {"license":"…","remaining":4}`。同一安装可重试，签名服务故障后的重试会补签。 |
+| `GET /v1/licenses/revocations` | 返回 `200 {"payload":"…","signature":"…","keyId":1}`，可缓存一小时。 |
+
+兑换请求用标准带填充的 Base64 发送未压缩的 P-256 SPKI DER 公钥和 64 字节的 ECDSA 签名 `r ‖ s`。客户端用安装私钥和 SHA-256 签 UTF-8 文本 `"vesqen.redeem.v1\n" + 规范化激活码 + "\n" + publicKey + "\n" + requestedAt`。时间为 Unix 毫秒，允许前后各 10 分钟。服务端从 SPKI DER 计算 SHA-256 指纹。`appVersion` 最多 80 个 ASCII 字符，允许字母、数字、点、加号和连字符。共享激活码测试向量在 [purchase-codes-v1.json](../contracts/licenses/purchase-codes-v1.json)。
+
+返回的许可证是 125 字节二进制，接口用无填充 Base64url 编码：
+
+| 字节 | 内容 |
+| --- | --- |
+| 0 | 格式版本 `1` |
+| 1 | 签名密钥编号 `1`–`255` |
+| 2 | 产品 `1`，含后续加入的高级功能 |
+| 3–14 | 12 字节购买编号 |
+| 15–26 | 12 字节许可证编号 |
+| 27–58 | 32 字节安装公钥 SHA-256 指纹 |
+| 59–60 | 签发日，自 2026-01-01 UTC 起的天数，无符号 16 位大端。使用初次预留激活记录的日期，使补签保持同一签发日。 |
+| 61–124 | ECDSA P-256 原始签名 `r ‖ s`，使用 SHA-256，对 UTF-8 前缀 `"vesqen.license.v1\n"` 与字节 0–60 的拼接签名。 |
+
+作废名单解码后的 UTF-8 JSON 字段为 `version`（`1`）、`generatedAt`（Unix 毫秒）、`purchases` 和 `licenses`（各自按字典序排列的 24 位十六进制编号）。`payload` 和 `signature` 用标准带填充的 Base64。验签时用 UTF-8 前缀 `"vesqen.revocations.v1\n"` 拼接解码后的原始字节。列表达到 Workers 签名输入上限（8 MiB）时返回服务错误，避免发布不完整的作废名单。
+
+| 状态 | 错误码 |
+| --- | --- |
+| 400 | `INVALID_REQUEST` 格式或时间无效。Webhook 签名无效为 `INVALID_SIGNATURE`，兑换持有证明无效也是 `INVALID_SIGNATURE`。 |
+| 404 | `NOT_FOUND` 找不到符合商品和环境的订单，或 `INVALID_CODE` 激活码无效。 |
+| 405 / 408 / 413 / 415 | `METHOD_NOT_ALLOWED`，或因请求流超时、超出大小或媒体类型而返回 `INVALID_REQUEST`。 |
+| 409 | `NOT_PAID`。 |
+| 410 | `REVOKED` 购买或许可证已作废，成功页对地区作废返回 `REGION_UNAVAILABLE`。 |
+| 429 | `RATE_LIMITED` 路由限速，或 `ACTIVATION_LIMIT` 此购买的激活次数已用完，附 `remaining:0`。 |
+| 503 | `SERVICE_PAUSED` 或 `SERVICE_UNAVAILABLE`。签名失败时保留已预留的激活记录，重试同一安装即可。 |
+
+### Worker 配置
+
+- API 变量为 `ACTIVATION_INGEST`、`ACTIVATION_ORIGIN`、`STRIPE_MODE`（`live` / `test`）、`STRIPE_PAYMENT_LINK`（Payment Link ID）、`STRIPE_PAYMENT_LINK_URL` 和 `SALES_UNAVAILABLE_URL`（均为 HTTPS）。Stripe Payment Link 固定数量为 1。API 绑定 `DB`、`ACTIVATION_LIMITER`、`REDEEM_LIMITER` 和 `SIGNER`。兑换限速为每 Cloudflare 位置每分钟约 100 次，使用固定键。
+- API 密钥为 `CODE_KEY`（32 个随机字节，标准 Base64）、`STRIPE_WEBHOOK_SECRET` 和 `STRIPE_SECRET_KEY`（读取 Checkout Session、PaymentIntent 和付款方式，创建退款）。密钥按环境分开。
+- 签名 Worker 只通过 service binding 访问。变量 `LICENSE_KEY_ID` 是十进制密钥编号，密钥 `LICENSE_SIGNING_KEY` 是 P-256 PKCS#8 PEM 私钥。API Worker 只持有绑定。正式和测试配置分别指向对应的签名 Worker。
+- Managed Payments 在成功读取 PaymentIntent 但取不到发卡国时使用账单国家。Stripe 请求失败时履约重试。地区退款在调用 Stripe 前已作废该购买。退款提交和最终到账是两个状态，仍需在 Stripe 测试环境核对字段可见性和退款行为。
+- `server/usage` 和 `server/signer` 各有独立的测试配置模板。现有线上和测试配置需由所有者另行设置。
+
+### 所有者命令
+
+在 `server/usage` 运行 `node scripts/licenses.js <命令>`。`keygen --out <文件>` 只在屏幕输出验签公钥，`secret --out <文件>` 写入随机 Base64 密钥。两者都创建 0600 文件，拒绝覆盖。
+
+`show` 接受 `--session <id>`、`--purchase <id>` 或 `--code-file <文件>`。它列出购买状态、作废原因、所有预留激活的时间和各自的签发状态。核对 14 天内未激活的退款资格时，以 Stripe 付款时间和这里的签发状态为准。`show` 默认查本地 D1，远端读取必须明确给出 `--remote --config <路径> --database <名称>`。
+
+`reset-activations --purchase <id>`、`revoke --purchase <id>` 和 `revoke-license --license <id>` 只打印 SQL。`rotate-code --purchase <id> --code-key-file <文件>` 只查询当前代数与冲突，再打印带有并发条件的 SQL 和新码。执行更新后，确认 `RETURNING` 返回了预期购买的新代数，再把码发给买家。重置后保留原有激活记录。单张许可证被作废后，同一安装密钥不能再次兑换它。
 
 ## 实现顺序
 
