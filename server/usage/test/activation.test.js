@@ -4,164 +4,241 @@ import {createHmac} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import {DatabaseSync} from 'node:sqlite';
 import {handle} from '../src/worker.js';
+import {codeFingerprint, deriveCode} from '../src/purchase-code.js';
+import {salesUnavailable} from '../src/sales-regions.js';
 import {environment} from './database.js';
 
-const now = Date.parse('2026-11-01T12:00:00Z');
-const secret = 'whsec_test_secret';
+const now = Date.parse('2026-12-10T00:00:00Z');
+const secret = 'whsec_fixture';
+const codeKey = 'AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=';
 const code = n => `CODE${String(n).padStart(3, '0')}`.padEnd(117, '0');
-const session = (id, extra = {}) => ({id, object:'checkout.session', mode:'payment', payment_status:'paid',
-  payment_intent:`pi_${id.slice(8)}`, customer_details:{email:'buyer@example.com', name:'Private Buyer'}, ...extra});
+const session = (id, extra = {}) => ({
+  id, object:'checkout.session', mode:'payment', payment_status:'paid', payment_intent:`pi_${id.slice(8)}`,
+  payment_link:'plink_vesqen', livemode:false, customer_details:{address:{country:'AU'}, email:'buyer@example.com', name:'Private Buyer'},
+  ...extra,
+});
 
-function setup({codes = 3, ingest = 'open', stripe = {}} = {}) {
+function setup({ingest = 'open', stripe = {}, cards = {}, refund = () => Response.json({status:'succeeded'})} = {}) {
   const env = {...environment(), ACTIVATION_INGEST:ingest, ACTIVATION_ORIGIN:'https://vesqen.sumirenokai.com',
-    STRIPE_WEBHOOK_SECRET:secret, STRIPE_SECRET_KEY:'rk_test_read_only'};
-  if (ingest === null) delete env.ACTIVATION_INGEST;
+    STRIPE_WEBHOOK_SECRET:secret, STRIPE_SECRET_KEY:'rk_test_fixture', STRIPE_MODE:'test',
+    STRIPE_PAYMENT_LINK:'plink_vesqen', STRIPE_PAYMENT_LINK_URL:'https://buy.stripe.com/test_checkout',
+    SALES_UNAVAILABLE_URL:'https://vesqen.sumirenokai.com/sales-unavailable/', CODE_KEY:codeKey};
   env.ACTIVATION_LIMITER = {limit:async argument => {env.calls.push(argument); return {success:true};}};
-  for (let n = 1; n <= codes; n++) env.DB.prepare('INSERT INTO activation_codes(key_id, serial, code) VALUES(?,?,?)').bind(1, n, code(n)).run();
   const requests = [];
   const fetcher = async (url, init) => {
-    requests.push({url, authorization:init.headers.Authorization});
-    const id = url.split('/').pop();
-    return id in stripe ? new Response(JSON.stringify(stripe[id]), {status:200}) : new Response('{}', {status:404});
+    const {pathname, searchParams} = new URL(url);
+    const id = pathname.split('/').pop();
+    requests.push({pathname, ...init});
+    if (pathname === '/v1/refunds') return refund(init);
+    if (pathname.startsWith('/v1/payment_intents/')) {
+      assert.equal(searchParams.get('expand[0]'), 'payment_method');
+      return Response.json({id, livemode:false, payment_method:cards[id] ?? null});
+    }
+    return id in stripe ? Response.json(stripe[id]) : Response.json({}, {status:404});
   };
-  return {env, requests, fetcher};
+  return {env, requests, fetcher, deliver:(request, at = now) => handle(request, env, at, fetcher)};
 }
 
-function event(type, object, {at = now, key = secret} = {}) {
-  const payload = JSON.stringify({id:`evt_${Math.random()}`, type, data:{object}});
+function event(type, object, {at = now, key = secret, livemode = false} = {}) {
+  const payload = JSON.stringify({type, livemode, data:{object}});
   const t = Math.floor(at / 1000);
   const signature = createHmac('sha256', key).update(`${t}.${payload}`).digest('hex');
   return new Request('https://example.invalid/v1/stripe/webhook', {method:'POST', body:payload,
-    headers:{'content-type':'application/json; charset=utf-8', 'stripe-signature':`t=${t},v1=${signature}`}});
+    headers:{'stripe-signature':`t=${t},v1=${signature}`}});
 }
 
 const lookup = id => new Request(`https://example.invalid/v1/activation?session=${id}`);
-const orders = env => env.DB.rows('SELECT serial, order_id, payment_intent, revoke_reason FROM activation_codes ORDER BY serial');
+const purchases = env => env.DB.rows('SELECT * FROM purchases ORDER BY checkout_session');
 
-test('a paid order gets the next code once, however often Stripe delivers the event', async t => {
-  const {env} = setup(); t.after(() => env.DB.close());
-  const first = session('cs_test_aaaaaaaaaaaa');
-  for (let i = 0; i < 3; i++) assert.equal((await handle(event('checkout.session.completed', first), env, now)).status, 200);
-  assert.equal((await handle(event('checkout.session.completed', session('cs_test_bbbbbbbbbbbb')), env, now)).status, 200);
-  assert.deepEqual(orders(env), [
-    {serial:1, order_id:'cs_test_aaaaaaaaaaaa', payment_intent:'pi_aaaaaaaaaaaa', revoke_reason:null},
-    {serial:2, order_id:'cs_test_bbbbbbbbbbbb', payment_intent:'pi_bbbbbbbbbbbb', revoke_reason:null},
-    {serial:3, order_id:null, payment_intent:null, revoke_reason:null},
+test('parallel Stripe events and the success page share a purchase and a stable code', async t => {
+  const order = session('cs_test_paidpaidpaid', {amount_total:123, currency:'jpy'});
+  const {env, deliver, requests} = setup({stripe:{[order.id]:order}}); t.after(() => env.DB.close());
+  const responses = await Promise.all([
+    deliver(event('checkout.session.completed', order)),
+    deliver(event('checkout.session.async_payment_succeeded', order)),
+    deliver(lookup(order.id)),
   ]);
-  // Buyer details in the event are never stored.
-  assert.ok(!JSON.stringify(env.DB.rows('SELECT * FROM activation_codes')).match(/buyer|Private/i));
+  assert.deepEqual(responses.map(response => response.status), [200, 200, 200]);
+  const {code: displayed} = await responses[2].json();
+  assert.match(displayed, /^([0-9A-HJKMNP-TV-Z]{4}-){3}[0-9A-HJKMNP-TV-Z]{4}$/);
+  const [purchase] = purchases(env);
+  assert.equal(purchases(env).length, 1);
+  assert.match(purchase.id, /^[a-f0-9]{24}$/);
+  assert.equal(purchase.code_fingerprint, await codeFingerprint(displayed.replaceAll('-', '')));
+  assert.equal(purchase.created_at, now);
+  assert.doesNotMatch(JSON.stringify(purchase), /buyer|private|country|AAAAAA/i);
+  assert.ok(!JSON.stringify(purchase).includes(displayed));
+  const beforeRefresh = requests.length;
+  const refresh = await deliver(lookup(order.id));
+  assert.deepEqual(await refresh.json(), {code:displayed});
+  assert.equal(refresh.headers.get('access-control-allow-origin'), env.ACTIVATION_ORIGIN);
+  assert.equal(refresh.headers.get('cache-control'), 'no-store');
+  assert.equal(requests.length, beforeRefresh);
+  assert.equal(requests[0].headers.Authorization, 'Bearer rk_test_fixture');
+  assert.deepEqual(env.calls, [{key:'activation'}, {key:'activation'}]);
+  const duplicate = session('cs_test_secondsecond', {payment_intent:order.payment_intent});
+  await deliver(event('checkout.session.completed', duplicate));
+  assert.equal(purchases(env).length, 1);
 });
 
-test('the purchase page reads its code, with CORS for the website only', async t => {
-  const {env, requests, fetcher} = setup(); t.after(() => env.DB.close());
-  await handle(event('checkout.session.completed', session('cs_test_aaaaaaaaaaaa')), env, now);
-  const response = await handle(lookup('cs_test_aaaaaaaaaaaa'), env, now, fetcher);
-  assert.equal(response.status, 200);
-  assert.deepEqual(await response.json(), {code:code(1)});
-  assert.equal(response.headers.get('access-control-allow-origin'), 'https://vesqen.sumirenokai.com');
-  assert.equal(response.headers.get('cache-control'), 'no-store');
-  assert.equal(requests.length, 0, 'a delivered event needs no call to Stripe');
-  assert.deepEqual(env.calls, [{key:'activation'}]);
-});
-
-test('before the event arrives, Stripe decides whether the order is paid', async t => {
-  const {env, requests, fetcher} = setup({stripe:{
-    cs_test_paidpaidpaid: session('cs_test_paidpaidpaid'),
-    cs_test_pendingpending: session('cs_test_pendingpending', {payment_status:'unpaid'}),
-  }});
+test('checkout lookup distinguishes pending, missing and mismatched sessions', async t => {
+  const pending = session('cs_test_pendingpending', {payment_status:'unpaid'});
+  const {env, deliver} = setup({stripe:{[pending.id]:pending, cs_test_mismatchxxxx:pending}});
   t.after(() => env.DB.close());
-  const paid = await handle(lookup('cs_test_paidpaidpaid'), env, now, fetcher);
-  assert.deepEqual(await paid.json(), {code:code(1)});
-  assert.equal(requests[0].authorization, 'Bearer rk_test_read_only');
-  assert.equal((await handle(lookup('cs_test_pendingpending'), env, now, fetcher)).status, 409);
-  assert.equal((await handle(lookup('cs_test_unknownunknown'), env, now, fetcher)).status, 404);
-  // The late event then finds the order already served.
-  await handle(event('checkout.session.completed', session('cs_test_paidpaidpaid')), env, now);
-  assert.equal(orders(env).filter(row => row.order_id).length, 1);
+  assert.equal((await deliver(event('checkout.session.completed', pending))).status, 200);
+  assert.deepEqual(await (await deliver(lookup(pending.id))).json(), {error:'NOT_PAID'});
+  assert.equal((await deliver(lookup(pending.id))).status, 409);
+  assert.equal((await deliver(lookup('cs_test_unknownunknown'))).status, 404);
+  assert.equal((await deliver(lookup('cs_test_mismatchxxxx'))).status, 404);
+  assert.equal(purchases(env).length, 0);
 });
 
-test('a forged, replayed or unsigned event changes nothing', async t => {
-  const {env} = setup(); t.after(() => env.DB.close());
+test('forged, stale and unsigned Stripe events cannot change purchases', async t => {
+  const {env, deliver} = setup(); t.after(() => env.DB.close());
   const order = session('cs_test_aaaaaaaaaaaa');
-  assert.equal((await handle(event('checkout.session.completed', order, {key:'whsec_wrong'}), env, now)).status, 400);
-  assert.equal((await handle(event('checkout.session.completed', order, {at:now - 600000}), env, now)).status, 400);
-  const unsigned = new Request('https://example.invalid/v1/stripe/webhook', {method:'POST', body:JSON.stringify({type:'checkout.session.completed', data:{object:order}})});
-  assert.equal((await handle(unsigned, env, now)).status, 400);
-  assert.equal(orders(env).filter(row => row.order_id).length, 0);
+  for (const options of [{key:'wrong'}, {at:now - 600000}, {at:now + 600000}])
+    assert.equal((await deliver(event('checkout.session.completed', order, options))).status, 400);
+  const unsigned = new Request('https://example.invalid/v1/stripe/webhook', {method:'POST', body:'{}'});
+  assert.equal((await deliver(unsigned)).status, 400);
+  assert.equal(purchases(env).length, 0);
 });
 
-test('a full refund or a dispute revokes the code; a partial refund does not', async t => {
-  const {env, fetcher} = setup(); t.after(() => env.DB.close());
-  for (const id of ['cs_test_aaaaaaaaaaaa', 'cs_test_bbbbbbbbbbbb', 'cs_test_cccccccccccc'])
-    await handle(event('checkout.session.completed', session(id)), env, now);
-  await handle(event('charge.refunded', {object:'charge', payment_intent:'pi_aaaaaaaaaaaa', refunded:true}), env, now);
-  await handle(event('charge.refunded', {object:'charge', payment_intent:'pi_bbbbbbbbbbbb', refunded:false}), env, now);
-  await handle(event('charge.dispute.created', {object:'dispute', payment_intent:'pi_cccccccccccc'}), env, now);
-  // The first reason stands.
-  await handle(event('charge.dispute.created', {object:'dispute', payment_intent:'pi_aaaaaaaaaaaa'}), env, now);
-  assert.deepEqual(orders(env).map(row => row.revoke_reason), ['refund', null, 'dispute']);
-  assert.equal((await handle(lookup('cs_test_aaaaaaaaaaaa'), env, now, fetcher)).status, 410);
-  assert.equal((await handle(lookup('cs_test_bbbbbbbbbbbb'), env, now, fetcher)).status, 200);
+test('full refunds and disputes revoke purchases, partial and wrong-mode events leave them active', async t => {
+  const {env, deliver} = setup(); t.after(() => env.DB.close());
+  const orders = ['aaaaaaaaaaaa', 'bbbbbbbbbbbb', 'cccccccccccc'].map(id => session(`cs_test_${id}`));
+  for (const order of orders) assert.equal((await deliver(event('checkout.session.completed', order))).status, 200);
+  const refund = (order, refunded, options) =>
+    deliver(event('charge.refunded', {payment_intent:order.payment_intent, refunded}, options));
+  const dispute = order => deliver(event('charge.dispute.created', {payment_intent:order.payment_intent}));
+  await refund(orders[0], true);
+  await refund(orders[1], false);
+  await refund(orders[1], true, {livemode:true});
+  await dispute(orders[2]);
+  await dispute(orders[0]);
+  assert.deepEqual(purchases(env).map(row => row.revoke_reason), ['refund', null, 'dispute']);
+  assert.equal((await deliver(lookup(orders[0].id))).status, 410);
+  assert.equal((await deliver(lookup(orders[1].id))).status, 200);
 });
 
-test('an empty pool makes Stripe retry and the page say so, instead of losing the order', async t => {
-  const {env, fetcher} = setup({codes:0, stripe:{cs_test_aaaaaaaaaaaa:session('cs_test_aaaaaaaaaaaa')}});
-  t.after(() => env.DB.close());
-  assert.equal((await handle(event('checkout.session.completed', session('cs_test_aaaaaaaaaaaa')), env, now)).status, 503);
-  const page = await handle(lookup('cs_test_aaaaaaaaaaaa'), env, now, fetcher);
-  assert.equal(page.status, 503);
-  assert.deepEqual(await page.json(), {error:'NO_CODES_LEFT'});
-});
-
-test('an earlier full refund or dispute blocks both fulfillment paths and leaves the pool available', async t => {
+test('earlier full refunds and disputes block both fulfillment paths without a code', async t => {
+  const order = session('cs_test_revokedorder');
   for (const type of ['charge.refunded', 'charge.dispute.created']) {
-    const order = session('cs_test_revokedorder');
-    const {env, fetcher} = setup({codes:0, stripe:{[order.id]:order}});
-    t.after(() => env.DB.close());
-    const reversed = {payment_intent:order.payment_intent, refunded:true};
-    assert.equal((await handle(event(type, reversed), env, now)).status, 200);
-
-    env.DB.prepare('INSERT INTO activation_codes(key_id, serial, code) VALUES(?,?,?)').bind(1, 1, code(1)).run();
-    const checkout = () => handle(event('checkout.session.async_payment_succeeded', order), env, now);
-    if (type === 'charge.refunded') assert.equal((await checkout()).status, 200);
-    const page = await handle(lookup(order.id), env, now, fetcher);
-    assert.equal(page.status, 410);
-    assert.deepEqual(await page.json(), {error:'REVOKED'});
-    if (type === 'charge.dispute.created') assert.equal((await checkout()).status, 200);
-    assert.equal(orders(env)[0].order_id, null);
-
-    const unrelated = session('cs_test_unrelatedorder');
-    assert.equal((await handle(event('checkout.session.completed', unrelated), env, now)).status, 200);
-    assert.equal(orders(env)[0].order_id, unrelated.id);
+    const {env, deliver, requests} = setup({stripe:{[order.id]:order}}); t.after(() => env.DB.close());
+    await deliver(event(type, {payment_intent:order.payment_intent, refunded:true}));
+    if (type === 'charge.refunded') await deliver(event('checkout.session.async_payment_succeeded', order));
+    assert.equal((await deliver(lookup(order.id))).status, 410);
+    assert.deepEqual(await (await deliver(lookup(order.id))).json(), {error:'REVOKED'});
+    if (type === 'charge.dispute.created') await deliver(event('checkout.session.completed', order));
+    assert.equal(purchases(env).length, 1);
+    assert.equal(purchases(env)[0].code_fingerprint, null);
+    assert.ok(requests.every(request => request.pathname.startsWith('/v1/checkout/sessions/')));
   }
 });
 
-test('a paid session without a known payment intent cannot take a new code', async t => {
-  for (const paymentIntent of [null, ['pi_testunusable']]) {
-    const order = session('cs_test_nointentorder', {payment_intent:paymentIntent});
-    const {env, fetcher} = setup({stripe:{[order.id]:order}});
-    t.after(() => env.DB.close());
-
-    assert.equal((await handle(event('checkout.session.completed', order), env, now)).status, 503);
-    assert.equal((await handle(lookup(order.id), env, now, fetcher)).status, 503);
-    assert.ok(orders(env).every(row => row.order_id === null));
-  }
+test('earlier payment revocations win even when they arrive during the card lookup', async t => {
+  const order = session('cs_test_racingrefund');
+  const {env, fetcher, deliver} = setup(); t.after(() => env.DB.close());
+  const racingFetch = async (...args) => {
+    await deliver(event('charge.refunded', {payment_intent:order.payment_intent, refunded:true}));
+    return fetcher(...args);
+  };
+  assert.equal((await handle(event('checkout.session.completed', order), env, now, racingFetch)).status, 200);
+  assert.equal(purchases(env)[0].code_fingerprint, null);
+  assert.equal(purchases(env)[0].revoke_reason, 'refund');
 });
 
-test('an older assignment with no payment id keeps its code and learns its revocation', async t => {
+test('a paid session without a PaymentIntent is retriable and cannot create a purchase', async t => {
+  const order = session('cs_test_nointentorder', {payment_intent:null});
+  const {env, deliver} = setup({stripe:{[order.id]:order}}); t.after(() => env.DB.close());
+  assert.equal((await deliver(event('checkout.session.completed', order))).status, 503);
+  assert.equal((await deliver(lookup(order.id))).status, 503);
+  assert.equal(purchases(env).length, 0);
+});
+
+test('the legacy table is retained without serving or importing its inventory', async t => {
   const order = session('cs_test_legacyorder');
-  const {env, fetcher} = setup({stripe:{[order.id]:order}});
-  t.after(() => env.DB.close());
-  env.DB.prepare('UPDATE activation_codes SET order_id=?, assigned_at=? WHERE serial=1')
-    .bind(order.id, now - 1000).run();
-  await handle(event('charge.refunded', {payment_intent:order.payment_intent, refunded:true}), env, now);
-  await handle(event('charge.dispute.created', {payment_intent:order.payment_intent}), env, now + 1000);
+  const {env, deliver} = setup({stripe:{[order.id]:order}}); t.after(() => env.DB.close());
+  env.DB.prepare('INSERT INTO activation_codes(key_id,serial,code,order_id,assigned_at) VALUES(1,1,?,?,?)')
+    .bind(code(1), order.id, now).run();
+  const page = await deliver(lookup(order.id));
+  assert.equal(page.status, 200);
+  assert.notEqual((await page.json()).code, code(1));
+  assert.equal(env.DB.rows('SELECT COUNT(*) AS count FROM activation_codes')[0].count, 1);
+});
 
-  assert.equal((await handle(lookup(order.id), env, now, fetcher)).status, 410);
-  assert.deepEqual(orders(env)[0], {
-    serial:1, order_id:order.id, payment_intent:order.payment_intent, revoke_reason:'refund',
-  });
-  assert.equal(orders(env)[1].order_id, null);
+test('a forced code fingerprint collision advances the generation', async t => {
+  const purchaseId = 'ef'.repeat(12);
+  const mock = t.mock.method(crypto, 'getRandomValues', bytes => bytes.fill(0xef));
+  const first = await codeFingerprint(await deriveCode(codeKey, purchaseId, 0));
+  const {env, deliver} = setup(); t.after(() => env.DB.close());
+  env.DB.prepare(`INSERT INTO purchases(id,checkout_session,payment_intent,code_fingerprint,created_at)
+    VALUES(?,?,?,?,?)`).bind('aa'.repeat(12), 'cs_test_otherotherxx', 'pi_otherotherxx', first, now).run();
+  const order = session('cs_test_collisionxxx');
+  assert.equal((await deliver(event('checkout.session.completed', order))).status, 200);
+  const [purchase] = purchases(env);
+  assert.equal(mock.mock.callCount(), 1);
+  assert.equal(purchase.id, purchaseId);
+  assert.equal(purchase.code_generation, 1);
+  assert.equal(purchase.code_fingerprint, await codeFingerprint(await deriveCode(codeKey, purchaseId, 1)));
+});
+
+test('sales region policy covers the EU, separately coded territories, EEA and UK', () => {
+  for (const country of 'AT BE BG CY CZ DE DK EE ES FI FR GR HR HU IE IT LT LU LV MT NL PL PT RO SE SI SK AX GF GP MQ RE YT MF IS LI NO GB'.split(' '))
+    assert.ok(salesUnavailable(country), country);
+  for (const country of ['AU', 'US', 'JP', 'CH', 'XX', 'T1', '', null])
+    assert.equal(salesUnavailable(country), false, country);
+});
+
+test('buy redirects by country, allows unknown or Tor, and never caches the answer', async t => {
+  const {env, deliver} = setup(); t.after(() => env.DB.close());
+  for (const [country, target] of [['DE', env.SALES_UNAVAILABLE_URL], ['gb', env.SALES_UNAVAILABLE_URL],
+    ['AU', env.STRIPE_PAYMENT_LINK_URL], ['XX', env.STRIPE_PAYMENT_LINK_URL],
+    ['T1', env.STRIPE_PAYMENT_LINK_URL], [null, env.STRIPE_PAYMENT_LINK_URL]]) {
+    const headers = country ? {'CF-IPCountry':country} : {};
+    const response = await deliver(new Request('https://example.invalid/v1/buy', {headers}));
+    assert.equal(response.status, 302);
+    assert.equal(response.headers.get('location'), target);
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+  }
+  env.STRIPE_PAYMENT_LINK_URL = 'http://example.invalid';
+  assert.equal((await deliver(new Request('https://example.invalid/v1/buy'))).status, 503);
+});
+
+test('a blocked billing or card country triggers an idempotent full refund across both fulfillment paths', async t => {
+  const bill = session('cs_test_blockedbilling', {customer_details:{address:{country:'DE'}}});
+  const card = session('cs_test_blockedcard');
+  const {env, deliver, requests} = setup({stripe:{[bill.id]:bill}, cards:{[card.payment_intent]:{card:{country:'GB'}}}});
+  t.after(() => env.DB.close());
+  assert.equal((await deliver(lookup(bill.id))).status, 410);
+  assert.deepEqual(await (await deliver(lookup(bill.id))).json(), {error:'REGION_UNAVAILABLE'});
+  assert.equal((await deliver(event('checkout.session.async_payment_succeeded', card))).status, 200);
+  assert.equal((await deliver(event('checkout.session.completed', card))).status, 200);
+  assert.equal((await deliver(lookup(card.id))).status, 410);
+  assert.ok(purchases(env).every(row => row.revoke_reason === 'region' && row.code_fingerprint === null));
+  const refunds = requests.filter(request => request.pathname === '/v1/refunds');
+  assert.deepEqual(refunds.map(request => request.body.toString()),
+    [`payment_intent=${bill.payment_intent}`, `payment_intent=${card.payment_intent}`]);
+  assert.deepEqual(refunds.map(request => request.headers['idempotency-key']),
+    [`vesqen-region-v1-${bill.payment_intent}`, `vesqen-region-v1-${card.payment_intent}`]);
+  assert.equal(requests.filter(request => request.pathname.startsWith('/v1/payment_intents/')).length, 1);
+});
+
+test('region revocation survives a refund error and retries with the same key', async t => {
+  const order = session('cs_test_refundretry', {customer_details:{address:{country:'NO'}}});
+  let started = 0;
+  const {env, deliver, requests} = setup({refund:() => ++started === 1
+    ? Response.json({error:{message:'private data'}}, {status:502}) : Response.json({status:'pending'})});
+  t.after(() => env.DB.close());
+  const notify = () => deliver(event('checkout.session.completed', order));
+  const failed = await notify();
+  assert.equal(failed.status, 503);
+  assert.deepEqual(await failed.json(), {error:'SERVICE_UNAVAILABLE'});
+  assert.equal((await deliver(lookup(order.id))).status, 410);
+  assert.equal((await notify()).status, 200);
+  assert.equal((await notify()).status, 200);
+  assert.equal(started, 2);
+  assert.equal(requests[0].headers['idempotency-key'], requests[1].headers['idempotency-key']);
+  assert.equal(purchases(env)[0].region_refund_submitted_at, now);
 });
 
 test('the migration preserves payment revocations without turning leaked codes into revoked payments', t => {
@@ -188,19 +265,20 @@ test('the migration preserves payment revocations without turning leaked codes i
   });
 });
 
-test('sales stay closed until opened, and requests are checked before anything is read', async t => {
-  for (const ingest of [null, 'closed', 'typo']) {
-    const {env, fetcher} = setup({ingest}); t.after(() => env.DB.close());
-    assert.equal((await handle(event('checkout.session.completed', session('cs_test_aaaaaaaaaaaa')), env, now)).status, 503);
-    assert.equal((await handle(lookup('cs_test_aaaaaaaaaaaa'), env, now, fetcher)).status, 503);
-    assert.equal(orders(env).filter(row => row.order_id).length, 0);
+test('sales are closed by default and validation precedes Stripe or D1 access', async t => {
+  for (const ingest of [undefined, 'closed', 'typo']) {
+    const env = {ACTIVATION_INGEST:ingest};
+    for (const request of [event('checkout.session.completed', session('cs_test_aaaaaaaaaaaa')),
+      lookup('cs_test_aaaaaaaaaaaa'), new Request('https://example.invalid/v1/buy')])
+      assert.equal((await handle(request, env, now)).status, 503);
   }
-  const {env, fetcher} = setup(); t.after(() => env.DB.close());
-  assert.equal((await handle(lookup('not-a-session'), env, now, fetcher)).status, 400);
-  assert.equal((await handle(new Request('https://example.invalid/v1/activation?session=cs_test_aaaaaaaaaaaa&x=1'), env, now, fetcher)).status, 400);
-  assert.equal((await handle(new Request('https://example.invalid/v1/activation?session=cs_test_aaaaaaaaaaaa', {method:'POST'}), env, now, fetcher)).status, 405);
-  assert.equal((await handle(new Request('https://example.invalid/v1/stripe/webhook'), env, now, fetcher)).status, 405);
+  const {env, deliver} = setup(); t.after(() => env.DB.close());
+  assert.equal((await deliver(lookup('not-a-session'))).status, 400);
+  assert.equal((await deliver(new Request('https://example.invalid/v1/activation?session=cs_test_aaaaaaaaaaaa&x=1'))).status, 400);
+  assert.equal((await deliver(new Request('https://example.invalid/v1/stripe/webhook'))).status, 405);
   assert.deepEqual(env.calls, []);
+  env.ACTIVATION_LIMITER = {limit:async () => ({success:false})};
+  assert.equal((await deliver(lookup('cs_test_aaaaaaaaaaaa'))).status, 429);
 });
 
 test('the API host verifies the activation link and sends browsers on to the website', async () => {

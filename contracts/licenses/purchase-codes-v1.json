@@ -1,0 +1,84 @@
+{
+  "testCodeKeyBase64": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
+  "generations": [
+    {
+      "purchaseId": "00112233445566778899aabb",
+      "generation": 0,
+      "normalized": "MPD7YR0CNMCSWWM4",
+      "display": "MPD7-YR0C-NMCS-WWM4",
+      "fingerprint": "a38781920f145cd5ddedea62f66e7e6af3fb48a883112d727f8a6e35749c84f9"
+    },
+    {
+      "purchaseId": "00112233445566778899aabb",
+      "generation": 1,
+      "normalized": "3XQ1YYP7JB3J86VY",
+      "display": "3XQ1-YYP7-JB3J-86VY",
+      "fingerprint": "20969bb8099861b78d5bd08305a68aabb04650c9ae12189cbe8e8ca2ac24657a"
+    },
+    {
+      "purchaseId": "102030405060708090a0b0c0",
+      "generation": 128,
+      "normalized": "WKBAFQH3JM7C8JM7",
+      "display": "WKBA-FQH3-JM7C-8JM7",
+      "fingerprint": "064d88533f8c778cf7d6caa6b1001d100c1ba7576c765ff95011bb8587dbac37"
+    }
+  ],
+  "inputs": [
+    {
+      "input": "mpd7-yr0c-nmcs-wwm4",
+      "normalized": "MPD7YR0CNMCSWWM4"
+    },
+    {
+      "input": " MPD7YRoC - NMCSWWM4 ",
+      "normalized": "MPD7YR0CNMCSWWM4"
+    },
+    {
+      "input": "MPD7YR0CNMCSWWM0",
+      "normalized": null
+    },
+    {
+      "input": "MPD7YR0CNMCSWWMU",
+      "normalized": null
+    },
+    {
+      "input": "3xq1-yyp7-jb3j-86vy",
+      "normalized": "3XQ1YYP7JB3J86VY"
+    },
+    {
+      "input": " 3XQlYYP7 - JB3J86VY ",
+      "normalized": "3XQ1YYP7JB3J86VY"
+    },
+    {
+      "input": "3XQ1YYP7JB3J86V0",
+      "normalized": null
+    },
+    {
+      "input": "3XQ1YYP7JB3J86VU",
+      "normalized": null
+    },
+    {
+      "input": "wkba-fqh3-jm7c-8jm7",
+      "normalized": "WKBAFQH3JM7C8JM7"
+    },
+    {
+      "input": " WKBAFQH3 - JM7C8JM7 ",
+      "normalized": "WKBAFQH3JM7C8JM7"
+    },
+    {
+      "input": "WKBAFQH3JM7C8JM0",
+      "normalized": null
+    },
+    {
+      "input": "WKBAFQH3JM7C8JMU",
+      "normalized": null
+    },
+    {
+      "input": "ßD7YR0CNMCSWWM4",
+      "normalized": null
+    },
+    {
+      "input": "not-a-code",
+      "normalized": null
+    }
+  ]
+}

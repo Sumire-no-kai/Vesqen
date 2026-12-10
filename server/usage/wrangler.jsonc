@@ -29,11 +29,15 @@
     // #96: "closed" stops an endpoint at once (503, nothing read or stored).
     "USAGE_INGEST": "open",
     "REPORT_INGEST": "open",
-    // #120: website sales. Closed until the owner opens them; the purchase page's origin may read codes.
-    // Secrets set with `wrangler secret put`: STRIPE_WEBHOOK_SECRET, and STRIPE_SECRET_KEY as a
-    // restricted key that can only read Checkout Sessions.
+    // Secrets: STRIPE_WEBHOOK_SECRET, CODE_KEY (32 random bytes in standard base64),
+    // STRIPE_SECRET_KEY (restricted: read Checkout Sessions, PaymentIntents and Payment Methods,
+    // and create refunds). Set them per environment. The Payment Link must have quantity fixed at 1.
     "ACTIVATION_INGEST": "closed",
-    "ACTIVATION_ORIGIN": "https://vesqen.sumirenokai.com"
+    "ACTIVATION_ORIGIN": "https://vesqen.sumirenokai.com",
+    "STRIPE_MODE": "live",
+    "STRIPE_PAYMENT_LINK": "",
+    "STRIPE_PAYMENT_LINK_URL": "",
+    "SALES_UNAVAILABLE_URL": ""
   },
   "triggers": { "crons": ["0 * * * *"] }
 }

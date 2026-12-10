@@ -1,19 +1,11 @@
-import {readBoundedText} from './validation.js';
+import {InvalidRequest, readBoundedText} from './validation.js';
+import {codeFingerprint, deriveCode, displayCode, randomLicenseId} from './purchase-code.js';
+import {salesUnavailable} from './sales-regions.js';
+import {blockedCheckout, eligibleCheckout, refundBlockedPurchase, retrieveCheckout, SESSION_ID,
+  stripeId, stripeModeMatches, validPaymentIntent} from './stripe-purchases.js';
 
-/**
- * #120: website sales of activation codes (docs/ACTIVATION_CODES.md).
- *
- * - POST /v1/stripe/webhook takes Stripe's events: a paid Checkout Session gets the next code from
- *   the pool; a full refund or a dispute revokes the order's code.
- * - GET /v1/activation?session=<Checkout Session id> is how the purchase page shows the code. When
- *   the event has not arrived yet, the Worker asks Stripe whether the session is paid.
- *
- * Every step is idempotent, so Stripe's retries and out-of-order events cannot hand out a second
- * code or revoke the wrong one. Only order and payment ids are stored, never buyer details.
- */
-const SESSION = /^cs_(?:test|live)_[A-Za-z0-9]{10,200}$/;
-const PAYMENT_INTENT = /^pi_[A-Za-z0-9]{10,200}$/;
 const SIGNATURE_TOLERANCE_SECONDS = 300;
+const SERVICE_UNAVAILABLE = {error:'SERVICE_UNAVAILABLE'};
 
 function reply(status, value, extra = {}) {
   return new Response(JSON.stringify(value), {
@@ -21,60 +13,88 @@ function reply(status, value, extra = {}) {
   });
 }
 
-export const isActivationPath = path => path === '/v1/stripe/webhook' || path === '/v1/activation';
+export const isActivationPath = path => ['/v1/stripe/webhook', '/v1/activation', '/v1/buy'].includes(path);
 
 export async function handleActivation(request, env, now, fetcher) {
   const url = new URL(request.url);
-  // Off unless set to "open": sales stay closed until the owner configures them. "closed" pauses
-  // delivery at once; Stripe retries its events later, so none is lost.
-  if (env.ACTIVATION_INGEST !== 'open') return reply(503, {error:'SERVICE_PAUSED'});
-  if (url.pathname === '/v1/stripe/webhook') {
-    if (request.method !== 'POST') return reply(405, {error:'METHOD_NOT_ALLOWED'});
-    return webhook(request, env, now);
+  const cors = url.pathname === '/v1/activation' && env.ACTIVATION_ORIGIN
+    ? {'access-control-allow-origin':env.ACTIVATION_ORIGIN, vary:'origin'} : {};
+  if (env.ACTIVATION_INGEST !== 'open') return reply(503, {error:'SERVICE_PAUSED'}, cors);
+  try {
+    if (url.pathname === '/v1/stripe/webhook') {
+      if (request.method !== 'POST') return reply(405, {error:'METHOD_NOT_ALLOWED'});
+      return await webhook(request, env, now, fetcher);
+    }
+    if (request.method !== 'GET') return reply(405, {error:'METHOD_NOT_ALLOWED'}, cors);
+    if (url.pathname === '/v1/buy') return buyRedirect(request, env);
+    return await activationPage(url, env, now, fetcher, cors);
+  } catch (error) {
+    if (error instanceof InvalidRequest) return reply(error.status, {error:'INVALID_REQUEST'}, cors);
+    return reply(503, SERVICE_UNAVAILABLE, cors);
   }
-  const cors = {'access-control-allow-origin':env.ACTIVATION_ORIGIN, vary:'origin'};
-  if (request.method !== 'GET') return reply(405, {error:'METHOD_NOT_ALLOWED'}, cors);
-  const session = url.searchParams.get('session');
-  if ([...url.searchParams.keys()].length !== 1 || !SESSION.test(session ?? '')) return reply(400, {error:'INVALID_REQUEST'}, cors);
-  if (!(await env.ACTIVATION_LIMITER.limit({key:'activation'})).success) return reply(429, {error:'RATE_LIMITED'}, cors);
-  let found = await codeFor(env, session);
-  if (found && found.revoked_at !== null) return reply(410, {error:'REVOKED'}, cors);
-  if (!found || !knownPaymentIntent(found.payment_intent)) {
-    // The event may still be on its way; Stripe's own record decides whether this order is paid.
-    const checkout = await stripeSession(env, session, fetcher);
-    if (checkout === null || checkout.id !== session) return reply(404, {error:'NOT_FOUND'}, cors);
-    if (!paid(checkout)) return reply(409, {error:'NOT_PAID'}, cors);
-    found = await assign(env, checkout, now);
-    if (found?.paymentUnavailable) return reply(503, {error:'SERVICE_UNAVAILABLE'}, cors);
-    if (!found) return reply(503, {error:'NO_CODES_LEFT'}, cors);
-  }
-  if (found.revoked_at !== null) return reply(410, {error:'REVOKED'}, cors);
-  return reply(200, {code:found.code}, cors);
 }
 
-async function webhook(request, env, now) {
-  if (!env.STRIPE_WEBHOOK_SECRET) return reply(503, {error:'SERVICE_UNAVAILABLE'});
+function buyRedirect(request, env) {
+  const target = salesUnavailable(request.headers.get('CF-IPCountry'))
+    ? env.SALES_UNAVAILABLE_URL : env.STRIPE_PAYMENT_LINK_URL;
+  const location = new URL(target);
+  if (location.protocol !== 'https:' || location.username || location.password)
+    return reply(503, SERVICE_UNAVAILABLE);
+  return new Response(null, {status:302, headers:{location:location.href, 'cache-control':'no-store', vary:'CF-IPCountry'}});
+}
+
+function revoked(purchase, cors) {
+  return reply(410, {error:purchase.revoke_reason === 'region' ? 'REGION_UNAVAILABLE' : 'REVOKED'}, cors);
+}
+
+async function activationPage(url, env, now, fetcher, cors) {
+  const session = url.searchParams.get('session');
+  if ([...url.searchParams.keys()].length !== 1 || !SESSION_ID.test(session ?? ''))
+    return reply(400, {error:'INVALID_REQUEST'}, cors);
+  if (!(await env.ACTIVATION_LIMITER.limit({key:'activation'})).success) return reply(429, {error:'RATE_LIMITED'}, cors);
+
+  let purchase = await purchaseFor(env, session);
+  if (!purchase) {
+    const checkout = await retrieveCheckout(env, fetcher, session);
+    if (checkout?.id !== session || !eligibleCheckout(checkout, env)) return reply(404, {error:'NOT_FOUND'}, cors);
+    if (checkout.payment_status !== 'paid') return reply(409, {error:'NOT_PAID'}, cors);
+    purchase = await fulfill(env, checkout, now, fetcher);
+    if (!purchase) return reply(404, {error:'NOT_FOUND'}, cors);
+  }
+  if (purchase.revoked_at !== null) return revoked(purchase, cors);
+
+  const code = await deriveCode(env.CODE_KEY, purchase.id, purchase.code_generation);
+  const fingerprint = await codeFingerprint(code);
+  const current = await purchaseFor(env, session);
+  if (current?.revoked_at != null) return revoked(current, cors);
+  if (current?.code_fingerprint !== fingerprint) return reply(503, SERVICE_UNAVAILABLE, cors);
+  return reply(200, {code:displayCode(code)}, cors);
+}
+
+async function webhook(request, env, now, fetcher) {
+  if (!env.STRIPE_WEBHOOK_SECRET) return reply(503, SERVICE_UNAVAILABLE);
   const payload = await readBoundedText(request.body, 262144);
   if (!(await signed(payload, request.headers.get('stripe-signature'), env.STRIPE_WEBHOOK_SECRET, now)))
     return reply(400, {error:'INVALID_SIGNATURE'});
-  const event = JSON.parse(payload);
+  let event;
+  try { event = JSON.parse(payload); }
+  catch (error) {
+    if (error instanceof SyntaxError) return reply(400, {error:'INVALID_REQUEST'});
+    throw error;
+  }
   const object = event?.data?.object ?? {};
   switch (event?.type) {
     case 'checkout.session.completed':
-    case 'checkout.session.async_payment_succeeded': {
-      if (!paid(object)) break;
-      const result = await assign(env, object, now);
-      if (result?.paymentUnavailable) return reply(503, {error:'SERVICE_UNAVAILABLE'});
-      // An empty pool fails the delivery so Stripe retries once the owner adds codes.
-      if (!result) return reply(503, {error:'NO_CODES_LEFT'});
+    case 'checkout.session.async_payment_succeeded':
+      if (eligibleCheckout(object, env) && object.payment_status === 'paid') await fulfill(env, object, now, fetcher);
       break;
-    }
     case 'charge.refunded':
-      // Partial refunds keep the license; only a full refund revokes it.
-      if (object.refunded === true) await revoke(env, object.payment_intent, 'refund', now);
+      if (stripeModeMatches(event.livemode, env.STRIPE_MODE) && object.refunded === true)
+        await revokePayment(env, stripeId(object.payment_intent), 'refund', now);
       break;
     case 'charge.dispute.created':
-      await revoke(env, object.payment_intent, 'dispute', now);
+      if (stripeModeMatches(event.livemode, env.STRIPE_MODE))
+        await revokePayment(env, stripeId(object.payment_intent), 'dispute', now);
       break;
     default:
       break;
@@ -82,64 +102,89 @@ async function webhook(request, env, now) {
   return reply(200, {received:true});
 }
 
-function paid(session) {
-  return typeof session?.id === 'string' && SESSION.test(session.id) && session.mode === 'payment' && session.payment_status === 'paid';
-}
-
-function knownPaymentIntent(value) {
-  return typeof value === 'string' && PAYMENT_INTENT.test(value);
-}
-
-async function codeFor(env, order) {
-  const {results} = await env.DB.prepare('SELECT code, payment_intent, revoked_at FROM activation_codes WHERE order_id=?').bind(order).all();
+async function purchaseFor(env, session) {
+  const {results} = await env.DB.prepare('SELECT * FROM purchases WHERE checkout_session=?').bind(session).all();
   return results[0] ?? null;
 }
 
-async function assign(env, session, now) {
-  const paymentIntent = session.payment_intent;
-  if (!knownPaymentIntent(paymentIntent)) return {paymentUnavailable:true};
-  await env.DB.batch([
-    // Older orders could be assigned before a payment id was known. Tie them to the verified
-    // payment and apply any previously recorded revocation to the existing code.
-    env.DB.prepare(`UPDATE activation_codes SET payment_intent=?2,
-      revoked_at=COALESCE(revoked_at, (SELECT revoked_at FROM activation_payment_revocations WHERE payment_intent=?2)),
-      revoke_reason=COALESCE(revoke_reason, (SELECT revoke_reason FROM activation_payment_revocations WHERE payment_intent=?2))
-      WHERE order_id=?1 AND payment_intent IS NULL`).bind(session.id, paymentIntent),
-    env.DB.prepare(`UPDATE activation_codes SET order_id=?1, payment_intent=?2, assigned_at=?3
-      WHERE (key_id, serial) = (SELECT key_id, serial FROM activation_codes
-        WHERE order_id IS NULL AND revoked_at IS NULL ORDER BY key_id, serial LIMIT 1)
-      AND NOT EXISTS (SELECT 1 FROM activation_codes WHERE order_id=?1)
-      AND NOT EXISTS (SELECT 1 FROM activation_payment_revocations WHERE payment_intent=?2)`).bind(session.id, paymentIntent, now),
-  ]);
-  const existing = await codeFor(env, session.id);
-  if (existing) return existing;
-  const {results} = await env.DB.prepare('SELECT revoked_at FROM activation_payment_revocations WHERE payment_intent=?')
+async function paymentRevocation(env, paymentIntent) {
+  const {results} = await env.DB.prepare('SELECT revoke_reason FROM activation_payment_revocations WHERE payment_intent=?')
     .bind(paymentIntent).all();
-  return results[0] ?? null;
+  return results[0]?.revoke_reason;
 }
 
-async function revoke(env, paymentIntent, reason, now) {
-  if (!knownPaymentIntent(paymentIntent)) return;
-  // The first reason stands; a dispute after a refund does not rewrite the record.
+async function fulfill(env, checkout, now, fetcher) {
+  const paymentIntent = stripeId(checkout.payment_intent);
+  if (!validPaymentIntent(paymentIntent)) throw new Error('invalid_payment_intent');
+
+  let purchase = await purchaseFor(env, checkout.id);
+  if (purchase && purchase.payment_intent !== paymentIntent) return null;
+  if (purchase?.revoke_reason === 'region') return finishRegionRefund(env, purchase, now, fetcher);
+  if (purchase?.revoked_at != null) return purchase;
+
+  const earlierRevocation = await paymentRevocation(env, paymentIntent);
+  // A new paid order must go through the region check unless it is already reversed.
+  const blocked = !earlierRevocation && await blockedCheckout(checkout, paymentIntent, env, fetcher);
+  if (blocked && purchase) {
+    await env.DB.prepare(`UPDATE purchases SET revoked_at=?, revoke_reason='region'
+      WHERE id=? AND revoked_at IS NULL`).bind(now, purchase.id).run();
+    purchase = await purchaseFor(env, checkout.id);
+  }
+  if (!purchase) purchase = await insertPurchase(env, checkout.id, paymentIntent, now, blocked, earlierRevocation);
+  if (purchase?.revoke_reason === 'region') return finishRegionRefund(env, purchase, now, fetcher);
+  return purchase;
+}
+
+async function insertPurchase(env, checkoutId, paymentIntent, now, blocked, earlierRevocation) {
+  const id = randomLicenseId();
+  for (let generation = 0; generation < 32; generation++) {
+    const fingerprint = blocked || earlierRevocation ? null : await codeFingerprint(await deriveCode(env.CODE_KEY, id, generation));
+    // Read the prior revocation inside the write, including refunds that raced the Stripe lookup.
+    const {results} = await env.DB.prepare(`INSERT INTO purchases
+      (id,checkout_session,payment_intent,created_at,revoked_at,revoke_reason,code_fingerprint,code_generation)
+      SELECT ?1,?2,?3,?4,COALESCE(revoked_at,CASE WHEN ?5 THEN ?4 END),
+        COALESCE(revoke_reason,CASE WHEN ?5 THEN 'region' END),
+        CASE WHEN revoked_at IS NULL THEN ?6 END,?7
+      FROM (SELECT 1) LEFT JOIN activation_payment_revocations ON payment_intent=?3
+      WHERE true ON CONFLICT DO NOTHING RETURNING *`)
+      .bind(id, checkoutId, paymentIntent, now, Number(blocked), fingerprint, generation).all();
+    if (results.length) return results[0];
+    const existing = await purchaseFor(env, checkoutId);
+    if (existing) {
+      if (existing.payment_intent !== paymentIntent) return null;
+      // A concurrent request may have had less complete country information.
+      if (blocked && existing.revoked_at === null) {
+        await env.DB.prepare(`UPDATE purchases SET revoked_at=?, revoke_reason='region'
+          WHERE id=? AND revoked_at IS NULL`).bind(now, existing.id).run();
+        return purchaseFor(env, checkoutId);
+      }
+      return existing;
+    }
+    const duplicate = await env.DB.prepare('SELECT id FROM purchases WHERE payment_intent=?').bind(paymentIntent).all();
+    if (duplicate.results.length) return null;
+  }
+  throw new Error('purchase_id_or_code_collision');
+}
+
+async function finishRegionRefund(env, purchase, now, fetcher) {
+  if (purchase.region_refund_submitted_at === null && !await paymentRevocation(env, purchase.payment_intent)) {
+    // Persist the revocation before contacting Stripe. Retrying a timeout uses the same refund key.
+    await refundBlockedPurchase(env, fetcher, purchase.payment_intent);
+    await env.DB.prepare('UPDATE purchases SET region_refund_submitted_at=COALESCE(region_refund_submitted_at,?) WHERE id=?')
+      .bind(now, purchase.id).run();
+  }
+  return purchase;
+}
+
+async function revokePayment(env, paymentIntent, reason, now) {
+  if (!validPaymentIntent(paymentIntent)) return;
   await env.DB.batch([
     env.DB.prepare(`INSERT INTO activation_payment_revocations(payment_intent, revoked_at, revoke_reason)
       VALUES(?, ?, ?) ON CONFLICT(payment_intent) DO NOTHING`).bind(paymentIntent, now, reason),
-    env.DB.prepare(`UPDATE activation_codes SET
-      revoked_at=(SELECT revoked_at FROM activation_payment_revocations WHERE payment_intent=?1),
-      revoke_reason=(SELECT revoke_reason FROM activation_payment_revocations WHERE payment_intent=?1)
+    env.DB.prepare(`UPDATE purchases SET (revoked_at, revoke_reason) =
+      (SELECT revoked_at, revoke_reason FROM activation_payment_revocations WHERE payment_intent=?1)
       WHERE payment_intent=?1 AND revoked_at IS NULL`).bind(paymentIntent),
   ]);
-}
-
-async function stripeSession(env, id, fetcher) {
-  if (!env.STRIPE_SECRET_KEY) throw new Error('stripe_secret_missing');
-  const response = await fetcher(`https://api.stripe.com/v1/checkout/sessions/${id}`, {
-    redirect:'manual', signal:AbortSignal.timeout(10000),
-    headers:{Authorization:`Bearer ${env.STRIPE_SECRET_KEY}`},
-  });
-  if (response.status === 404) return null;
-  if (response.status !== 200) throw new Error('stripe_unavailable');
-  return JSON.parse(await readBoundedText(response.body, 262144, 10000));
 }
 
 /** Stripe-Signature: `t=<seconds>,v1=<hex HMAC-SHA256 of "t.payload">`, possibly several v1. */
