@@ -1,12 +1,8 @@
 # Activation codes
 
-Being replaced: before sales open, the #277 design in [LICENSES.md](LICENSES.md) (draft of
-2026-12-09) replaces these pre-signed codes with 16-character purchase codes redeemed once for
-installation-bound licenses. This page describes the code that exists today.
-
-Website purchases unlock the GitHub build with an activation code (#120). The decisions behind
-this, the purchase flow and the Stripe constraints are in [MONETIZATION.md](MONETIZATION.md);
-this page is the technical record. The Play build never takes codes; it sells through Google Play.
+This document records the historical pre-signed activation code format still
+recognized by GitHub app builds. See [LICENSES.md](LICENSES.md) for the purchase
+codes and installation-bound licenses introduced by #277.
 
 ## What a code is
 
@@ -31,53 +27,18 @@ or `L` as `1`. A nonzero padding bit in the last character makes the code invali
 The owner's tool (`server/usage/src/activation-code.js`) and the app
 (`app/src/github/.../premium/ActivationCodeVerifier.kt`) implement the format separately. A shared
 test vector, signed by a throwaway key whose private half was deleted, keeps them equal: both
-test suites verify the same two codes.
+test suites verify the same code.
 
-## Why codes never collide
+## Code identity
 
-- **Serials are unique per key.** The tool locks the ledger and durably reserves serials before
-  publishing the CSV. If publication fails after reservation, retrying can leave a gap in the
-  sequence. It refuses to issue without the ledger (except `--init` for a brand-new key), with
-  a mismatched key, or over an existing output file.
-- **Codes cannot be forged.** Without the private key, no change to a code passes the signature
-  check, so a serial cannot be invented or edited.
-- **One order gets one code.** In a single atomic statement, the Worker
-  assigns the next unassigned code in its pool to an order. The order id is unique, so a retried
-  Stripe event gets the same code back, and two orders can never get the same one.
+A code's identity consists of its signing key ID and serial. The historical
+issuance ledger allocated unique serials for each key. App builds use this
+identity when comparing a code against their bundled revocation list.
 
-The app checks codes offline and cannot tell whether someone else uses the same code. A leaked or
-refunded code is revoked instead; see below.
+## Historical keys
 
-## Keys and custody
-
-- **Production keys.** The owner generates them on the release Mac with
-  `node scripts/activation-codes.js keygen --key-id 1 --out <path>` (run in `server/usage`) and
-  keeps the private key with the release signing keys under
-  `~/Library/Application Support/Vesqen/keys/`, inside the same encrypted backups
-  ([RELEASE_SIGNING.md](RELEASE_SIGNING.md)). The private key never goes to the Worker, the
-  repository, CI or chat. The printed public key goes into `ActivationKeys.production` under its
-  key id. None exists yet; the first is made before 1.0. Retired keys stay in the app so sold
-  codes keep working.
-- **Debug test key.** Key id 129, trusted only by debug builds. Its private key and ledger live
-  in `~/Library/Application Support/Vesqen/activation-test/` on the development Mac. Codes it
-  signs exist only for testing with Stripe's test mode and never reach buyers.
-
-## Issuing
-
-```bash
-cd server/usage
-node scripts/activation-codes.js issue --key <private.pem> --key-id 1 \
-  --ledger <ledger.json> --count 500 --out <codes.csv>
-```
-
-Run issuance on a local filesystem that supports durable directory updates and hard links.
-If a process is interrupted and leaves `ledger.json.lock`, check that no issuer is still
-running before removing that lock directory. Reuse the ledger on retry even if the previous
-CSV was never published.
-
-The output holds `serial,code` rows and is written with owner-only permissions. Upload it to the
-Worker's pool when that part exists. Treat unassigned codes like stock: anyone who copies them can
-use them, so a pool that may have leaked is revoked as a batch.
+The app validates codes against the embedded public keys. The server-side
+verification tool can verify a historical code against its public key.
 
 ## In the app
 
@@ -103,43 +64,7 @@ use them, so a pool that may have leaked is revoked as a batch.
 
 ## Server side
 
-The usage Worker (`server/usage`) delivers codes; it never signs them.
-
-- **Pool.** Issued codes go into the `activation_codes` table (migration `0003`). Upload them with
-  `node scripts/activation-codes.js pool-sql --key-id 1 --codes <codes.csv> --out <pool.sql>`, then
-  `npx wrangler d1 execute vesqen-usage --remote --file <pool.sql>`. A repeated upload changes nothing.
-- **`POST /v1/stripe/webhook`.**
-  - Checks Stripe's signature (`STRIPE_WEBHOOK_SECRET`, five-minute tolerance).
-  - A paid `checkout.session.completed` or `checkout.session.async_payment_succeeded` takes the next
-    free code for that order. When the pool is empty it answers 503, so Stripe retries after more
-    codes are uploaded.
-  - A full `charge.refunded` records a payment revocation with reason `refund`, and
-    `charge.dispute.created` records one with reason `dispute`. The first reason stands.
-    A partial refund keeps the code. A revoked payment cannot receive a code, even if the
-    revocation arrived before checkout fulfillment.
-- **`GET /v1/activation?session=<Checkout Session id>`.** The purchase page's request, readable only
-  from `ACTIVATION_ORIGIN`.
-  - Returns the order's code, or `410` when it was revoked.
-  - When a verified payment ID is needed, it looks up the Checkout Session using
-    `STRIPE_SECRET_KEY`, a restricted key that can only read Checkout Sessions. A paid,
-    unrevoked payment gets its code. An unpaid session gets `409`; a payment the Worker cannot
-    identify yet gets `503`.
-  - Rate-limited under one fixed key.
-- **Switch.** `ACTIVATION_INGEST` must be `open`; unset or any other value answers 503 before
-  anything is read. It ships `closed` until the owner opens sales.
-- **Stored.** The Checkout Session id and payment intent id of the order, the code's key id and
-  serial, and when it was assigned or revoked. Payment revocations are also retained independently
-  by payment intent ID in migration `0004`, with their time and reason. Rows contain no email,
-  name, address or IP.
-
-Every step is idempotent. A retried or late event finds its order already served. Two orders can
-never take the same code, because one statement takes the lowest free code for an order that has none.
-
-### Owner tasks
-
-- **Lost code.** Find the order in the Stripe Dashboard by the buyer's email, copy its Checkout
-  Session id (`cs_...`), then run
-  `npx wrangler d1 execute vesqen-usage --remote --command "SELECT code FROM activation_codes WHERE order_id='cs_...'"`.
-- **Revocations for the next release.** Run
-  `SELECT key_id || ':' || serial FROM activation_codes WHERE revoked_at IS NOT NULL ORDER BY 1`
-  and add new lines to `revoked.txt`. A leaked code is revoked by hand with `revoke_reason='leak'`.
+The purchase service now uses the codes described in
+[LICENSES.md](LICENSES.md). The historical pool and offline issuance commands
+have been retired. This document describes the format still recognized by
+existing app builds.

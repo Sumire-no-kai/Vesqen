@@ -113,21 +113,22 @@ scripts and retries. It is a trend, not a number of people. These rows hold only
 public counters and are not removed by the retention job; delete them by hand if
 they are ever unwanted.
 
-## Activation codes (#120)
+## Website purchases (#120, #222, #277)
 
-`POST /v1/stripe/webhook` delivers activation codes for website purchases, and
-`GET /v1/activation?session=...` lets the purchase page read the code. The format, the owner's
-issuing tool, the pool upload, the stored fields and the owner tasks are documented in
-[`docs/ACTIVATION_CODES.md`](../../docs/ACTIVATION_CODES.md). Sales stay closed until
-`ACTIVATION_INGEST` is `open` and both Stripe secrets are set. The same host also serves the
-activation link itself: `/.well-known/assetlinks.json` for Android and `/activate`, which sends a
-browser on to the website's activation page; both work while sales are closed.
+`GET /v1/buy` redirects to Stripe or to the sales-unavailable page. The signed
+`POST /v1/stripe/webhook` and the Stripe-backed fallback in
+`GET /v1/activation?session=...` share the same Payment Link, live/test mode and
+sales-region checks. Eligible purchases return one 16-character activation code.
+The database stores its SHA-256 fingerprint and generation, along with Stripe's
+order/payment identifiers. Migration 0005 adds the purchase and installation
+records without importing the historical pre-signed codes.
 
-```bash
-npx wrangler secret put STRIPE_WEBHOOK_SECRET --config wrangler.local.jsonc
-npx wrangler secret put STRIPE_SECRET_KEY --config wrangler.local.jsonc
-npx wrangler d1 migrations apply vesqen-usage --remote --config wrangler.local.jsonc
-```
+Both payment endpoints and the buy redirect require `ACTIVATION_INGEST=open`.
+Keep the link's Checkout quantity fixed at one. See the
+[license design](../../docs/LICENSES.md) and the isolated
+[test configuration template](wrangler.test.example.jsonc).
+The API host also serves `/.well-known/assetlinks.json` and `/activate` while sales
+are closed.
 
 ## Retention and logs
 
