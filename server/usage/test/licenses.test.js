@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import signer from '../../signer/src/worker.js';
-import {DAY, unsignedLicense} from '../../signer/src/license-format.js';
+import {DAY, MAX_REVOCATIONS_BYTES, unsignedLicense} from '../../signer/src/license-format.js';
 import {deriveCode, displayCode} from '../src/purchase-code.js';
 import {handle} from '../src/worker.js';
 import {environment} from './database.js';
@@ -15,6 +15,7 @@ async function setup(t) {
   const env = {...environment(), ACTIVATION_INGEST:'open', SIGNER:{fetch:signInternally}};
   t.after(() => env.DB.close());
   env.REDEEM_LIMITER = {limit:async arg => {env.calls.push(arg); return {success:true};}};
+  env.REVOCATIONS_LIMITER = {limit:async () => ({success:true})};
   const code = await paidPurchase(env.DB);
   return {env, code, redeem:(body, at = now) => handle(redeemRequest(body), env, at)};
 }
@@ -97,7 +98,19 @@ test('five concurrent slots are atomic and simultaneous same-install retries use
   for (const response of denied)
     assert.deepEqual(await response.json(), {error:'ACTIVATION_LIMIT', remaining:0});
   assert.equal(licenseRows(env).length, 5);
-  assert.equal((await (await redeem(firstProof)).json()).remaining, 0);
+  const original = await (await redeem(firstProof)).json();
+  assert.equal(original.remaining, 0);
+
+  const retiredId = Buffer.from(original.license, 'base64url').subarray(15, 27).toString('hex');
+  await env.DB.prepare('UPDATE activations SET revoked_at=? WHERE id=?').bind(now, retiredId).run();
+  assert.equal((await redeem(firstProof)).status, 410);
+  const active = licenseRows(env).filter(row => row.revoked_at === null);
+  assert.equal(active.length, 4);
+  const replacements = await Promise.all(Array.from({length:6}, () => redeem(proof(code, installation()))));
+  assert.equal(replacements.filter(response => response.status === 200).length, 1);
+  assert.equal(replacements.filter(response => response.status === 429).length, 5);
+  assert.equal((await replacements.find(response => response.ok).json()).remaining, 0);
+  assert.equal(licenseRows(env).length, 6);
 });
 
 test('the rolling window includes its boundary and honors administrative resets', async t => {
@@ -151,13 +164,25 @@ test('license and purchase revocation block retries, and revocation during signi
   assert.equal(licenseRows(env).length, 2);
 });
 
-test('the public list includes both revocation types and verifies over the original JSON bytes even with sales closed', async t => {
+test('the signed list reports only issued licenses and revoked purchases with an issued license', async t => {
   const {env, code, redeem} = await setup(t);
   assert.equal((await redeem(proof(code, installation()))).status, 200);
+  const [individuallyRevoked] = licenseRows(env);
+  await env.DB.prepare('UPDATE activations SET revoked_at=? WHERE id=?').bind(now, individuallyRevoked.id).run();
+
   const other = '56'.repeat(12);
-  await paidPurchase(env.DB, other);
-  await env.DB.prepare("UPDATE purchases SET revoked_at=?,revoke_reason='manual' WHERE id=?").bind(now, other).run();
-  await env.DB.prepare('UPDATE activations SET revoked_at=?').bind(now).run();
+  const otherCode = await paidPurchase(env.DB, other);
+  assert.equal((await redeem(proof(otherCode, installation()))).status, 200);
+  const refundBeforeActivation = '78'.repeat(12);
+  await paidPurchase(env.DB, refundBeforeActivation);
+  const unsignedReservation = '9a'.repeat(12);
+  await paidPurchase(env.DB, unsignedReservation);
+  await env.DB.prepare('INSERT INTO activations(id,purchase_id,public_key_fingerprint,created_at,revoked_at) VALUES(?,?,?,?,?)')
+    .bind('bc'.repeat(12), unsignedReservation, 'de'.repeat(32), now, now).run();
+  for (const id of [other, refundBeforeActivation, unsignedReservation]) {
+    await env.DB.prepare("UPDATE purchases SET revoked_at=?,revoke_reason='refund' WHERE id=?").bind(now, id).run();
+  }
+
   env.ACTIVATION_INGEST = 'closed';
   const result = await handle(revocations(), env, now);
   assert.equal(result.status, 200);
@@ -165,11 +190,24 @@ test('the public list includes both revocation types and verifies over the origi
   const {payload, signature, keyId} = await result.json();
   const bytes = Buffer.from(payload, 'base64');
   assert.equal(keyId, 42);
-  assert.deepEqual(JSON.parse(bytes), {version:1, generatedAt:now, purchases:[other], licenses:[licenseRows(env)[0].id]});
+  assert.deepEqual(JSON.parse(bytes), {version:1, generatedAt:now, purchases:[other], licenses:[individuallyRevoked.id]});
   assert.ok(signatureValid('vesqen.revocations.v1\n', bytes, Buffer.from(signature, 'base64')));
   assert.ok(!signatureValid('vesqen.license.v1\n', bytes, Buffer.from(signature, 'base64')));
   env.SIGNER.fetch = async () => Response.json({signature:'bad', keyId:42});
   assert.equal((await handle(revocations(), env, now)).status, 503);
+});
+
+test('the revocation limiter uses a fixed key and rejects before database or signer access', async () => {
+  const calls = [];
+  const env = {REVOCATIONS_LIMITER:{limit:async argument => {
+    calls.push(argument);
+    return {success:false};
+  }}};
+  const response = await handle(revocations(), env, now);
+  assert.equal(response.status, 429);
+  assert.equal(response.headers.get('cache-control'), 'no-store');
+  assert.deepEqual(await response.json(), {error:'RATE_LIMITED'});
+  assert.deepEqual(calls, [{key:'license-revocations'}]);
 });
 
 test('the signer only accepts the two strict formats and never reflects invalid data', async () => {
@@ -199,4 +237,20 @@ test('the signer only accepts the two strict formats and never reflects invalid 
   }
   const duplicate = JSON.stringify(list).replace('"version":1', '"version":1,"version":1');
   assert.equal((await internal('/revocations', duplicate)).status, 400);
+});
+
+test('oversized signer streams return 413 when cancellation rejects or stalls', {timeout:1500}, async () => {
+  for (const [route, size] of [['/license', 62], ['/revocations', MAX_REVOCATIONS_BYTES + 1]]) {
+    for (const cancel of [() => Promise.reject(new Error('cleanup failed')), () => new Promise(() => {})]) {
+      let cancelled = false;
+      const body = new ReadableStream({
+        start(controller) { controller.enqueue(new Uint8Array(size)); },
+        cancel() { cancelled = true; return cancel(); },
+      });
+      const response = await signer.fetch(new Request(`https://signer.internal${route}`,
+        {method:'POST', body, duplex:'half'}), signingEnv);
+      assert.equal(response.status, 413);
+      assert.equal(cancelled, true);
+    }
+  }
 });

@@ -29,7 +29,7 @@ async function license(request, env, keyId) {
       const {done, value} = await reader.read();
       if (done) break;
       if (offset + value.length > body.length) {
-        await reader.cancel();
+        void reader.cancel().catch(() => {});
         throw new InvalidRequest(413);
       }
       body.set(value, offset);

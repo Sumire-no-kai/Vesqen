@@ -42,7 +42,7 @@ export async function handleLicenses(request, env, now, url) {
   if (url.search) return reply(400, {error:'INVALID_REQUEST'});
   if (redeeming && env.ACTIVATION_INGEST !== 'open') return reply(503, {error:'SERVICE_PAUSED'});
   try {
-    return redeeming ? await redeem(request, env, now) : await revocations(env, now);
+    return redeeming ? await redeem(request, env, now) : await revocations(env, now, url);
   } catch (error) {
     if (error instanceof InvalidRequest) return reply(error.status, {error:'INVALID_REQUEST'});
     return reply(503, SERVICE_UNAVAILABLE);
@@ -94,7 +94,7 @@ async function reserveActivation(env, fingerprint, publicKeyFingerprint, now) {
   await env.DB.prepare(`INSERT INTO activations(id,purchase_id,public_key_fingerprint,created_at)
     SELECT ?1,purchases.id,?2,?3 FROM purchases
     WHERE code_fingerprint=?4 AND revoked_at IS NULL AND (
-      SELECT COUNT(*) FROM activations WHERE purchase_id=purchases.id
+      SELECT COUNT(*) FROM activations WHERE purchase_id=purchases.id AND revoked_at IS NULL
         AND created_at>=MAX(?5,COALESCE(activation_count_from,?5))
     )<?6
     ON CONFLICT(purchase_id,public_key_fingerprint) DO NOTHING`)
@@ -104,7 +104,7 @@ async function reserveActivation(env, fingerprint, publicKeyFingerprint, now) {
 async function readActivation(env, fingerprint, publicKeyFingerprint, now) {
   const {results} = await env.DB.prepare(`SELECT p.id AS purchase_id,p.revoked_at AS purchase_revoked_at,
       a.id AS license_id,a.revoked_at AS license_revoked_at,a.created_at,a.signed_license,
-      (SELECT COUNT(*) FROM activations WHERE purchase_id=p.id
+      (SELECT COUNT(*) FROM activations WHERE purchase_id=p.id AND revoked_at IS NULL
         AND created_at>=MAX(?3,COALESCE(p.activation_count_from,?3))) AS used
     FROM purchases p LEFT JOIN activations a ON a.purchase_id=p.id AND a.public_key_fingerprint=?2
     WHERE p.code_fingerprint=?1`).bind(fingerprint, publicKeyFingerprint, now - WINDOW_MS).all();
@@ -123,16 +123,34 @@ async function signLicense(env, activation, fingerprint) {
   return base64url(bytes);
 }
 
-async function revocations(env, now) {
-  const {results} = await env.DB.prepare(`SELECT id, 1 AS purchase FROM purchases WHERE revoked_at IS NOT NULL
-    UNION ALL SELECT id, 0 AS purchase FROM activations WHERE revoked_at IS NOT NULL ORDER BY id`).bind().all();
+async function revocations(env, now, url) {
+  if (!(await env.REVOCATIONS_LIMITER.limit({key:'license-revocations'})).success)
+    return reply(429, {error:'RATE_LIMITED'});
+
+  // The response contains only public, signed data. Use one cache key per hostname without
+  // forwarding conditional or client-supplied headers to Cache API.
+  const cache = globalThis.caches?.default;
+  const cacheKey = new Request(new URL(REVOCATIONS_PATH, url.origin));
+  const cached = await cache?.match(cacheKey).catch(() => undefined);
+  if (cached) return cached;
+
+  // An unsigned reservation never reached an installation and has no public ID to revoke.
+  const {results} = await env.DB.prepare(`SELECT id, 1 AS purchase FROM purchases
+    WHERE revoked_at IS NOT NULL AND EXISTS (
+      SELECT 1 FROM activations WHERE purchase_id=purchases.id AND signed_license IS NOT NULL
+    )
+    UNION ALL SELECT id, 0 AS purchase FROM activations
+    WHERE revoked_at IS NOT NULL AND signed_license IS NOT NULL ORDER BY id`).bind().all();
   const list = {version:LICENSE_VERSION, generatedAt:now, purchases:[], licenses:[]};
   for (const row of results) (row.purchase ? list.purchases : list.licenses).push(row.id);
   const payload = encoder.encode(JSON.stringify(list));
   if (payload.length > MAX_REVOCATIONS_BYTES) throw new Error('revocations_too_large');
-  const response = await env.SIGNER.fetch('https://signer.internal/revocations', {method:'POST', body:payload});
-  if (!response.ok) throw new Error('signer_unavailable');
-  const {signature, keyId} = await response.json();
+  const signed = await env.SIGNER.fetch('https://signer.internal/revocations', {method:'POST', body:payload});
+  if (!signed.ok) throw new Error('signer_unavailable');
+  const {signature, keyId} = await signed.json();
   if (!validKeyId(keyId) || !canonicalBase64(signature, 64)) throw new Error('invalid_signed_revocations');
-  return reply(200, {payload:base64(payload), signature, keyId}, 'public, max-age=3600');
+  const response = reply(200, {payload:base64(payload), signature, keyId}, 'public, max-age=3600');
+  // Cache availability is best-effort. The route limiter also applies on misses or cache errors.
+  await cache?.put(cacheKey, response.clone()).catch(() => {});
+  return response;
 }

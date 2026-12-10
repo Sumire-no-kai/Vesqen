@@ -26,6 +26,16 @@ export function purchaseStatusSql(column, value) {
     WHERE p.${column}=${quoted(value, columns[column])} ORDER BY a.created_at,a.id;`;
 }
 
+export function pendingRegionRefundsSql() {
+  return `SELECT p.id AS purchase_id,p.checkout_session,p.payment_intent,p.revoked_at AS region_blocked_at,
+    r.revoke_reason AS payment_revocation_reason
+    FROM purchases p
+    LEFT JOIN activation_payment_revocations r ON r.payment_intent=p.payment_intent
+    WHERE p.revoke_reason='region' AND p.region_refund_submitted_at IS NULL
+      AND (r.revoke_reason IS NULL OR r.revoke_reason<>'refund')
+    ORDER BY p.revoked_at,p.id;`;
+}
+
 export function mutationSql(command, value) {
   const id = quoted(value, ID);
   switch (command) {
@@ -115,6 +125,9 @@ async function main() {
       console.log(JSON.stringify(query(sql), null, 2));
       break;
     }
+    case 'pending-region-refunds':
+      console.log(JSON.stringify(query(pendingRegionRefundsSql()), null, 2));
+      break;
     case 'rotate-code': {
       if (!values['code-key-file']) throw new Error('rotate-code needs --purchase and --code-key-file.');
       const key = readFileSync(values['code-key-file'], 'utf8').trim();
@@ -130,7 +143,7 @@ async function main() {
       console.log(mutationSql(command, command === 'revoke-license' ? values.license : values.purchase));
       break;
     default:
-      throw new Error('Use keygen, secret, show, reset-activations, rotate-code, revoke or revoke-license.');
+      throw new Error('Use keygen, secret, show, pending-region-refunds, reset-activations, rotate-code, revoke or revoke-license.');
   }
 }
 

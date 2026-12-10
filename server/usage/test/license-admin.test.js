@@ -6,7 +6,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {test} from 'node:test';
-import {mutationSql, purchaseStatusSql, rotateCode} from '../scripts/licenses.js';
+import {mutationSql, pendingRegionRefundsSql, purchaseStatusSql, rotateCode} from '../scripts/licenses.js';
 import {codeFingerprint, deriveCode, normalizeCode} from '../src/purchase-code.js';
 import {Database} from './database.js';
 import {codeKey, now, paidPurchase, purchaseId} from './license-fixtures.js';
@@ -60,6 +60,28 @@ test('owner SQL resets activation counting and revokes purchases or individual l
   assert.deepEqual(db.rows(mutationSql('reset-activations', purchaseId)), []);
   assert.deepEqual(db.rows(mutationSql('revoke', purchaseId)), []);
   assert.throws(() => mutationSql('revoke', "bad'"));
+});
+
+test('owner follow-up lists region blocks that still need a refund review', async t => {
+  const db = new Database(); t.after(() => db.close());
+  const scenarios = [
+    ['11', 'region', null, null],
+    ['22', 'region', now, null],
+    ['33', 'region', null, 'refund'],
+    ['44', 'region', null, 'dispute'],
+    ['55', 'refund', null, 'refund'],
+  ];
+  for (const [i, [prefix, reason, submittedAt, notice]] of scenarios.entries()) {
+    const id = prefix.repeat(12);
+    await db.prepare(`INSERT INTO purchases
+      (id,checkout_session,payment_intent,created_at,revoked_at,revoke_reason,region_refund_submitted_at)
+      VALUES(?,?,?,?,?,?,?)`).bind(id, `cs_test_${id}`, `pi_${id}`, now, now + i, reason, submittedAt).run();
+    if (notice) await db.prepare('INSERT INTO activation_payment_revocations VALUES(?,?,?)')
+      .bind(`pi_${id}`, now, notice).run();
+  }
+  const pending = db.rows(pendingRegionRefundsSql());
+  assert.deepEqual(pending.map(row => [row.purchase_id, row.region_blocked_at, row.payment_revocation_reason]),
+    [['11'.repeat(12), now, null], ['44'.repeat(12), now + 3, 'dispute']]);
 });
 
 test('code rotation skips a collision, checks the old generation and invalidates the old fingerprint', async t => {

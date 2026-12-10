@@ -134,20 +134,30 @@ are closed.
 
 `POST /v1/licenses/redeem` verifies an installation's P-256 proof before reserving
 one of five activations per purchase in a rolling 365-day window. An installation
-retry recovers its stored license, or completes an interrupted signature.
-`GET /v1/licenses/revocations` is public and works while the sales switch is
-closed. The isolated [signer Worker](../signer/wrangler.jsonc) signs both
-responses via `SIGNER`. It has no public route or preview URL, and the API has no
-copy of the signing key.
+retry recovers its stored license or completes an interrupted signature. Revoking
+an individual license frees its slot. The revoked installation key cannot
+redeem again for that purchase.
+
+`GET /v1/licenses/revocations` works while the sales switch is closed. It uses a
+fixed route rate-limit key (approximately 120 requests per minute per Cloudflare
+location) and caches the signed list for up to one hour in each data center.
+Cache hits skip D1 and signing. The list includes revoked IDs only for purchases
+and installations that had a signed license. The isolated
+[signer Worker](../signer/wrangler.jsonc) signs both responses via `SIGNER` and
+has no public route or preview URL. See the [Workers Cache API documentation](https://developers.cloudflare.com/workers/runtime-apis/cache/).
 
 Use `npm run check` and `npm run check:signer` to dry-run both builds. The test
 template points to [a separate signer template](../signer/wrangler.test.example.jsonc).
 See [LICENSES.md](../../docs/LICENSES.md#服务端接口) for the wire formats, response
 codes, secret names and owner operations. Run `node scripts/licenses.js show`
 with a purchase selector to inspect activation timestamps before deciding on a
-refund. Mutation commands emit SQL for the owner to run against the intended
-database. Share a rotated code only after the matching `UPDATE ... RETURNING`
-confirms the change.
+refund. Once sales open, run `node scripts/licenses.js pending-region-refunds`
+as part of the daily payment review. For deployed D1, add `--remote` and the
+explicit `--config` and `--database` for that environment. Investigate returned
+payments in Stripe before refunding. A locally recorded refund submission can
+still be pending in Stripe and is followed there. Mutation commands emit SQL
+for the owner to run against the intended database. Share a rotated code only
+after the matching `UPDATE ... RETURNING` confirms the change.
 
 ## Retention and logs
 
@@ -200,8 +210,9 @@ review its generated output when changing the app contract. CI also runs when
 The test harness creates disposable local databases and never contacts remote D1.
 
 For manual local requests, run `npx wrangler d1 migrations apply vesqen-usage --local`
-then `npm run dev`. Actual deployment compatibility and owner account settings are
-not established by local tests.
+then `npm run dev -- --config wrangler.jsonc --config ../signer/wrangler.jsonc`
+to start both Workers together. Deployed cache and account settings require
+verification on the configured custom domain.
 
 ## Owner setup and deployment (manual; no commands run by this PR)
 
@@ -215,7 +226,7 @@ not established by local tests.
 4. Copy `wrangler.jsonc` to the ignored `wrangler.local.jsonc`. Replace the zero UUID
    with the returned D1 UUID. Add `account_id: "YOUR_ACCOUNT_ID"` locally if needed;
    no real account value belongs in this repository. Choose unused numeric rate
-   limit namespace IDs within your account; 1001/1002 are example placeholders.
+   limit namespace IDs within your account. The checked-in IDs are placeholders.
 5. In that local config set `routes` to
    `[{ "pattern": "YOUR_USAGE_SUBDOMAIN", "custom_domain": true }]` on your zone.
    Keep `workers_dev` and `preview_urls` false. Turn on **Always Use HTTPS** for the
@@ -228,10 +239,27 @@ not established by local tests.
    are at most 100 a day of up to 256 KiB, kept 7 days.
 6. Apply remote migrations explicitly:
    `npx wrangler d1 migrations apply vesqen-usage --remote --config wrangler.local.jsonc`.
-7. Deploy explicitly: `npx wrangler deploy --config wrangler.local.jsonc`.
+7. Deploy the signer before the API. From `server/usage`, use
+   `npx wrangler deploy --config ../signer/wrangler.local.jsonc` with a copy of the
+   signer template for that environment. Keep its routes empty and keep
+   `workers_dev` and preview URLs disabled. The signer can be provisioned
+   before loading `LICENSE_SIGNING_KEY` and `LICENSE_KEY_ID`. Signing requests
+   return 503 until both are valid. The matching signer must already exist
+   before any API deployment, including statistics-only changes. Deploy the
+   test signer first as well and verify that each API's `SIGNER` points to the
+   signer in its own environment. See [Cloudflare service bindings](https://developers.cloudflare.com/workers/runtime-apis/bindings/service-bindings/).
+8. Set up the Cloudflare WAF rate limit on the API hostname before deploying the
+   public route. Cover `/v1/licenses/revocations` alongside the existing
+   statistics and report paths. The Worker-side limit and cache run after the
+   request enters the Worker and do not protect its invocation quota.
+9. Deploy the API with `npx wrangler deploy --config wrangler.local.jsonc`.
    Verify the custom domain, TLS, D1 binding and scheduled trigger. Perform a
    synthetic ping/report acceptance test, expiry test and endpoint/limit checks.
-8. Configure the Android build's `vesqen.usageEndpoint` to
+   Before opening sales, back up the environment's `CODE_KEY` securely. Keep
+   that exact key on every redeploy after the first code is generated. A
+   replacement key cannot regenerate stored purchases' activation codes for the
+   success page or recovery.
+10. Configure the Android build's `vesqen.usageEndpoint` to
    `https://YOUR_USAGE_SUBDOMAIN/v1/usage`: for GitHub releases, set the repository
    variable `VESQEN_USAGE_ENDPOINT` (Settings → Secrets and variables → Actions →
    Variables), which the release workflow passes to Gradle. A future #69 uploader posts its exact

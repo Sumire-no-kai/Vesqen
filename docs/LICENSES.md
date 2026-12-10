@@ -64,7 +64,7 @@ Worker 以 Stripe 的每笔付款为准，在 D1 里记一条购买记录。激�
 
 ## 激活次数
 
-- 每笔购买在任意 365 天内最多激活 5 次。重装、换手机、在新手机上用 Google 恢复都算一次；已激活的安装再次兑换不算。
+- 每笔购买在任意 365 天内最多激活 5 次。重装、换手机、在新手机上用 Google 恢复都算一次；已激活的安装再次兑换不算。单张许可证作废后释放名额，同一安装密钥不能再次兑换这笔购买。
 - 激活成功后，App 显示“近一年还能激活 N 次”。次数用完时，提示发邮件到 vesqen@sumirenokai.com，由所有者用管理脚本重置。管理脚本也要能按购买列出激活记录：退款政策允许 14 天内、还没有激活过的购买无理由退款，退款前要先确认。
 - 不提供“移除设备”。旧安装上的许可证离线后仍然有效，移除也收不回次数。
 
@@ -98,7 +98,7 @@ Worker 以 Stripe 的每笔付款为准，在 D1 里记一条购买记录。激�
 - **新激活**：购买作废后，兑换、Google 恢复和邮箱找回一律拒绝。
 - **已激活的安装**：
   - App 的每个版本带一份作废名单。
-  - Worker 发布一份签名的作废名单，列出作废的购买编号和许可证编号。这些编号都是随机的，不透露销量或买家。App 自动检查更新或用户手动检查更新时，顺便下载整份名单，在本机比对，不发送任何安装信息。名单用许可证签名密钥签名，App 不接受比手上已有名单更旧的名单。
+  - Worker 发布一份签名的作废名单，列出至少签发过一张许可证的作废购买编号，以及单独作废的已签发许可证编号。这些编号都是随机的。App 自动检查更新或用户手动检查更新时，顺便下载整份名单，在本机比对，不发送任何安装信息。名单用许可证签名密钥签名，App 不接受比手上已有名单更旧的名单。
   - 关闭了自动检查更新或一直离线的安装，要等装上新版本才会停用。
 - **单个安装**：码泄露后，所有者可以只作废泄露出去的几张许可证，买家自己的安装不受影响。
 
@@ -108,7 +108,7 @@ Worker 以 Stripe 的每笔付款为准，在 D1 里记一条购买记录。激�
 - 私钥只放在单独的签名 Worker 里。签名 Worker 没有公开地址，只能由 vesqen-api 通过 service binding 调用，只签固定格式的许可证和作废名单。vesqen-api 处理所有外部请求，但不持有私钥。
 - 许可证带签名密钥编号。换密钥时 App 同时信任新旧密钥，已签发的许可证继续有效。
 - 测试环境用单独的测试密钥，只有调试构建信任它。
-- 其他密钥（`CODE_KEY`、`SUBJECT_KEY`、Stripe、Resend、Turnstile、Google 客户端密钥）都由所有者用 `wrangler secret put` 填入，不进仓库、日志或聊天记录。`CODE_KEY` 和 `SUBJECT_KEY` 丢失后，就无法重新算出激活码和账号指纹，要和签名密钥一起备份。
+- 其他密钥（`CODE_KEY`、`SUBJECT_KEY`、Stripe、Resend、Turnstile、Google 客户端密钥）都由所有者用 `wrangler secret put` 填入，不进仓库、日志或聊天记录。`CODE_KEY` 和 `SUBJECT_KEY` 丢失后，就无法重新算出激活码和账号指纹，要和签名密钥一起备份。首次生成激活码后，每次部署都必须沿用同一份 `CODE_KEY`。更换密钥会导致已售激活码无法在成功页或找回流程中重新生成。
 
 ## 联网与隐私
 
@@ -138,7 +138,7 @@ Worker 以 Stripe 的每笔付款为准，在 D1 里记一条购买记录。激�
 | `POST /v1/stripe/webhook` | 校验 `Stripe-Signature`。接受已付款的 `checkout.session.completed`、`checkout.session.async_payment_succeeded`，以及全额退款和拒付事件。处理成功或忽略不适用事件时返回 `200 {"received":true}`。地区退款请求不带金额，使用按 PaymentIntent 固定的幂等键。 |
 | `GET /v1/activation?session=<id>` | 返回 `200 {"code":"XXXX-XXXX-XXXX-XXXX"}`。没有记录时从 Stripe 核实订单，走与 Webhook 相同的履约路径。响应禁止缓存，并允许设置的官网来源读取。 |
 | `POST /v1/licenses/redeem` | 请求为 JSON，包含 `code`、`publicKey`、`requestedAt`、`appVersion` 和 `signature`。成功返回 `200 {"license":"…","remaining":4}`。同一安装可重试，签名服务故障后的重试会补签。 |
-| `GET /v1/licenses/revocations` | 返回 `200 {"payload":"…","signature":"…","keyId":1}`，可缓存一小时。 |
+| `GET /v1/licenses/revocations` | 返回 `200 {"payload":"…","signature":"…","keyId":1}`，每个 Cloudflare 数据中心缓存已签好的响应，最长一小时。 |
 
 兑换请求用标准带填充的 Base64 发送未压缩的 P-256 SPKI DER 公钥和 64 字节的 ECDSA 签名 `r ‖ s`。客户端用安装私钥和 SHA-256 签 UTF-8 文本 `"vesqen.redeem.v1\n" + 规范化激活码 + "\n" + publicKey + "\n" + requestedAt`。时间为 Unix 毫秒，允许前后各 10 分钟。服务端从 SPKI DER 计算 SHA-256 指纹。`appVersion` 最多 80 个 ASCII 字符，允许字母、数字、点、加号和连字符。共享激活码测试向量在 [purchase-codes-v1.json](../contracts/licenses/purchase-codes-v1.json)。
 
@@ -169,9 +169,9 @@ Worker 以 Stripe 的每笔付款为准，在 D1 里记一条购买记录。激�
 
 ### Worker 配置
 
-- API 变量为 `ACTIVATION_INGEST`、`ACTIVATION_ORIGIN`、`STRIPE_MODE`（`live` / `test`）、`STRIPE_PAYMENT_LINK`（Payment Link ID）、`STRIPE_PAYMENT_LINK_URL` 和 `SALES_UNAVAILABLE_URL`（均为 HTTPS）。Stripe Payment Link 固定数量为 1。API 绑定 `DB`、`ACTIVATION_LIMITER`、`REDEEM_LIMITER` 和 `SIGNER`。兑换限速为每 Cloudflare 位置每分钟约 100 次，使用固定键。
+- API 变量为 `ACTIVATION_INGEST`、`ACTIVATION_ORIGIN`、`STRIPE_MODE`（`live` / `test`）、`STRIPE_PAYMENT_LINK`（Payment Link ID）、`STRIPE_PAYMENT_LINK_URL` 和 `SALES_UNAVAILABLE_URL`（均为 HTTPS）。Stripe Payment Link 固定数量为 1。API 绑定 `DB`、`ACTIVATION_LIMITER`、`REDEEM_LIMITER`、`REVOCATIONS_LIMITER` 和 `SIGNER`。兑换和作废名单各用固定路由键，在每个 Cloudflare 数据中心分别限制约每分钟 100 次和 120 次。WAF 规则也要覆盖作废名单路径，限制进入 Worker 的流量。
 - API 密钥为 `CODE_KEY`（32 个随机字节，标准 Base64）、`STRIPE_WEBHOOK_SECRET` 和 `STRIPE_SECRET_KEY`（读取 Checkout Session、PaymentIntent 和付款方式，创建退款）。密钥按环境分开。
-- 签名 Worker 只通过 service binding 访问。变量 `LICENSE_KEY_ID` 是十进制密钥编号，密钥 `LICENSE_SIGNING_KEY` 是 P-256 PKCS#8 PEM 私钥。API Worker 只持有绑定。正式和测试配置分别指向对应的签名 Worker。
+- 签名 Worker 只通过 service binding 访问。变量 `LICENSE_KEY_ID` 是十进制密钥编号，密钥 `LICENSE_SIGNING_KEY` 是 P-256 PKCS#8 PEM 私钥。API Worker 只持有绑定。正式和测试环境都先部署各自的签名 Worker，再部署 API。签名密钥可以后设，设置完成前签名接口返回 503。
 - Managed Payments 在成功读取 PaymentIntent 但取不到发卡国时使用账单国家。Stripe 请求失败时履约重试。地区退款在调用 Stripe 前已作废该购买。退款提交和最终到账是两个状态，仍需在 Stripe 测试环境核对字段可见性和退款行为。
 - `server/usage` 和 `server/signer` 各有独立的测试配置模板。现有线上和测试配置需由所有者另行设置。
 
@@ -181,7 +181,9 @@ Worker 以 Stripe 的每笔付款为准，在 D1 里记一条购买记录。激�
 
 `show` 接受 `--session <id>`、`--purchase <id>` 或 `--code-file <文件>`。它列出购买状态、作废原因、所有预留激活的时间和各自的签发状态。核对 14 天内未激活的退款资格时，以 Stripe 付款时间和这里的签发状态为准。`show` 默认查本地 D1，远端读取必须明确给出 `--remote --config <路径> --database <名称>`。
 
-`reset-activations --purchase <id>`、`revoke --purchase <id>` 和 `revoke-license --license <id>` 只打印 SQL。`rotate-code --purchase <id> --code-key-file <文件>` 只查询当前代数与冲突，再打印带有并发条件的 SQL 和新码。执行更新后，确认 `RETURNING` 返回了预期购买的新代数，再把码发给买家。重置后保留原有激活记录。单张许可证被作废后，同一安装密钥不能再次兑换它。
+`reset-activations --purchase <id>`、`revoke --purchase <id>` 和 `revoke-license --license <id>` 只打印 SQL。`rotate-code --purchase <id> --code-key-file <文件>` 只查询当前代数与冲突，再打印带有并发条件的 SQL 和新码。执行更新后，确认 `RETURNING` 返回了预期购买的新代数，再把码发给买家。重置后保留原有激活记录。
+
+开卖后每日运行 `pending-region-refunds`。它列出因地区作废、既没有本地退款提交记录也没有收到全额退款通知的购买。对照 Stripe 确认状态后再处理，已提交但未到账的退款在 Stripe 跟进。
 
 ## 实现顺序
 

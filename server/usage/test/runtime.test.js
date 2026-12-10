@@ -63,4 +63,10 @@ test('local D1 never exceeds five concurrent redemptions through the bound signe
   const raw = Buffer.from(payload, 'base64');
   assert.equal(JSON.parse(raw).licenses.length, 5);
   assert.ok(signatureValid('vesqen.revocations.v1\n', raw, Buffer.from(signature, 'base64')));
+
+  // A cache hit serves the original signed bytes even after a new revocation in D1.
+  await env.DB.prepare("UPDATE purchases SET revoked_at=?,revoke_reason='manual'").bind(at).run();
+  const cached = await worker.fetch('/v1/licenses/revocations', {headers:{'cache-control':'no-cache'}});
+  assert.equal(cached.status, 200);
+  assert.deepEqual(await cached.json(), {payload, signature, keyId:42});
 });
