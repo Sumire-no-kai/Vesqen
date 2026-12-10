@@ -6,6 +6,7 @@
   "scripts": {
     "test": "node --test test/*.test.js",
     "check": "wrangler deploy --dry-run --outdir .build",
+    "check:signer": "wrangler deploy --dry-run --config ../signer/wrangler.jsonc --outdir .build/signer",
     "dev": "wrangler dev --local",
     "query": "node scripts/query.js"
   },
