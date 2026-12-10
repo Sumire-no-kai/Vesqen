@@ -145,9 +145,10 @@ Worker 以 Stripe 的每笔付款为准，在 D1 里记一条购买记录。激�
 - Google Cloud：新建 Vesqen 项目、网页类型的 OAuth 客户端和同意屏幕。
 - Resend：添加发信域名，在 Cloudflare DNS 加三条记录，建一把只能发信的 key。现有账号能否再加域名，开通时确认。
 - Turnstile：在 Cloudflare 后台建一个站点。
+- Managed Payments 的退款设置选“Email me for approval”（2026-12-10）。
 - vesqen@sumirenokai.com 要在 48 小时内有人回复。
 
 ## 待定
 
-- 购买条款、退款政策和隐私政策的购买一节。价格已定为 US$9.99 含税（2026-12-09，见 MONETIZATION.md），下一步起草，交所有者批准。
+- 购买条款、退款政策和隐私政策的修改：中文稿 2026-12-10 已批准（[PURCHASE_TERMS.zh-CN.md](PURCHASE_TERMS.zh-CN.md)），英文、繁体中文和日文待翻译，发布前核对其中列出的几项。
 - 中国大陆的购买渠道。
