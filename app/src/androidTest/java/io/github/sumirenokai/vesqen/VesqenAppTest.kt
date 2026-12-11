@@ -104,6 +104,7 @@ import io.github.sumirenokai.vesqen.playback.UsbOutputFailureOrigin
 import io.github.sumirenokai.vesqen.playback.UsbOutputPhase
 import io.github.sumirenokai.vesqen.playback.UsbOutputStatus
 import io.github.sumirenokai.vesqen.premium.LicenseAccess
+import io.github.sumirenokai.vesqen.premium.LicenseLinkInput
 import io.github.sumirenokai.vesqen.premium.LicenseResult
 import io.github.sumirenokai.vesqen.premium.LicenseState
 import io.github.sumirenokai.vesqen.premium.PremiumAccess
@@ -410,7 +411,34 @@ class VesqenAppTest {
         composeRule.onNodeWithTag("vesqen.premium.activation.activate").performClick()
         composeRule.onNodeWithTag("vesqen.premium").performScrollToNode(hasTestTag("vesqen.premium.activation.code"))
         composeRule.onNodeWithTag("vesqen.premium.activation.code").assertTextEquals("ABCDE-FGHJK")
-        composeRule.onAllNodesWithTag("vesqen.premium.activation.input").assertCountEquals(0)
+        composeRule.onNodeWithTag("vesqen.premium.activation.input").assertExists()
+    }
+
+    @Test
+    fun activation_link_only_prefills_and_manual_replacement_keeps_old_code_on_failure() {
+        val original = "ABCDE-FGHJK"
+        val replacement = "23456-789AB"
+        val codes = FakeLicenseAccess(valid = original, replacement = replacement)
+        codes.redeem(original)
+        render(grantedState(), premiumAccess = PremiumAccess(MemoryPremiumStore(), enforced = false), licenseAccess = codes)
+        composeRule.onNodeWithTag("vesqen.nav.settings").performClick()
+        composeRule.onNodeWithTag("vesqen.settings.premium").performClick()
+        val form = composeRule.onNodeWithTag("vesqen.premium")
+        val input = composeRule.onNodeWithTag("vesqen.premium.activation.input")
+        form.performScrollToNode(hasTestTag("vesqen.premium.activation.input"))
+        input.performTextInput("wrong")
+        composeRule.onNodeWithTag("vesqen.premium.activation.activate").performClick()
+        composeRule.runOnIdle {
+            assertEquals(LicenseState.Active(original, 4), codes.state.value)
+            codes.offerLinkCode(replacement)
+        }
+        input.assertTextContains(replacement)
+        composeRule.runOnIdle {
+            assertEquals(listOf(original, "wrong"), codes.requests)
+            assertEquals(LicenseState.Active(original, 4), codes.state.value)
+        }
+        composeRule.onNodeWithTag("vesqen.premium.activation.activate").performClick()
+        composeRule.runOnIdle { assertEquals(LicenseState.Active(replacement, 4), codes.state.value) }
     }
 
     @Test
@@ -5805,16 +5833,24 @@ private class MemoryPremiumStore(private var trial: TrialRecord = TrialRecord())
 }
 
 /** Accepts exactly [valid], however it is spaced or cased; anything else is not genuine. */
-private class FakeLicenseAccess(private val valid: String) : LicenseAccess {
+private class FakeLicenseAccess(private val valid: String, private val replacement: String? = null) : LicenseAccess {
     private val mutableState = kotlinx.coroutines.flow.MutableStateFlow<LicenseState>(LicenseState.None)
     private val mutableResult = kotlinx.coroutines.flow.MutableStateFlow<LicenseResult?>(null)
     override val state = mutableState
     override val lastResult = mutableResult
     override val canRedeem = true
+    override val linkInput = kotlinx.coroutines.flow.MutableStateFlow<LicenseLinkInput?>(null)
+    val requests = mutableListOf<String>()
+    override fun offerLinkCode(text: String) { linkInput.value = LicenseLinkInput(text) }
+    override fun clearLinkInput(input: LicenseLinkInput) { linkInput.compareAndSet(input, null) }
     override val redeeming = kotlinx.coroutines.flow.MutableStateFlow(false)
     override fun redeem(text: String) {
-        val result = if (text.uppercase().filter(Char::isLetterOrDigit) == valid.filter(Char::isLetterOrDigit)) {
-            mutableState.value = LicenseState.Active(valid, remaining = 4)
+        requests += text
+        val matched = listOfNotNull(valid, replacement).firstOrNull {
+            text.uppercase().filter(Char::isLetterOrDigit) == it.filter(Char::isLetterOrDigit)
+        }
+        val result = if (matched != null) {
+            mutableState.value = LicenseState.Active(matched, remaining = 4)
             LicenseResult.ACTIVATED
         } else {
             LicenseResult.NOT_GENUINE
