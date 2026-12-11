@@ -28,12 +28,12 @@ internal fun directUsbFailureSpec(status: UsbOutputStatus, device: String, rateS
     val offered = details?.deviceSampleRatesHz.orEmpty()
     val bits = details?.sourceBitDepth
     val maxBits = details?.deviceMaxBitsAtSourceRate
-    val rateSpec = if (sourceRate == null || offered.isEmpty() || offered.any { sourceRate in it }) {
+    val rateSpec = if (sourceRate == null || offered.isEmpty() || offered.any { it.offers(sourceRate) }) {
         null
     } else {
         StringSpec(
             R.string.usb_failure_direct_rate,
-            listOf(formatKilohertz(sourceRate), device, offered.joinToString(rateSeparator, transform = ::formatRateRange)),
+            listOf(formatKilohertz(sourceRate), device, offered.joinToString(rateSeparator) { it.formatRates(rateSeparator) }),
         )
     }
     val depthSpec = if (bits == null || maxBits == null || bits <= maxBits) {
@@ -104,8 +104,15 @@ internal fun directUsbStateSpec(status: UsbOutputStatus): StringSpec? = when (st
 /** "44.1 kHz", "48 kHz": the rate as written on a DAC, without trailing zeros. */
 internal fun formatKilohertz(rateHz: Int): String = "${kilohertz(rateHz)} kHz"
 
-private fun formatRateRange(range: IntRange): String =
-    if (range.first == range.last) formatKilohertz(range.first) else "${kilohertz(range.first)}–${kilohertz(range.last)} kHz"
+private fun IntProgression.offers(rate: Int): Boolean = rate in first..last && (rate - first) % step == 0
+
+private fun IntProgression.formatRates(separator: String): String = when {
+    first == last -> formatKilohertz(first)
+    step == 1 -> "${kilohertz(first)}–${kilohertz(last)} kHz"
+    (last - first) / step <= 3 -> joinToString(separator, transform = ::formatKilohertz)
+    // Show the interval without expanding an arbitrarily large clock range.
+    else -> listOf(formatKilohertz(first), formatKilohertz(first + step), "…", formatKilohertz(last)).joinToString(separator)
+}
 
 private fun kilohertz(rateHz: Int): String = BigDecimal(rateHz).movePointLeft(3).stripTrailingZeros().toPlainString()
 

@@ -41,6 +41,23 @@ class DirectUsbTextTest {
     }
 
     @Test
+    fun `a stepped UAC2 clock only offers rates on its grid`() {
+        fun refusal(rate: Int, stride: Int = 48_000) = spec(failed(
+            "direct_usb.rate_unsupported",
+            UsbOutputFailure.SOURCE_FORMAT_UNSUPPORTED,
+            sourceRate = rate,
+            details = DirectUsbDetails(deviceSampleRatesHz = listOf(48_000..96_000 step stride)),
+        ))
+
+        assertEquals(listOf("88.2 kHz", "JBL Flip 7", "48 kHz、96 kHz"), refusal(88_200)?.args)
+        assertEquals(listOf("44.1 kHz", "JBL Flip 7", "48 kHz、96 kHz"), refusal(44_100)?.args)
+        assertNull(refusal(48_000))
+        assertNull(refusal(96_000))
+        assertNull(refusal(72_000, 12_000))
+        assertEquals("48 kHz、60 kHz、…、96 kHz", refusal(88_200, 12_000)?.args?.last())
+    }
+
+    @Test
     fun `a depth refusal names the track's depth and the DAC's deepest`() {
         val status = failed(
             "direct_usb.depth_unsupported",

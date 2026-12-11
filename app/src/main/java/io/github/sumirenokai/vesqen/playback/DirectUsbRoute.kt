@@ -144,8 +144,8 @@ internal fun DirectUsbDetails.withOffer(function: UacFunction, clockRates: List<
         .filter { it.isPlayback && it.streamingBlockers.isEmpty() }
         .mapNotNull { it.format }
     val rate = sourceSampleRateHz
-    fun SampleRates.offered(): List<IntRange> =
-        if (this == SampleRates.RuntimeUnknown) clockRates.orEmpty().map(UacRateRange::offered) else ranges()
+    fun SampleRates.offered(): List<IntProgression> =
+        if (this == SampleRates.RuntimeUnknown) clockRates.orEmpty().mapNotNull(UacRateRange::offered) else ranges()
     fun SampleRates.offers(rateHz: Int): Boolean =
         if (this == SampleRates.RuntimeUnknown) clockRates.orEmpty().any { rateHz in it } else rateHz in this
     return copy(
@@ -159,7 +159,12 @@ internal fun DirectUsbDetails.withOffer(function: UacFunction, clockRates: List<
 }
 
 /** A subrange with a resolution of 0 offers its minimum alone. */
-private fun UacRateRange.offered(): IntRange = if (resolution == 0) minimum..minimum else minimum..maximum
+private fun UacRateRange.offered(): IntProgression? = when {
+    minimum !in 1..maximum || resolution < 0 -> null
+    resolution == 0 -> minimum..minimum
+    resolution == 1 -> minimum..maximum
+    else -> minimum..maximum step resolution
+}
 
 internal fun UacFunction.protocolToken(): String = when (version) {
     UacVersion.UAC1 -> "uac1"

@@ -38,6 +38,28 @@ class SleepTimerSessionContractTest {
         }
     }
 
+    @Test fun directOutputPreservesClockStepsAndLegacyRatePairs() {
+        val ranges = listOf(44_100..44_100, 48_000..96_000 step 48_000, 176_400..192_000)
+        val status = UsbOutputStatus(
+            mode = UsbOutputMode.STRICT_BIT_PERFECT,
+            phase = UsbOutputPhase.FAILED,
+            failure = UsbOutputFailure.SOURCE_FORMAT_UNSUPPORTED,
+            decisionCode = "direct_usb.rate_unsupported",
+            directDetails = DirectUsbDetails(deviceSampleRatesHz = ranges),
+        )
+        val bundle = UsbOutputSessionContract.toBundle(status)
+        assertEquals(status, UsbOutputSessionContract.fromBundle(bundle))
+
+        val details = checkNotNull(bundle.getBundle("usb_output_direct_details"))
+        details.remove("device_rate_steps")
+        val legacy = UsbOutputSessionContract.fromBundle(bundle)
+        assertEquals(listOf(44_100..44_100, 48_000..96_000, 176_400..192_000), legacy?.directDetails?.deviceSampleRatesHz)
+
+        details.putIntArray("device_rate_steps", intArrayOf(1, 0))
+        val malformed = UsbOutputSessionContract.fromBundle(bundle)
+        assertEquals(listOf(44_100..44_100), malformed?.directDetails?.deviceSampleRatesHz)
+    }
+
     @Test fun validRequestsRoundTrip() {
         val requests = listOf(
             SleepTimerRequest.Cancel,
