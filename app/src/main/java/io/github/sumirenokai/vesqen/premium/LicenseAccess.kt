@@ -6,12 +6,19 @@ import kotlinx.coroutines.flow.StateFlow
 interface LicenseAccess {
     val state: StateFlow<LicenseState>
     val lastResult: StateFlow<LicenseResult?>
+    val linkInput: StateFlow<LicenseLinkInput?>
     val canRedeem: Boolean
     val redeeming: StateFlow<Boolean>
+
+    fun offerLinkCode(text: String)
+    fun clearLinkInput(input: LicenseLinkInput)
 
     /** Starts redemption after the user confirms the code. */
     fun redeem(text: String)
 }
+
+/** One in-memory prefill request. Even repeated links may arrive after the form was edited. */
+class LicenseLinkInput(val code: String)
 
 sealed interface LicenseState {
     data object Checking : LicenseState

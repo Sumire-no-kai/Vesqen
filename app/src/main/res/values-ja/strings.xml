@@ -1073,10 +1073,24 @@
     <string name="premium_activation_title">アクティベーションコード</string>
     <string name="premium_activation_hint">アクティベーションコードを貼り付け</string>
     <string name="premium_activate">有効にする</string>
-    <string name="premium_activation_active">Pro 機能を有効にしました。このコードは、Vesqen の再インストール時や、新しいスマートフォンで利用するときにも必要です。大切に保管してください。</string>
+    <string name="premium_activation_active">この端末のインストールで Pro 機能が有効になり、オフラインで使用できます。再インストールや機種変更に備えて、コードを保管してください。</string>
     <string name="premium_activation_malformed">Vesqen のアクティベーションコードとして認識できません。コード全体をコピーしているか確認してください。</string>
-    <string name="premium_activation_not_genuine">このアクティベーションコードは、このバージョンの Vesqen では無効です。</string>
-    <string name="premium_activation_revoked">このアクティベーションコードは失効しています。Vesqen のウェブサイトで購入した場合は、新しいコードを受け取るため、vesqen@sumirenokai.com までメールでご連絡ください。</string>
+    <string name="premium_activation_not_genuine">このアクティベーションコードは無効です。コードを確認してから、もう一度お試しください。</string>
+    <string name="premium_activation_revoked">この購入またはライセンスは無効になりました。お問い合わせは vesqen@sumirenokai.com までメールでご連絡ください。</string>
+    <string name="premium_activation_replace">コードを変更</string>
+    <string name="premium_activation_connection">コードの有効化や変更にはインターネット接続が必要です。</string>
+    <string name="premium_activation_in_progress">アクティベーションコードを確認中…</string>
+    <string name="premium_activation_other_installation">このライセンスは別のインストールに紐付いています。コードを入力して、このインストールを有効にしてください。</string>
+    <string name="premium_activation_limit">この購入の有効化回数が上限に達しました。お問い合わせは vesqen@sumirenokai.com までメールでご連絡ください。</string>
+    <string name="premium_activation_rate_limited">有効化のリクエストが集中しています。しばらくしてから、もう一度お試しください。</string>
+    <string name="premium_activation_paused">有効化サービスを一時停止しています。時間をおいて、もう一度お試しください。</string>
+    <string name="premium_activation_service_unavailable">有効化サービスを一時的に利用できません。時間をおいて、もう一度お試しください。</string>
+    <string name="premium_activation_network">有効化サービスに接続できませんでした。通信状況を確認してから、もう一度お試しください。</string>
+    <string name="premium_activation_invalid_response">有効化サービスの応答を確認できませんでした。時間をおいて、もう一度お試しください。</string>
+    <string name="premium_activation_local_failure">この端末でライセンスを保存または確認できませんでした。問題が続く場合は、vesqen@sumirenokai.com までメールでご連絡ください。</string>
+    <plurals name="premium_activation_remaining">
+        <item quantity="other">前回の有効化時点で、あと %1$d 回有効化できます。</item>
+    </plurals>
     <string name="premium_open">Pro 機能を見る</string>
     <string name="player_trial_ended_body">%1$s\n\nPro 機能を確認するか、システム出力に切り替えてください。</string>
     <plurals name="unmatched_records_prompt">

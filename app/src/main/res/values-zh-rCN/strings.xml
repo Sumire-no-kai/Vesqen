@@ -1073,10 +1073,24 @@
     <string name="premium_activation_title">激活码</string>
     <string name="premium_activation_hint">粘贴激活码</string>
     <string name="premium_activate">激活</string>
-    <string name="premium_activation_active">高级功能已通过此激活码解锁。请妥善保存激活码，重新安装 Vesqen 或更换手机后需要再次输入。</string>
+    <string name="premium_activation_active">本次安装已激活高级功能，可离线使用。请妥善保存激活码，以便重新安装或更换手机时使用。</string>
     <string name="premium_activation_malformed">激活码格式不正确。请确认已复制完整的激活码。</string>
-    <string name="premium_activation_not_genuine">此激活码对当前版本的 Vesqen 无效。</string>
-    <string name="premium_activation_revoked">此激活码已作废。如果该激活码购自 Vesqen 官网，请发送邮件至 vesqen@sumirenokai.com 获取新的激活码。</string>
+    <string name="premium_activation_not_genuine">此激活码无效。请核对激活码后重试。</string>
+    <string name="premium_activation_revoked">此购买记录或许可证已作废。如需帮助，请发送邮件至 vesqen@sumirenokai.com。</string>
+    <string name="premium_activation_replace">替换激活码</string>
+    <string name="premium_activation_connection">激活或替换激活码时需要联网。</string>
+    <string name="premium_activation_in_progress">正在核对激活码…</string>
+    <string name="premium_activation_other_installation">此许可证属于另一次安装。请输入激活码以激活本次安装。</string>
+    <string name="premium_activation_limit">这笔购买的激活次数已用完。如需帮助，请发送邮件至 vesqen@sumirenokai.com。</string>
+    <string name="premium_activation_rate_limited">激活请求过于频繁。请稍后重试。</string>
+    <string name="premium_activation_paused">激活服务已暂停。请稍后重试。</string>
+    <string name="premium_activation_service_unavailable">激活服务暂时无法使用。请稍后重试。</string>
+    <string name="premium_activation_network">无法连接激活服务。请检查网络后重试。</string>
+    <string name="premium_activation_invalid_response">无法验证激活服务的响应。请稍后重试。</string>
+    <string name="premium_activation_local_failure">Vesqen 无法在本机保存或核对许可证。如果问题持续存在，请发送邮件至 vesqen@sumirenokai.com。</string>
+    <plurals name="premium_activation_remaining">
+        <item quantity="other">上次兑换时还可激活 %1$d 次。</item>
+    </plurals>
     <string name="premium_open">查看高级功能</string>
     <string name="player_trial_ended_body">%1$s\n\n可查看高级功能或改用系统输出。</string>
     <plurals name="unmatched_records_prompt">
