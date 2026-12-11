@@ -62,6 +62,21 @@ class SignedRevocationsTest {
         assertNull(downloaded.saved)
     }
 
+    @Test fun revocationClearsAnEarlierActivationSuccessInTheSameProcess() = runBlocking {
+        var response = signedList(1000)
+        val book = LicenseBook(this, TestLicenseStore(), installation, verifier,
+            { _, _, _, _ -> RedeemReply.Received(kept.license, kept.remaining) }, LicenseRevocations(), {},
+            io = Dispatchers.Unconfined, revocationStore = MemoryRevocations(), fetchRevocations = { response })
+        book.redeem(TestCode)
+        book.refreshRevocations()
+        assertEquals(LicenseResult.ACTIVATED, book.lastResult.value)
+
+        response = signedList(2000, purchases = listOf(claims.purchaseId))
+        book.refreshRevocations()
+        assertEquals(LicenseState.Revoked, book.state.value)
+        assertNull(book.lastResult.value)
+    }
+
     @Test fun comparesFreshnessPersistsAndAppliesBothTypesOfRevocation() = runBlocking {
         for (byPurchase in listOf(true, false)) {
             val store = TestLicenseStore(kept)

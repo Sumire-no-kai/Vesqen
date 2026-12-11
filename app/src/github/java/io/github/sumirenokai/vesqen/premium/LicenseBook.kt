@@ -104,7 +104,8 @@ internal class LicenseBook(
         scope.launch(io) {
             try {
                 initialization.join()
-                mutableResult.value = mutex.withLock { redeemAndKeep(client, text) }
+                // A refresh must not revoke the license between saving it and publishing success.
+                mutex.withLock { mutableResult.value = redeemAndKeep(client, text) }
             } finally {
                 mutableRedeeming.value = false
             }
@@ -168,6 +169,7 @@ internal class LicenseBook(
     }
 
     private fun setState(value: LicenseState) {
+        if (value !is LicenseState.Active) mutableResult.compareAndSet(LicenseResult.ACTIVATED, null)
         mutableState.value = value
         onChanged()
     }

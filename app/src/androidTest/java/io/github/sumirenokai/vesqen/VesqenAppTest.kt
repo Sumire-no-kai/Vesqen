@@ -415,6 +415,33 @@ class VesqenAppTest {
     }
 
     @Test
+    fun revocation_hides_activation_success_even_when_reopening_the_pro_page() {
+        val codes = FakeLicenseAccess(valid = "ABCDE-FGHJK")
+        codes.redeem("ABCDE-FGHJK")
+        render(grantedState(), premiumAccess = PremiumAccess(MemoryPremiumStore(), enforced = false), licenseAccess = codes)
+        composeRule.onNodeWithTag("vesqen.nav.settings").performClick()
+        composeRule.onNodeWithTag("vesqen.settings.premium").performClick()
+        val page = composeRule.onNodeWithTag("vesqen.premium")
+        val status = composeRule.onNodeWithTag("vesqen.premium.activation.status")
+        page.performScrollToNode(hasTestTag("vesqen.premium.activation.status"))
+        status.assertTextEquals(context.getString(R.string.premium_status_unlocked))
+
+        // Simulate the state arriving before the old result is cleared.
+        composeRule.runOnIdle { codes.state.value = LicenseState.Revoked }
+        fun assertRevoked() {
+            page.performScrollToNode(hasTestTag("vesqen.premium.activation.input"))
+            composeRule.onNodeWithText(context.getString(R.string.premium_activation_revoked)).assertExists()
+            composeRule.onNodeWithTag("vesqen.premium.activation.input").assertIsEnabled()
+            status.assertDoesNotExist()
+        }
+        assertRevoked()
+        page.performScrollToNode(hasTestTag("vesqen.premium.back"))
+        composeRule.onNodeWithTag("vesqen.premium.back").performClick()
+        composeRule.onNodeWithTag("vesqen.settings.premium").performClick()
+        assertRevoked()
+    }
+
+    @Test
     fun activation_link_only_prefills_and_manual_replacement_keeps_old_code_on_failure() {
         val original = "ABCDE-FGHJK"
         val replacement = "23456-789AB"
