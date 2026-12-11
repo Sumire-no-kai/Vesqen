@@ -65,11 +65,11 @@ class GitHubAppUpdaterTest {
         }
     }
     private fun updater(candidate: UpdateRelease? = release, source: UpdateInstallationSource = UpdateInstallationSource.DIRECT,
-                        parseFailure: UpdateFailure? = null) =
+                        parseFailure: UpdateFailure? = null, onCheckStarted: () -> Unit = {}) =
         GitHubAppUpdater(scope, store, transport, installer, ApkIdentity("app", 10, setOf("signer")), 35,
             directory, "https://example.org/beta.json", UpdateChannel.BETA, source, null, { time }, { _, _ ->
                 parseFailure?.let { throw UpdateOperationException(it) }; candidate
-            })
+            }, onCheckStarted)
 
     @After fun cleanup() { scope.cancel(); directory.deleteRecursively() }
 
@@ -89,6 +89,33 @@ class GitHubAppUpdaterTest {
         // daily limit then counts from the corrected time instead of blocking checks until then.
         time = 0; updater.onForeground(); assertEquals(4, transport.checks)
         updater.onForeground(); assertEquals(4, transport.checks)
+    }
+
+    @Test fun revocationHookRunsOnlyWithAnActualAllowedUpdateCheck() {
+        var checks = 0
+        val github = updater(onCheckStarted = { checks++ })
+        store.value = UpdatePreferences(automatic = false)
+        github.onForeground()
+        github.acceptUsageResponse("manifest")
+        assertEquals(0, checks)
+
+        github.checkNow()
+        assertEquals(1, checks)
+        store.value = UpdatePreferences(automatic = true)
+        github.onForeground(usageRequestExpected = true)
+        assertEquals(1, checks)
+        github.acceptUsageResponse("manifest")
+        assertEquals(2, checks)
+        github.onForeground()
+        assertEquals(2, checks)
+
+        time += UPDATE_CHECK_INTERVAL_MS + 1
+        github.onForeground()
+        assertEquals(3, checks)
+        val play = updater(source = UpdateInstallationSource.GOOGLE_PLAY, onCheckStarted = { checks++ })
+        play.checkNow()
+        play.acceptUsageResponse("manifest")
+        assertEquals(3, checks)
     }
 
     @Test fun offlineAttemptIsThrottledButDoesNotClaimSuccessfulCheck() {
