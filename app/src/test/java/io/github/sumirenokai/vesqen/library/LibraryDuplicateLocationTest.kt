@@ -425,10 +425,11 @@ class LibraryDuplicateLocationTest {
             store.upsertTrack(session, folderSong(folder, "primary:Music/Dawn.flac", "Dawn"))
             store.completeSourceScan(session)
         }
-        // Back to version 4: the same rows without the location column.
+        // Version 4 predates location keys and pending inserts.
         SQLiteDatabase.openDatabase(context.getDatabasePath(databaseName).path, null, SQLiteDatabase.OPEN_READWRITE).use { database ->
             database.execSQL("DROP INDEX index_library_tracks_location")
             database.execSQL("ALTER TABLE library_tracks DROP COLUMN location_key")
+            database.execSQL("ALTER TABLE library_tracks DROP COLUMN pending_insert_epoch")
             database.version = 4
         }
 

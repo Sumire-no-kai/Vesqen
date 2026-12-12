@@ -123,6 +123,7 @@ internal class LibraryCatalogStore internal constructor(
                 $TRACK_ARTWORK_REVISION INTEGER NOT NULL DEFAULT 0,
                 $TRACK_SEEN_EPOCH INTEGER NOT NULL DEFAULT 0,
                 $TRACK_LOCATION_KEY TEXT,
+                $TRACK_PENDING_INSERT_EPOCH INTEGER,
                 UNIQUE ($TRACK_SOURCE_ID, $TRACK_REMOTE_ID),
                 FOREIGN KEY ($TRACK_SOURCE_ID) REFERENCES $SOURCES_TABLE($SOURCE_ID)
                     ON DELETE CASCADE
@@ -161,6 +162,8 @@ internal class LibraryCatalogStore internal constructor(
             }
         }
         if (oldVersion < 5) addLocationKeys(db)
+        // Existing rows may be long-standing copies. Only new inserts have a known insertion epoch.
+        if (oldVersion < 6) db.execSQL("ALTER TABLE $TRACKS_TABLE ADD COLUMN $TRACK_PENDING_INSERT_EPOCH INTEGER")
     }
 
     /**
@@ -361,6 +364,7 @@ internal class LibraryCatalogStore internal constructor(
                     TRACKS_TABLE,
                     ContentValues().apply {
                         put(TRACK_SOURCE_ID, receiver.id)
+                        putNull(TRACK_PENDING_INSERT_EPOCH)
                         put(TRACK_REMOTE_ID, file.path)
                         put(TRACK_CONTENT_URI, Uri.fromFile(file).toString())
                         putNullableString(TRACK_ALBUM_ARTWORK_URI, cover?.let { Uri.fromFile(it).toString() })
@@ -443,6 +447,7 @@ internal class LibraryCatalogStore internal constructor(
                     TRACKS_TABLE,
                     ContentValues().apply {
                         put(TRACK_SOURCE_ID, receiver.id)
+                        putNull(TRACK_PENDING_INSERT_EPOCH)
                         put(TRACK_REMOTE_ID, listed.remoteId)
                         put(TRACK_CONTENT_URI, listed.contentUri)
                         put(TRACK_FOLDER_NAME, listed.folderName)
@@ -512,6 +517,7 @@ internal class LibraryCatalogStore internal constructor(
                     TRACKS_TABLE,
                     ContentValues().apply {
                         put(TRACK_SOURCE_ID, receiverId)
+                        putNull(TRACK_PENDING_INSERT_EPOCH)
                         put(TRACK_CONTENT_URI, DocumentsContract.buildDocumentUriUsingTree(tree, documentId).toString())
                         putNullableString(TRACK_ALBUM_ARTWORK_URI, artworkUri?.let { coverInTree(it, tree, prefix) })
                     },
@@ -1099,6 +1105,7 @@ internal class LibraryCatalogStore internal constructor(
                 if (takenOverTrackId == null) {
                     insertOrThrow(TRACKS_TABLE, null, values)
                 } else {
+                    values.putNull(TRACK_PENDING_INSERT_EPOCH)
                     val updated = update(TRACKS_TABLE, values, "$TRACK_ID = ?", arrayOf(takenOverTrackId.toString()))
                     check(updated == 1) { "Cannot take over a missing catalog row" }
                 }
@@ -1269,11 +1276,13 @@ internal class LibraryCatalogStore internal constructor(
             )
         } else if (takeOverTrackId != null) {
             values.put(TRACK_SOURCE_ID, session.sourceId)
+            values.putNull(TRACK_PENDING_INSERT_EPOCH)
             val updated = writableDatabase.update(TRACKS_TABLE, values, "$TRACK_ID = ?", arrayOf(takeOverTrackId.toString()))
             check(updated == 1) { "Cannot take over a missing catalog row" }
         } else {
             values.put(TRACK_SOURCE_ID, session.sourceId)
-            session.insertedTrackIds += writableDatabase.insertOrThrow(TRACKS_TABLE, null, values)
+            if (session.sourceId != LibrarySourceId.DEVICE) values.put(TRACK_PENDING_INSERT_EPOCH, session.epoch)
+            writableDatabase.insertOrThrow(TRACKS_TABLE, null, values)
         }
     }
 
@@ -1453,8 +1462,15 @@ internal class LibraryCatalogStore internal constructor(
                 // file over; rows still unmatched are hidden until their file is listed again, like
                 // MediaStore's (#164).
                 reattachFolderTracks(database, session, pruneSelection, pruneArguments, merges)
+                // Only a completed listing consumes an insert. An unmounted volume keeps its pending rows.
                 database.execSQL(
-                    "UPDATE $TRACKS_TABLE SET $TRACK_REMOTE_ID = '$HIDDEN_FOLDER_PREFIX' || $TRACK_ID " +
+                    "UPDATE $TRACKS_TABLE SET $TRACK_PENDING_INSERT_EPOCH = NULL " +
+                        "WHERE $TRACK_SOURCE_ID = ? AND $TRACK_SEEN_EPOCH = ? AND $TRACK_PENDING_INSERT_EPOCH IS NOT NULL",
+                    arrayOf(session.sourceId, session.epoch.toString()),
+                )
+                database.execSQL(
+                    "UPDATE $TRACKS_TABLE SET $TRACK_REMOTE_ID = '$HIDDEN_FOLDER_PREFIX' || $TRACK_ID, " +
+                        "$TRACK_PENDING_INSERT_EPOCH = NULL " +
                         "WHERE $pruneSelection AND $TRACK_REMOTE_ID NOT GLOB '$HIDDEN_FOLDER_PREFIX*' " +
                         "AND $HOLDS_USER_STATE",
                     pruneArguments,
@@ -1488,8 +1504,8 @@ internal class LibraryCatalogStore internal constructor(
             TRACKS_TABLE,
             arrayOf(
                 TRACK_ID, TRACK_FILE_NAME, TRACK_SIZE_BYTES, TRACK_DATE_MODIFIED_SECONDS,
-                "CASE WHEN $HOLDS_USER_STATE THEN 1 ELSE 0 END", TRACK_SEEN_EPOCH, TRACK_ARTWORK_REVISION,
-                "CASE WHEN $TRACK_REMOTE_ID GLOB '$HIDDEN_FOLDER_PREFIX*' THEN 1 ELSE 0 END",
+                "CASE WHEN $HOLDS_USER_STATE THEN 1 ELSE 0 END", TRACK_SEEN_EPOCH, TRACK_PENDING_INSERT_EPOCH,
+                "CASE WHEN $TRACK_REMOTE_ID GLOB '$HIDDEN_FOLDER_PREFIX*' THEN 1 ELSE 0 END", TRACK_CONTENT_URI,
             ),
             "($selection) AND $TRACK_REMOTE_ID NOT GLOB ?",
             arguments + "$STORAGE_EXCLUDED_PREFIX*",
@@ -1507,10 +1523,9 @@ internal class LibraryCatalogStore internal constructor(
                             modifiedSeconds = cursor.getLong(3),
                             holdsUserState = cursor.getInt(4) != 0,
                             seenEpoch = cursor.getLong(5),
-                            // A scan writes the artwork revision with every row it inserts or updates.
-                            writtenEpoch = cursor.getLong(6),
+                            pendingInsertEpoch = if (cursor.isNull(6)) null else cursor.getLong(6),
                             hidden = cursor.getInt(7) != 0,
-                            insertedThisScan = cursor.getLong(0) in session.insertedTrackIds,
+                            contentUri = cursor.getString(8),
                         ),
                     )
                 }
@@ -2123,7 +2138,7 @@ internal class LibraryCatalogStore internal constructor(
 
     companion object {
         private const val DATABASE_NAME = "library-catalog.db"
-        private const val DATABASE_VERSION = 5
+        private const val DATABASE_VERSION = 6
         private const val DEVICE_SOURCE_NAME = "Device music"
         private const val STORAGE_SOURCE_NAME = "All storage"
 
@@ -2170,6 +2185,7 @@ internal class LibraryCatalogStore internal constructor(
         private const val TRACK_FINGERPRINT = "fingerprint"
         private const val TRACK_ARTWORK_REVISION = "artwork_revision"
         private const val TRACK_SEEN_EPOCH = "seen_epoch"
+        private const val TRACK_PENDING_INSERT_EPOCH = "pending_insert_epoch"
         private const val TRACK_LOCATION_KEY = "location_key"
         private const val LOCATION_INDEX = "index_library_tracks_location"
         private const val UNRESOLVED_LEGACY_MEDIASTORE_PREFIX = "legacy-unresolved:"
@@ -2283,11 +2299,11 @@ internal data class FolderTrackIdentity(
     val holdsUserState: Boolean,
     /** The scan epoch that last listed the row. */
     val seenEpoch: Long,
-    /** The scan epoch that last wrote the row: inserted it, or rewrote it for a changed fingerprint. */
-    val writtenEpoch: Long,
+    val contentUri: String,
+    /** Set on insert until the first completed reconciliation, including across process restarts. */
+    val pendingInsertEpoch: Long? = null,
     /** Hidden by an earlier completed scan that did not list its file. */
     val hidden: Boolean = false,
-    val insertedThisScan: Boolean = false,
 )
 
 /**
@@ -2296,11 +2312,9 @@ internal data class FolderTrackIdentity(
  * size and modified time (renamed). Duration alone is no identity: an uncompressed rip's duration
  * follows from its size.
  *
- * The listed row must be new, so a file that sat beside the old one all along keeps its own row:
- * inserted by this scan, or by a paused or failed scan since the old row was last seen. A row
- * rewritten in place also carries a newer written epoch, so one written by this scan counts only
- * when inserted. A hidden row was missed by a completed scan that already paired whatever was new
- * then, so only a row inserted by this scan can take it over.
+ * A move needs an insert awaiting its first completed reconciliation. Rewriting metadata never
+ * renews that eligibility. If both files were listed together before a scan stopped, the copy
+ * keeps its own row. A hidden record can also reclaim its exact document after a version 5 split.
  *
  * A key shared by more than one row on either side, counting rows with or without user data and
  * rows the first key already paired, pairs nothing: the data stays hidden rather than moving to the
@@ -2311,8 +2325,16 @@ internal fun planFolderReattachments(
     listed: List<FolderTrackIdentity>,
     scanEpoch: Long,
 ): List<Pair<Long, Long>> {
-    fun isNewSince(old: FolderTrackIdentity, new: FolderTrackIdentity) = new.insertedThisScan ||
-        (!old.hidden && new.writtenEpoch > old.seenEpoch && new.writtenEpoch < scanEpoch)
+    fun canReattach(old: FolderTrackIdentity, new: FolderTrackIdentity): Boolean {
+        val inserted = new.pendingInsertEpoch
+        if (inserted != null) return inserted == scanEpoch || inserted > old.seenEpoch
+
+        // Older catalogs lost insertion history on restart. Require the same document and the
+        // full unique file key, and keep a copy that predates the hidden row independent.
+        return old.hidden && new.trackId > old.trackId && old.contentUri.isNotEmpty() &&
+            old.contentUri == new.contentUri && old.fileName.isNotEmpty() && old.fileName == new.fileName
+    }
+
     val keys = listOf<(FolderTrackIdentity) -> Any?>(
         { track -> track.fileName.takeIf(String::isNotEmpty)?.let { Triple(it, track.sizeBytes, track.modifiedSeconds) } },
         { track -> track.sizeBytes to track.modifiedSeconds },
@@ -2327,7 +2349,7 @@ internal fun planFolderReattachments(
         for ((value, olds) in oldRows.groupBy(key)) {
             val old = olds.singleOrNull() ?: continue
             val new = newByKey[value]?.singleOrNull() ?: continue
-            if (value == null || !old.holdsUserState || !isNewSince(old, new)) continue
+            if (value == null || !old.holdsUserState || !canReattach(old, new)) continue
             if (old.trackId in pairedOld || new.trackId in pairedNew) continue
             pairs += old.trackId to new.trackId
             pairedOld += old.trackId
@@ -2404,10 +2426,7 @@ private fun RecordTrackIdentity.fileKey(): List<Any?> = if (sourceId == LibraryS
 internal data class SourceScanSession(
     val sourceId: String,
     val epoch: Long,
-) {
-    /** Rows this scan inserted, which [planFolderReattachments] tells apart from rows it rewrote. */
-    val insertedTrackIds = HashSet<Long>()
-}
+)
 
 internal class MediaStoreScanSession(
     val session: SourceScanSession,
