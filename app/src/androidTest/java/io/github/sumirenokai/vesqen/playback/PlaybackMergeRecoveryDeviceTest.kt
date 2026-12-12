@@ -203,7 +203,7 @@ class PlaybackMergeRecoveryDeviceTest {
             save(PersistedPlaybackState(listOf(id, id), id, 0, true, PlaybackRepeatMode.ONE,
                 currentQueueIndex = 1, queueEnded = false, countedOccurrenceId = "counted", playOrder = listOf(1, 0)))
             saveProgress(id, 12_345, true, PlaybackRepeatMode.ONE, 1, false, "counted")
-            holdBack(setOf(id))
+            holdBack(setOf(id), "restored")
         }
     }
 
