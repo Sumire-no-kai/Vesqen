@@ -130,8 +130,8 @@ data class DirectUsbDetails(
     val sourceSampleRateHz: Int? = null,
     val sourceBitDepth: Int? = null,
     val sourceChannelCount: Int? = null,
-    /** Each range is one discrete rate or one continuous span, as the descriptors list them. */
-    val deviceSampleRatesHz: List<IntRange> = emptyList(),
+    /** A single rate, a continuous span, or a stepped UAC2 clock range. */
+    val deviceSampleRatesHz: List<IntProgression> = emptyList(),
     val deviceMaxBitsAtSourceRate: Int? = null,
     /** The channel count of every setting the own output can stream through, when they agree. */
     val deviceChannelCount: Int? = null,
@@ -140,7 +140,7 @@ data class DirectUsbDetails(
 ) {
     init {
         require(sourceCodec == null || sourceCodec.isNotBlank()) { "Codec cannot be blank" }
-        require(deviceSampleRatesHz.all { it.first in 1..it.last }) { "Rates must be positive ranges" }
+        require(deviceSampleRatesHz.all { it.first in 1..it.last && it.step > 0 }) { "Rates must be positive ascending ranges" }
     }
 }
 
@@ -333,6 +333,7 @@ internal object UsbOutputSessionContract {
     private const val DIRECT_SOURCE_CHANNELS = "source_channels"
     private const val DIRECT_DEVICE_CHANNELS = "device_channels"
     private const val DIRECT_DEVICE_RATES = "device_rates"
+    private const val DIRECT_DEVICE_RATE_STEPS = "device_rate_steps"
     private const val DIRECT_DEVICE_MAX_BITS = "device_max_bits"
     private const val DIRECT_WIRE_RATE = "wire_rate"
     private const val DIRECT_WIRE_BITS = "wire_bits"
@@ -385,8 +386,11 @@ internal object UsbOutputSessionContract {
         sourceBitDepth?.let { putInt(DIRECT_SOURCE_BITS, it) }
         sourceChannelCount?.let { putInt(DIRECT_SOURCE_CHANNELS, it) }
         deviceChannelCount?.let { putInt(DIRECT_DEVICE_CHANNELS, it) }
-        // Flattened as first, last pairs.
+        // Preserve the original endpoint pairs. Older bundles without steps describe unit ranges.
         putIntArray(DIRECT_DEVICE_RATES, deviceSampleRatesHz.flatMap { listOf(it.first, it.last) }.toIntArray())
+        if (deviceSampleRatesHz.any { it.step != 1 }) {
+            putIntArray(DIRECT_DEVICE_RATE_STEPS, deviceSampleRatesHz.map { it.step }.toIntArray())
+        }
         deviceMaxBitsAtSourceRate?.let { putInt(DIRECT_DEVICE_MAX_BITS, it) }
         wireSampleRateHz?.let { putInt(DIRECT_WIRE_RATE, it) }
         wireBitDepth?.let { putInt(DIRECT_WIRE_BITS, it) }
@@ -395,10 +399,18 @@ internal object UsbOutputSessionContract {
     private fun Bundle.readDirectDetails(): DirectUsbDetails? {
         val details = getBundle(DIRECT_DETAILS) ?: return null
         fun Bundle.positive(key: String) = getInt(key).takeIf { containsKey(key) && it > 0 }
+        val steps = details.getIntArray(DIRECT_DEVICE_RATE_STEPS)
         val rates = details.getIntArray(DIRECT_DEVICE_RATES)?.toList().orEmpty().chunked(2)
-            .filter { it.size == 2 }
-            .map { (first, last) -> first..last }
-            .filter { it.first in 1..it.last }
+            .mapIndexedNotNull { index, pair ->
+                if (pair.size != 2 || pair[0] !in 1..pair[1]) return@mapIndexedNotNull null
+                val range = pair[0]..pair[1]
+                val stride = if (steps == null) 1 else steps.getOrNull(index) ?: return@mapIndexedNotNull null
+                when {
+                    stride <= 0 -> null
+                    stride == 1 -> range
+                    else -> range step stride
+                }
+            }
         return DirectUsbDetails(
             sourceCodec = details.getString(DIRECT_SOURCE_CODEC)?.takeIf(String::isNotBlank),
             sourceSampleRateHz = details.positive(DIRECT_SOURCE_RATE),

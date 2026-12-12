@@ -67,7 +67,7 @@ class UsbOutputSessionContractDeviceTest {
                 sourceSampleRateHz = 96_000,
                 sourceBitDepth = 24,
                 sourceChannelCount = 1,
-                deviceSampleRatesHz = listOf(44_100..44_100, 8_000..96_000),
+                deviceSampleRatesHz = listOf(44_100..44_100, 8_000..96_000, 96_000..192_000 step 48_000),
                 deviceMaxBitsAtSourceRate = 16,
                 deviceChannelCount = 2,
                 wireSampleRateHz = 48_000,

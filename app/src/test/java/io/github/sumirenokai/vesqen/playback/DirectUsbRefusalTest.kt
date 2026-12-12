@@ -32,8 +32,12 @@ class DirectUsbRefusalTest {
         val clock = listOf(UacRateRange(44_100, 44_100, 0), UacRateRange(48_000, 96_000, 48_000), UacRateRange(176_400, 192_000, 0))
         val details = cd.toDirectDetails().withOffer(uac2, clock)
 
-        assertEquals(listOf(44_100..44_100, 48_000..96_000, 176_400..176_400), details.deviceSampleRatesHz)
+        assertEquals(listOf(44_100..44_100, 48_000..96_000 step 48_000, 176_400..176_400), details.deviceSampleRatesHz)
         assertEquals(24, details.deviceMaxBitsAtSourceRate)
+        assertEquals(null, cd.copy(sampleRateHz = 88_200).toDirectDetails().withOffer(uac2, clock).deviceMaxBitsAtSourceRate)
+        for (endpoint in listOf(48_000, 96_000)) {
+            assertEquals(24, cd.copy(sampleRateHz = endpoint).toDirectDetails().withOffer(uac2, clock).deviceMaxBitsAtSourceRate)
+        }
         assertEquals("Before the clock answers nothing is known", emptyList<IntRange>(), cd.toDirectDetails().withOffer(uac2).deviceSampleRatesHz)
     }
 
