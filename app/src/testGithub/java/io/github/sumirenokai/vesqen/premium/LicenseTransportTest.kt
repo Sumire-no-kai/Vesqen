@@ -53,6 +53,20 @@ class LicenseTransportTest {
         assertThrows(InvalidLicenseResponse::class.java) { redeem(200, " ".repeat(4097)) }
     }
 
+    @Test fun revocationCheckSendsOnlyAPublicGet() {
+        val connection = FixtureConnection(200, "{}")
+        val transport = HttpsLicenseTransport("https://example.invalid") {
+            assertEquals("/v1/licenses/revocations", it.path)
+            assertEquals(null, it.query)
+            connection
+        }
+        assertEquals("{}", transport.fetchRevocations())
+        assertEquals("GET", connection.requestMethod)
+        assertEquals(0, connection.written.size())
+        assertEquals(setOf("Accept"), connection.requestProperties.keys)
+        assertFalse(connection.instanceFollowRedirects)
+    }
+
     private fun redeem(status: Int, body: String): RedeemReply = HttpLicenseRedemption(
         HttpsLicenseTransport("https://example.invalid") { FixtureConnection(status, body) }, "2.0.0",
     ).redeem(TestCode, "public", 234, "signature")

@@ -14,11 +14,15 @@ import kotlinx.coroutines.Dispatchers
  * Returns the concrete type, so GitHub-only code reads `VesqenApplication.updateRuntime` without a
  * cast. Nullable like the Play build's factory, because shared code treats the runtime as optional.
  */
-internal fun createUpdateRuntime(application: Application, scope: CoroutineScope): GitHubUpdateRuntime? =
-    GitHubUpdateRuntime(application, scope)
+internal fun createUpdateRuntime(application: Application, scope: CoroutineScope, onCheckStarted: () -> Unit): GitHubUpdateRuntime? =
+    GitHubUpdateRuntime(application, scope, onCheckStarted)
 
 /** The GitHub flavor's update composition root. */
-class GitHubUpdateRuntime(application: Application, scope: CoroutineScope) : UpdateRuntime {
+class GitHubUpdateRuntime(
+    application: Application,
+    scope: CoroutineScope,
+    onCheckStarted: () -> Unit,
+) : UpdateRuntime {
     internal val installer = AndroidUpdateInstaller(application)
     private val source = installationSource(application)
     private val directory = File(application.noBackupFilesDir, "updates")
@@ -30,7 +34,8 @@ class GitHubUpdateRuntime(application: Application, scope: CoroutineScope) : Upd
         }), installer = installer, installed = installer.installedIdentity(),
         androidApi = Build.VERSION.SDK_INT, directory = directory,
         endpoint = BuildConfig.UPDATE_MANIFEST_BASE_URL + defaultUpdateChannel(BuildConfig.VERSION_NAME).name.lowercase() + ".json",
-        channel = defaultUpdateChannel(BuildConfig.VERSION_NAME), source = source.first, installerPackage = source.second)
+        channel = defaultUpdateChannel(BuildConfig.VERSION_NAME), source = source.first, installerPackage = source.second,
+        onCheckStarted = onCheckStarted)
     override val updater: AppUpdater get() = engine
 
     override fun onForeground(usageRequestExpected: Boolean) {

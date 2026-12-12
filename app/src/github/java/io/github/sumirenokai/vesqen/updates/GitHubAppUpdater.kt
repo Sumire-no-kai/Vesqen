@@ -33,6 +33,7 @@ internal class GitHubAppUpdater(
     installerPackage: String?,
     private val clock: () -> Long = System::currentTimeMillis,
     private val parse: (String, UpdateChannel) -> UpdateRelease? = UpdateManifest::parse,
+    private val onCheckStarted: () -> Unit = {},
 ) : AppUpdater {
     private val operation = Mutex()
     private val preferencesLock = Any()
@@ -88,6 +89,7 @@ internal class GitHubAppUpdater(
     fun acceptUsageResponse(manifest: String) = runOperation(reportFailures = false, waitIfBusy = true) {
         if (snapshot.value.installationSource == UpdateInstallationSource.GOOGLE_PLAY || !preferences.read().automatic || isInstalling() || snapshot.value.state is UpdateState.ReadyToInstall) return@runOperation
         updatePreferences { it.copy(lastAutomaticAttempt = clock()) }
+        onCheckStarted()
         accept(parse(manifest, snapshot.value.channel), automatic = true)
     }
 
@@ -98,6 +100,7 @@ internal class GitHubAppUpdater(
         if (automatic) updatePreferences { it.copy(lastAutomaticAttempt = clock()) }
         // Automatic checks only replace the visible state once a usable result is available.
         if (!automatic) state(UpdateState.Checking)
+        onCheckStarted()
         val text = try { transport.manifest(endpoint) }
             catch (failure: IOException) { throw UpdateOperationException(UpdateFailure.NETWORK_UNAVAILABLE, failure) }
             // OEM per-app firewalls surface as SecurityException from DNS, not IOException.

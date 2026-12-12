@@ -31,6 +31,8 @@ internal class LicenseVerifier(private val keys: Map<Int, PublicKey>) {
         )
     }
 
+    fun verifyRevocations(text: String): SignedRevocations? = verifySignedRevocations(text, keys)
+
     fun matchesInstallation(claims: LicenseClaims, spki: ByteArray?): Boolean =
         spki != null && MessageDigest.isEqual(claims.fingerprint, LicenseCrypto.sha256(spki))
 }

@@ -4,6 +4,7 @@ import java.io.IOException
 import java.security.GeneralSecurityException
 import java.security.ProviderException
 import java.util.Base64
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -23,8 +24,12 @@ internal class LicenseBook(
     private val onChanged: () -> Unit,
     private val clock: () -> Long = System::currentTimeMillis,
     private val io: CoroutineDispatcher = Dispatchers.IO,
+    private val revocationStore: RevocationStore? = null,
+    private val fetchRevocations: (() -> String?)? = null,
 ) : LicenseAccess {
     private val mutex = Mutex()
+    private val revocationsInFlight = AtomicBoolean(false)
+    private var downloaded: SignedRevocations? = null
     private val mutableState = MutableStateFlow<LicenseState>(LicenseState.Checking)
     private val mutableResult = MutableStateFlow<LicenseResult?>(null)
     private val mutableRedeeming = MutableStateFlow(false)
@@ -35,19 +40,49 @@ internal class LicenseBook(
     override val canRedeem = redemption != null
     override val redeeming = mutableRedeeming.asStateFlow()
 
-    init {
+    private val initialization = scope.launch(io) {
+        downloaded = try {
+            revocationStore?.read()?.let(verifier::verifyRevocations)
+        } catch (_: IOException) {
+            null
+        }
+        val restored = try {
+            stateOf(store.read())
+        } catch (_: IOException) {
+            LicenseState.None
+        } catch (_: GeneralSecurityException) {
+            LicenseState.OtherInstallation
+        } catch (_: ProviderException) {
+            LicenseState.OtherInstallation
+        }
+        setState(restored)
+    }
+
+    override fun refreshRevocations() {
+        val fetch = fetchRevocations ?: return
+        val destination = revocationStore ?: return
+        if (!revocationsInFlight.compareAndSet(false, true)) return
         scope.launch(io) {
-            mutex.withLock {
-                val restored = try {
-                    stateOf(store.read())
-                } catch (_: IOException) {
-                    LicenseState.None
-                } catch (_: GeneralSecurityException) {
-                    LicenseState.OtherInstallation
-                } catch (_: ProviderException) {
-                    LicenseState.OtherInstallation
+            try {
+                initialization.join()
+                if (!mutex.withLock { store.read() != null }) return@launch
+                val response = fetch() ?: return@launch
+                val signed = verifier.verifyRevocations(response) ?: return@launch
+                mutex.withLock {
+                    if (signed.generatedAt <= (downloaded?.generatedAt ?: 0)) return@withLock
+                    val next = stateOf(store.read(), signed)
+                    destination.write(response)
+                    downloaded = signed
+                    setState(next)
                 }
-                setState(restored)
+            } catch (_: IOException) {
+                // This optional check leaves the installed license and last trusted list in use.
+            } catch (_: GeneralSecurityException) {
+                // If installation verification failed, wait for a later check to apply the list.
+            } catch (_: ProviderException) {
+                // The platform crypto provider may temporarily be unavailable.
+            } finally {
+                revocationsInFlight.set(false)
             }
         }
     }
@@ -68,7 +103,9 @@ internal class LicenseBook(
         mutableResult.value = null
         scope.launch(io) {
             try {
-                mutableResult.value = mutex.withLock { redeemAndKeep(client, text) }
+                initialization.join()
+                // A refresh must not revoke the license between saving it and publishing success.
+                mutex.withLock { mutableResult.value = redeemAndKeep(client, text) }
             } finally {
                 mutableRedeeming.value = false
             }
@@ -123,15 +160,16 @@ internal class LicenseBook(
         return client.redeem(code, publicKey, requestedAt, Base64.getEncoder().encodeToString(proof))
     }
 
-    private fun stateOf(kept: KeptLicense?): LicenseState {
+    private fun stateOf(kept: KeptLicense?, latest: SignedRevocations? = downloaded): LicenseState {
         kept ?: return LicenseState.None
         val claims = verifier.verify(kept.license) ?: return LicenseState.None
-        if (bundledRevocations.contains(claims)) return LicenseState.Revoked
+        if (bundledRevocations.contains(claims) || latest?.ids?.contains(claims) == true) return LicenseState.Revoked
         if (!verifier.matchesInstallation(claims, key.existingPublicKey())) return LicenseState.OtherInstallation
         return LicenseState.Active(PurchaseCode.display(kept.code), kept.remaining)
     }
 
     private fun setState(value: LicenseState) {
+        if (value !is LicenseState.Active) mutableResult.compareAndSet(LicenseResult.ACTIVATED, null)
         mutableState.value = value
         onChanged()
     }

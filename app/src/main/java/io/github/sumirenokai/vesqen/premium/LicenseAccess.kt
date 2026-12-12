@@ -12,6 +12,7 @@ interface LicenseAccess {
 
     fun offerLinkCode(text: String)
     fun clearLinkInput(input: LicenseLinkInput)
+    fun refreshRevocations() = Unit
 
     /** Starts redemption after the user confirms the code. */
     fun redeem(text: String)
