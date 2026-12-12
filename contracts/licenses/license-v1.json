@@ -1,0 +1,12 @@
+{
+  "keyId": 41,
+  "signingPublicKey": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAER0TSoTgSHidtVAcuHXgMNKFEdkd2ezeJmUS9xyAPIdo65f/6pu3j1iUWBAhYQxNvYby+GmuDh/PllvMRjc1VMA==",
+  "installationPublicKey": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEgwZD1ZdF36ynWLzT0xPcXkCigUl54BrIW8wnkSExTKe8IE568I/nV4/8DitqBnYuqMmwlWw/5cmsCUjHFBd4yQ==",
+  "license": "ASkBABEiM0RVZneImaq7u5mId2ZVRDMiEQAA7zl0Gw7EYGGua8E28_Xhqjl2vR-gJ9xTbQpNpzgKrL4BVzIaK9voaUdsJvqXbq_xILdpiO_IXuDOAYT-2sEpwTjMUPIL9hxLIV1TxWLOJilhoWaEvjhxK4iL0puv2nI1Hbg",
+  "expected": {
+    "purchaseId": "00112233445566778899aabb",
+    "licenseId": "bb9988776655443322110000",
+    "installationFingerprint": "ef39741b0ec46061ae6bc136f3f5e1aa3976bd1fa027dc536d0a4da7380aacbe",
+    "issuedDay": 343
+  }
+}

@@ -103,9 +103,9 @@ import io.github.sumirenokai.vesqen.playback.UsbOutputFailure
 import io.github.sumirenokai.vesqen.playback.UsbOutputFailureOrigin
 import io.github.sumirenokai.vesqen.playback.UsbOutputPhase
 import io.github.sumirenokai.vesqen.playback.UsbOutputStatus
-import io.github.sumirenokai.vesqen.premium.ActivationCodes
-import io.github.sumirenokai.vesqen.premium.ActivationResult
-import io.github.sumirenokai.vesqen.premium.ActivationState
+import io.github.sumirenokai.vesqen.premium.LicenseAccess
+import io.github.sumirenokai.vesqen.premium.LicenseResult
+import io.github.sumirenokai.vesqen.premium.LicenseState
 import io.github.sumirenokai.vesqen.premium.PremiumAccess
 import io.github.sumirenokai.vesqen.premium.PremiumStore
 import io.github.sumirenokai.vesqen.premium.TrialRecord
@@ -374,13 +374,13 @@ class VesqenAppTest {
 
     @Test
     fun settings_shows_pro_unlocked_after_a_code_is_activated_on_the_pro_page() {
-        val codes = FakeActivationCodes(valid = "ABCDE-FGHJK")
+        val codes = FakeLicenseAccess(valid = "ABCDE-FGHJK")
         val premium = PremiumAccess(
             MemoryPremiumStore(TrialRecord(startedAtEpochMs = 0, latestSeenEpochMs = 0)),
             enforced = true,
-            isUnlocked = { codes.state.value is ActivationState.Active },
+            isUnlocked = { codes.state.value is LicenseState.Active },
         )
-        render(grantedState(), premiumAccess = premium, activationCodes = codes)
+        render(grantedState(), premiumAccess = premium, licenseAccess = codes)
         composeRule.onNodeWithTag("vesqen.nav.settings").performClick()
         composeRule.onNodeWithTag("vesqen.settings.premium")
             .assertTextContains(context.getString(R.string.settings_premium_trial_ended))
@@ -396,8 +396,8 @@ class VesqenAppTest {
 
     @Test
     fun an_activation_code_is_entered_on_the_pro_page_and_then_shown_for_copying() {
-        val codes = FakeActivationCodes(valid = "ABCDE-FGHJK")
-        render(grantedState(), premiumAccess = PremiumAccess(MemoryPremiumStore(), enforced = false), activationCodes = codes)
+        val codes = FakeLicenseAccess(valid = "ABCDE-FGHJK")
+        render(grantedState(), premiumAccess = PremiumAccess(MemoryPremiumStore(), enforced = false), licenseAccess = codes)
         composeRule.onNodeWithTag("vesqen.nav.settings").performClick()
         composeRule.onNodeWithTag("vesqen.settings.premium").performClick()
         composeRule.onNodeWithTag("vesqen.premium").performScrollToNode(hasTestTag("vesqen.premium.activation.input"))
@@ -5488,7 +5488,7 @@ class VesqenAppTest {
         deviceReporter: DeviceReporter? = null,
         reportUploadAvailable: Boolean = false,
         premiumAccess: PremiumAccess? = null,
-        activationCodes: ActivationCodes? = null,
+        licenseAccess: LicenseAccess? = null,
         crashPrompt: CrashPrompt? = null,
         supportPrompt: SupportPrompt? = null,
         supportUrl: String? = null,
@@ -5524,7 +5524,7 @@ class VesqenAppTest {
                         onCyclePlaybackOrder = onCyclePlaybackOrder,
                         onSetUsbOutputMode = onSetUsbOutputMode,
                         premiumAccess = premiumAccess,
-                        activationCodes = activationCodes,
+                        licenseAccess = licenseAccess,
                         onAddLibraryFolder = onAddLibraryFolder,
                         onRemoveLibraryFolder = onRemoveLibraryFolder,
                         onResumeLibraryScan = onResumeLibraryScan,
@@ -5805,19 +5805,20 @@ private class MemoryPremiumStore(private var trial: TrialRecord = TrialRecord())
 }
 
 /** Accepts exactly [valid], however it is spaced or cased; anything else is not genuine. */
-private class FakeActivationCodes(private val valid: String) : ActivationCodes {
-    private val mutableState = kotlinx.coroutines.flow.MutableStateFlow<ActivationState>(ActivationState.None)
-    private val mutableResult = kotlinx.coroutines.flow.MutableStateFlow<ActivationResult?>(null)
+private class FakeLicenseAccess(private val valid: String) : LicenseAccess {
+    private val mutableState = kotlinx.coroutines.flow.MutableStateFlow<LicenseState>(LicenseState.None)
+    private val mutableResult = kotlinx.coroutines.flow.MutableStateFlow<LicenseResult?>(null)
     override val state = mutableState
     override val lastResult = mutableResult
-    override fun activate(text: String): ActivationResult {
+    override val canRedeem = true
+    override val redeeming = kotlinx.coroutines.flow.MutableStateFlow(false)
+    override fun redeem(text: String) {
         val result = if (text.uppercase().filter(Char::isLetterOrDigit) == valid.filter(Char::isLetterOrDigit)) {
-            mutableState.value = ActivationState.Active(valid)
-            ActivationResult.ACTIVATED
+            mutableState.value = LicenseState.Active(valid, remaining = 4)
+            LicenseResult.ACTIVATED
         } else {
-            ActivationResult.NOT_GENUINE
+            LicenseResult.NOT_GENUINE
         }
         mutableResult.value = result
-        return result
     }
 }

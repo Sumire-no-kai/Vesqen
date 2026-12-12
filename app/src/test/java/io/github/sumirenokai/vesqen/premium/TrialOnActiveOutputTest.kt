@@ -26,7 +26,7 @@ class TrialOnActiveOutputTest {
     private fun assertTrialStartsOnActive(activeDecision: String) {
         val application = RuntimeEnvironment.getApplication() as VesqenApplication
         // These host tests exercise trial timing for a user with no activation code.
-        ReflectionHelpers.setField(application, "activationCodes\$delegate", lazyOf(null))
+        ReflectionHelpers.setField(application, "licenseAccess\$delegate", lazyOf(null))
         val repository = application.usbOutputStateRepository
         val premiumAccess = application.premiumAccess
         val applying = UsbOutputStatus(

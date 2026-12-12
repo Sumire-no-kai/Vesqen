@@ -65,6 +65,18 @@ require(usageEndpoint.isEmpty() || usageEndpoint.matches(Regex("https://[A-Za-z0
     "Usage endpoint must be empty or an HTTPS /v1/usage URL"
 }
 
+val licenseApiBaseUrl = providers.gradleProperty("vesqen.licenseApiBaseUrl").orElse("").get()
+require(licenseApiBaseUrl.isEmpty() || licenseApiBaseUrl.matches(Regex("https://[A-Za-z0-9.-]+(:[0-9]+)?/?"))) {
+    "License API base URL must be empty or an HTTPS origin"
+}
+val licenseTestKey = providers.gradleProperty("vesqen.licenseTestKey").orElse("").get()
+require(licenseTestKey.isEmpty() ||
+    (licenseTestKey.matches(Regex("[0-9]{1,3}:[A-Za-z0-9+/]{122}==")) &&
+        licenseTestKey.substringBefore(':').toInt() in 1..255)
+) {
+    "License test key must contain a key ID and base64 P-256 SPKI"
+}
+
 android {
     namespace = "io.github.sumirenokai.vesqen"
     compileSdk {
@@ -95,6 +107,8 @@ android {
         create("github") {
             dimension = "distribution"
             isDefault = true
+            buildConfigField("String", "LICENSE_API_BASE_URL", "\"$licenseApiBaseUrl\"")
+            buildConfigField("String", "LICENSE_TEST_KEY", "\"\"")
             buildConfigField("String", "DISTRIBUTION", "\"github\"")
         }
         create("play") {
@@ -155,6 +169,13 @@ baselineProfile {
     }
 }
 androidComponents {
+    onVariants(selector().withFlavor("distribution" to "github")) { variant ->
+        if (variant.buildType !in setOf("debug", "deviceTest")) return@onVariants
+        checkNotNull(variant.buildConfigFields).put(
+            "LICENSE_TEST_KEY",
+            com.android.build.api.variant.BuildConfigField("String", "\"$licenseTestKey\"", null),
+        )
+    }
     // The plugin copies `optimization.enable` from release into its nonMinified build types, and its
     // `isMinifyEnabled = false` cannot turn R8 off, which would record obfuscated names.
     finalizeDsl { android ->
