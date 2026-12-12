@@ -7,22 +7,22 @@ import org.junit.Test
 class FolderReattachmentPlanTest {
     /** An old row last seen by scan 1, holding user data unless [data] is false. */
     private fun old(id: Long, name: String, size: Long, modified: Long, data: Boolean = true, hidden: Boolean = false) =
-        FolderTrackIdentity(id, name, size, modified, holdsUserState = data, seenEpoch = 1, writtenEpoch = 1, hidden = hidden)
+        FolderTrackIdentity(
+            id, name, size, modified, holdsUserState = data, seenEpoch = 1, hidden = hidden,
+            contentUri = "content://tree/$id",
+        )
 
-    /**
-     * A row listed by the completing scan 3: inserted by it unless [inserted] is false, else last
-     * written by scan [written]. It holds no user data unless [data] is true.
-     */
+    /** A row listed by scan 3. An earlier completed scan has cleared [pendingInsert] on older copies. */
     private fun listed(
         id: Long,
         name: String,
         size: Long,
         modified: Long,
-        inserted: Boolean = true,
-        written: Long = if (inserted) SCAN else 1,
+        pendingInsert: Long? = SCAN,
         data: Boolean = false,
     ) = FolderTrackIdentity(
-        id, name, size, modified, holdsUserState = data, seenEpoch = SCAN, writtenEpoch = written, insertedThisScan = inserted,
+        id, name, size, modified, holdsUserState = data, seenEpoch = SCAN, pendingInsertEpoch = pendingInsert,
+        contentUri = "content://tree/$id",
     )
 
     private fun planFolderReattachments(missing: List<FolderTrackIdentity>, listed: List<FolderTrackIdentity>) =
@@ -47,22 +47,34 @@ class FolderReattachmentPlanTest {
 
     @Test
     fun `a file that sat beside the old row all along keeps its own row`() {
-        // An identical copy written in scan 1, when the old row was still listed.
-        assertEquals(none, planFolderReattachments(listOf(old(1, "Aira.flac", 1_000, 100)), listOf(listed(11, "Aira.flac", 1_000, 100, inserted = false))))
-        // The same copy rewritten in place by this scan, for new tags or a new metadata revision.
-        assertEquals(none, planFolderReattachments(listOf(old(1, "Aira.flac", 1_000, 100)), listOf(listed(11, "Aira.flac", 1_000, 100, inserted = false, written = SCAN))))
+        val original = old(1, "Aira.flac", 1_000, 100)
+        val copy = listed(11, "Aira.flac", 1_000, 100, pendingInsert = null)
+        assertEquals(none, planFolderReattachments(listOf(original), listOf(copy)))
+        assertEquals(none, planFolderReattachments(listOf(original.copy(hidden = true)), listOf(copy)))
+        // A stopped scan already saw the two files together.
+        val pendingCopy = copy.copy(pendingInsertEpoch = 1)
+        assertEquals(none, planFolderReattachments(listOf(original), listOf(pendingCopy)))
+        // The copy's volume may be absent during the scan that hides the original.
+        assertEquals(none, planFolderReattachments(listOf(original.copy(hidden = true)), listOf(pendingCopy)))
     }
 
     @Test
-    fun `a file a paused scan inserted pairs, unless a completed scan hid the old row since`() {
-        val moved = listed(11, "Aira.flac", 1_000, 100, inserted = false, written = 2)
-        assertEquals(listOf(1L to 11L), planFolderReattachments(listOf(old(1, "Aira.flac", 1_000, 100)), listOf(moved)))
-        // A hidden row's completed scan already saw what scan 2 wrote; only a new file takes it over.
-        assertEquals(none, planFolderReattachments(listOf(old(1, "Aira.flac", 1_000, 100, hidden = true)), listOf(moved)))
-        assertEquals(
-            listOf(1L to 11L),
-            planFolderReattachments(listOf(old(1, "Aira.flac", 1_000, 100, hidden = true)), listOf(listed(11, "Aira.flac", 1_000, 100))),
-        )
+    fun `a pending insert can reconnect a moved file or a previously hidden one`() {
+        val original = old(1, "Aira.flac", 1_000, 100)
+        val moved = listed(11, "Aira.flac", 1_000, 100, pendingInsert = 2)
+        assertEquals(listOf(1L to 11L), planFolderReattachments(listOf(original), listOf(moved)))
+        assertEquals(listOf(1L to 11L), planFolderReattachments(listOf(original.copy(hidden = true)), listOf(moved)))
+    }
+
+    @Test
+    fun `an older split needs the same unique document and a newer row`() {
+        val original = old(5, "Song.wav", 1_000, 100, hidden = true)
+        val same = listed(9, "Song.wav", 1_000, 100, pendingInsert = null).copy(contentUri = original.contentUri)
+        assertEquals(listOf(5L to 9L), planFolderReattachments(listOf(original), listOf(same)))
+        assertEquals(none, planFolderReattachments(listOf(original), listOf(same.copy(trackId = 2))))
+        assertEquals(none, planFolderReattachments(listOf(original), listOf(same.copy(fileName = "Other.wav"))))
+        val twin = listed(10, "Song.wav", 1_000, 100)
+        assertEquals(none, planFolderReattachments(listOf(original), listOf(same, twin)))
     }
 
     @Test

@@ -144,7 +144,7 @@ class LibraryCatalogStoreTest {
                 assertNull(source.generation)
                 assertEquals("", track.codec)
                 assertEquals(0, track.playCount)
-                assertEquals(5, upgraded.readableDatabase.version)
+                assertEquals(6, upgraded.readableDatabase.version)
             }
             assertEquals("", readTrackFingerprint(context, databaseName))
         } finally {
@@ -168,7 +168,7 @@ class LibraryCatalogStoreTest {
                 assertEquals(4, track.playCount)
                 assertEquals(456_000, track.lastPlayedAtMs)
                 assertEquals(listOf(track.id), upgraded.readPlaylists().single().trackIds)
-                assertEquals(5, upgraded.readableDatabase.version)
+                assertEquals(6, upgraded.readableDatabase.version)
             }
             assertEquals("", readTrackFingerprint(context, databaseName))
         } finally {
@@ -1005,6 +1005,31 @@ class LibraryCatalogStoreTest {
         assertTrue(back.isFavorite)
         assertTrue(store.readHiddenFolderTrackIds().isEmpty())
         assertEquals(1, store.readSources().single { it.id == source }.trackCount)
+    }
+
+    @Test
+    fun interruptedReturnReattachesTheHiddenFolderRecordOnRetry() = withStore("library-folder-retry") { store ->
+        val source = store.addTestFolder()
+        val song = folderFile("doc:1", "Music", "Song.wav", 4_000, 1_000)
+        store.scanFolder(source, song)
+        val id = store.readTracks(listOf(source)).single().id
+        store.setFavorite(id, true)
+        store.recordPlayback(id, playedAtMs = 123)
+        store.addTrackToPlaylist(requireNotNull(store.createPlaylist("Mix")), id)
+        store.scanFolder(source)
+
+        val interrupted = store.beginSourceScan(source)
+        store.writeSourceTrack(interrupted, song.remoteId, song.locationKey, emptyMap()) { song }
+        store.markSourceInterrupted(source)
+        assertEquals(setOf(id), store.readHiddenFolderTrackIds())
+        store.scanFolder(source, song)
+
+        val recovered = store.readTracks(listOf(source)).single()
+        assertEquals(id, recovered.id)
+        assertTrue(recovered.isFavorite)
+        assertEquals(1, recovered.playCount)
+        assertEquals(listOf(id), store.readPlaylists().single().trackIds)
+        assertTrue(store.readHiddenFolderTrackIds().isEmpty())
     }
 
     @Test
