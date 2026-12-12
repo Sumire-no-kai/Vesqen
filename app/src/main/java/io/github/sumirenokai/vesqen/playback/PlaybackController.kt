@@ -237,11 +237,14 @@ class PlaybackController(
         repeatMode: PlaybackRepeatMode = activeController.repeatMode.toPlaybackRepeatMode(),
         startOccurrenceId: String? = null,
         playOrder: List<Int>? = null,
+        heldBackTrackIds: Set<Long>? = null,
     ) {
         tracksById.clear()
         tracks.forEach { track -> tracksById[track.id.toString()] = track }
+        val items = playbackMediaItems(tracks, startIndex, startOccurrenceId)
+        if (heldBackTrackIds != null) stateStore.holdBack(heldBackTrackIds, items.first().queueEntryId())
         setQueue(
-            activeController, playbackMediaItems(tracks, startIndex, startOccurrenceId), startIndex, positionMs,
+            activeController, items, startIndex, positionMs,
             playWhenReady, shuffleEnabled, repeatMode, playOrder,
         )
     }
@@ -868,7 +871,6 @@ class PlaybackController(
             publish(player)
             return
         }
-        stateStore.holdBack(restored.heldBackTrackIds)
         startQueue(
             activeController = player,
             tracks = restored.tracks,
@@ -879,6 +881,7 @@ class PlaybackController(
             repeatMode = restored.repeatMode,
             startOccurrenceId = restored.startOccurrenceId,
             playOrder = restored.playOrder,
+            heldBackTrackIds = restored.heldBackTrackIds,
         )
     }
 }

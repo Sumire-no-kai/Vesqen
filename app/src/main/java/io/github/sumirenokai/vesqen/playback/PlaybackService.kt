@@ -329,12 +329,12 @@ class PlaybackService : MediaSessionService() {
                         player.shuffleModeEnabled = restored.shuffleEnabled
                         player.repeatMode = restored.repeatMode.toMedia3RepeatMode()
                     }
-                    playbackStateStore.holdBack(restored.heldBackTrackIds)
+                    val items = playbackMediaItems(restored.tracks, restored.startIndex, restored.startOccurrenceId)
+                    if (isForPlayback) playbackStateStore.holdBack(restored.heldBackTrackIds, items.first().queueEntryId())
                     result.set(
                         MediaSession.MediaItemsWithStartPosition(
                             // A shuffled queue plays in its saved order (PlayOrderSessionPlayer).
-                            playbackMediaItems(restored.tracks, restored.startIndex, restored.startOccurrenceId)
-                                .withPlayOrder(restored.playOrder),
+                            items.withPlayOrder(restored.playOrder),
                             restored.startIndex,
                             restored.positionMs,
                         ),

@@ -25,6 +25,7 @@ internal class PlaybackStateKeeper(
     private val persistenceGate = PlaybackPersistenceGate(checkpointIntervalMs)
     private val playbackStartGate = PlaybackStartGate()
     private var queueTrackIds: List<Long> = emptyList()
+    private var firstEntryId: String? = null
     private var queuePlayOrder: List<Int>? = null
     private var queueRevision = 0L
     private var started = false
@@ -117,6 +118,9 @@ internal class PlaybackStateKeeper(
     }
 
     private fun refreshQueueProjection() {
+        // Starting a new collection creates fresh entries even when every visible track ID matches.
+        // A metadata refresh retains the entry, and shuffling only changes the play order.
+        val first = if (player.mediaItemCount == 0) null else player.getMediaItemAt(0).queueEntryId()
         val updated = buildList {
             repeat(player.mediaItemCount) { index ->
                 player.getMediaItemAt(index).mediaId.toLongOrNull()?.let(::add)
@@ -124,7 +128,8 @@ internal class PlaybackStateKeeper(
         }
         // Saved indices are list indices only while every item has a track ID, as the app's items do.
         val playOrder = if (player.shuffleModeEnabled && updated.size == player.mediaItemCount) player.playOrder() else null
-        if (updated != queueTrackIds || playOrder != queuePlayOrder) {
+        if (first != firstEntryId || updated != queueTrackIds || playOrder != queuePlayOrder) {
+            firstEntryId = first
             queueTrackIds = updated
             queuePlayOrder = playOrder
             queueRevision++
@@ -168,6 +173,7 @@ internal class PlaybackStateKeeper(
                     countedOccurrenceId = countedOccurrenceId,
                     playOrder = queuePlayOrder,
                 ),
+                firstEntryId = firstEntryId,
             )
             PlaybackPersistenceDecision.SAVE_PROGRESS -> stateStore.saveProgress(
                 currentTrackId = player.currentMediaItem?.mediaId?.toLongOrNull(),

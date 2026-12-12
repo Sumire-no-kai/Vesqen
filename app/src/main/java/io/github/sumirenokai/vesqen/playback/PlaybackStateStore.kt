@@ -133,23 +133,30 @@ internal class PlaybackStateStore(context: Context) {
      * Keeps [trackIds], saved tracks a restore could not play (#165), in the saved queue for as long
      * as the player's queue is that restore's. A card that is not mounted yet or a lost folder grant
      * then takes no track out of the queue for good: a later restore brings back those the Library
-     * can play by then. Once the queue is edited, it is saved as the player holds it.
+     * can play by then. [firstEntryId] identifies this restore when a new collection has exactly
+     * the same visible tracks. Once the queue is edited, it is saved as the player holds it.
      */
-    fun holdBack(trackIds: Set<Long>) {
+    fun holdBack(trackIds: Set<Long>, firstEntryId: String) {
         synchronized(preferences) {
             preferences.edit {
-                if (trackIds.isEmpty()) remove(KEY_HELD_BACK_TRACK_IDS) else putString(KEY_HELD_BACK_TRACK_IDS, trackIds.joinToString(","))
+                if (trackIds.isEmpty()) {
+                    remove(KEY_HELD_BACK_TRACK_IDS)
+                    remove(KEY_HELD_BACK_FIRST_ENTRY)
+                } else {
+                    putString(KEY_HELD_BACK_TRACK_IDS, trackIds.joinToString(","))
+                    putString(KEY_HELD_BACK_FIRST_ENTRY, firstEntryId)
+                }
             }
         }
     }
 
-    fun save(state: PersistedPlaybackState) {
+    fun save(state: PersistedPlaybackState, firstEntryId: String? = null) {
         synchronized(preferences) {
             if (state.queueTrackIds.isEmpty()) {
                 clear(PlaybackOrderSettings(state.shuffleEnabled, state.repeatMode))
                 return
             }
-            val heldBack = heldBackSavedQueue(state.queueTrackIds)
+            val heldBack = heldBackSavedQueue(state.queueTrackIds, firstEntryId)
             val savedIndexes = heldBack?.indexes
             savedQueueIndexes = savedIndexes
             val playOrder = state.playOrder?.let { order -> heldBack?.let { heldBackPlayOrder(order, it) } ?: order }
@@ -157,6 +164,7 @@ internal class PlaybackStateStore(context: Context) {
                 if (savedIndexes == null) {
                     putString(KEY_QUEUE_IDS, state.queueTrackIds.joinToString(","))
                     remove(KEY_HELD_BACK_TRACK_IDS)
+                    remove(KEY_HELD_BACK_FIRST_ENTRY)
                 }
                 if (playOrder == null) remove(KEY_PLAY_ORDER) else putString(KEY_PLAY_ORDER, playOrder.joinToString(","))
                 remove(KEY_PLAY_ORDER_SIGNATURE)
@@ -284,7 +292,9 @@ internal class PlaybackStateStore(context: Context) {
      * Where each entry of [playerQueue] is in the saved queue, when [playerQueue] is the saved queue
      * without its held-back tracks: the player still holds the restored queue.
      */
-    private fun heldBackSavedQueue(playerQueue: List<Long>): HeldBackSavedQueue? {
+    private fun heldBackSavedQueue(playerQueue: List<Long>, firstEntryId: String?): HeldBackSavedQueue? {
+        // Only the restore that registered these missing tracks may inherit them, even across stores.
+        if (firstEntryId == null || preferences.getString(KEY_HELD_BACK_FIRST_ENTRY, null) != firstEntryId) return null
         val heldBack = preferences.getString(KEY_HELD_BACK_TRACK_IDS, null)?.toTrackIds()?.toSet()
             ?.takeIf(Set<Long>::isNotEmpty)
             ?: return null
@@ -396,6 +406,7 @@ internal class PlaybackStateStore(context: Context) {
         const val KEY_COUNTED_OCCURRENCE_ID = "counted_occurrence_id"
         const val KEY_COUNTED_TRACK_ID = "counted_track_id"
         const val KEY_HELD_BACK_TRACK_IDS = "held_back_track_ids"
+        const val KEY_HELD_BACK_FIRST_ENTRY = "held_back_first_entry"
         const val KEY_QUEUE_FILE_SIGNATURE = "queue_file_signature"
         const val KEY_PLAY_ORDER = "play_order"
         const val KEY_PLAY_ORDER_SIGNATURE = "play_order_signature"

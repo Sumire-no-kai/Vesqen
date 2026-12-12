@@ -351,9 +351,9 @@ class PlaybackStateStoreDeviceTest {
 
         val first = store.load()!!.restoreAgainst(tracks.filter { it.id != 2L })!!
         assertEquals(listOf(1L, 3L, 4L), first.tracks.map(AudioTrack::id))
-        store.holdBack(first.heldBackTrackIds)
+        store.holdBack(first.heldBackTrackIds, "restored")
         // The state keeper saves the player's queue, then checkpoints.
-        store.save(playerState(listOf(1, 3, 4), index = 1, positionMs = 30_000))
+        store.save(playerState(listOf(1, 3, 4), index = 1, positionMs = 30_000), "restored")
         store.saveProgress(
             currentTrackId = 4,
             currentQueueIndex = 2,
@@ -373,7 +373,7 @@ class PlaybackStateStoreDeviceTest {
         assertEquals(5_000, restored.positionMs)
 
         // An edit saves the player's queue as it is; the held-back tracks go with it.
-        store.save(playerState(listOf(1, 4), index = 1, positionMs = 0))
+        store.save(playerState(listOf(1, 4), index = 1, positionMs = 0), "restored")
         assertEquals(listOf(1L, 4L), PlaybackStateStore(isolatedContext).load()!!.queueTrackIds)
         store.save(playerState(listOf(1, 3, 4), index = 2, positionMs = 0))
         assertEquals(listOf(1L, 3L, 4L), PlaybackStateStore(isolatedContext).load()!!.queueTrackIds)
@@ -479,9 +479,9 @@ class PlaybackStateStoreDeviceTest {
         val first = store.load()!!.restoreAgainst(tracks.filter { it.id != 2L })!!
         assertEquals(listOf(1L, 3L, 4L), first.tracks.map(AudioTrack::id))
         assertEquals(listOf(2, 0, 1), first.playOrder)
-        store.holdBack(first.heldBackTrackIds)
+        store.holdBack(first.heldBackTrackIds, "restored")
         // While the player holds that restore, a shuffled move puts track 1 last.
-        store.save(playerState(listOf(1, 3, 4), index = 1, order = listOf(2, 1, 0)))
+        store.save(playerState(listOf(1, 3, 4), index = 1, order = listOf(2, 1, 0)), "restored")
 
         val second = PlaybackStateStore(isolatedContext).load()!!
         assertEquals(listOf(1L, 2L, 3L, 2L, 4L), second.queueTrackIds)
@@ -493,8 +493,8 @@ class PlaybackStateStoreDeviceTest {
         // plays right after its list predecessor.
         store.clear()
         store.save(playerState(listOf(1, 2, 3, 2, 4), index = 2, order = null))
-        store.holdBack(store.load()!!.restoreAgainst(tracks.filter { it.id != 2L })!!.heldBackTrackIds)
-        store.save(playerState(listOf(1, 3, 4), index = 1, order = listOf(1, 2, 0)))
+        store.holdBack(store.load()!!.restoreAgainst(tracks.filter { it.id != 2L })!!.heldBackTrackIds, "restored")
+        store.save(playerState(listOf(1, 3, 4), index = 1, order = listOf(1, 2, 0)), "restored")
         assertEquals(listOf(2, 3, 4, 0, 1), PlaybackStateStore(isolatedContext).load()!!.playOrder)
     }
 
