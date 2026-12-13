@@ -1,0 +1,27 @@
+package io.github.sumirenokai.vesqen.premium
+
+import kotlinx.coroutines.flow.StateFlow
+
+/** Website purchases unlock the GitHub build. The Play flavor provides no license access. */
+interface LicenseAccess {
+    val state: StateFlow<LicenseState>
+    val lastResult: StateFlow<LicenseResult?>
+    val canRedeem: Boolean
+    val redeeming: StateFlow<Boolean>
+
+    /** Starts redemption after the user confirms the code. */
+    fun redeem(text: String)
+}
+
+sealed interface LicenseState {
+    data object Checking : LicenseState
+    data object None : LicenseState
+    data class Active(val code: String, val remaining: Int) : LicenseState
+    data object Revoked : LicenseState
+    data object OtherInstallation : LicenseState
+}
+
+enum class LicenseResult {
+    ACTIVATED, MALFORMED, NOT_GENUINE, REVOKED, ACTIVATION_LIMIT, RATE_LIMITED,
+    SERVICE_PAUSED, SERVICE_UNAVAILABLE, NETWORK, INVALID_RESPONSE, LOCAL_FAILURE,
+}

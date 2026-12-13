@@ -56,9 +56,11 @@ async function redeem(request, env, now) {
   object(value, ['code', 'publicKey', 'signature', 'requestedAt', 'appVersion']);
   const publicKey = canonicalBase64(value.publicKey, 91);
   const signature = canonicalBase64(value.signature, 64);
-  if (!publicKey || !signature || !Number.isSafeInteger(value.requestedAt) || Math.abs(now - value.requestedAt) > SKEW_MS ||
+  if (!publicKey || !signature || !Number.isSafeInteger(value.requestedAt) ||
       typeof value.appVersion !== 'string' || !/^[0-9A-Za-z.+-]{1,80}$/.test(value.appVersion))
     return reply(400, {error:'INVALID_REQUEST'});
+  if (Math.abs(now - value.requestedAt) > SKEW_MS)
+    return reply(400, {error:'CLOCK_SKEW', serverTime:now});
   const code = await normalizeCode(value.code);
   if (!code) return reply(404, {error:'INVALID_CODE'});
   const publicKeyFingerprint = await installationFingerprint(value, publicKey, signature, code);

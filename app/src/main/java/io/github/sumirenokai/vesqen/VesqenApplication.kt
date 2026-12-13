@@ -28,10 +28,10 @@ import io.github.sumirenokai.vesqen.playback.PreferencesTakeoverMarkerStore
 import io.github.sumirenokai.vesqen.playback.UnplayableTrackSettings
 import io.github.sumirenokai.vesqen.playback.UsbOutputPhase
 import io.github.sumirenokai.vesqen.playback.UsbOutputStateRepository
-import io.github.sumirenokai.vesqen.premium.ActivationCodes
-import io.github.sumirenokai.vesqen.premium.ActivationState
+import io.github.sumirenokai.vesqen.premium.LicenseAccess
+import io.github.sumirenokai.vesqen.premium.LicenseState
 import io.github.sumirenokai.vesqen.premium.AndroidPremiumStore
-import io.github.sumirenokai.vesqen.premium.createActivationCodes
+import io.github.sumirenokai.vesqen.premium.createLicenseAccess
 import io.github.sumirenokai.vesqen.premium.PremiumAccess
 import io.github.sumirenokai.vesqen.support.AndroidSupportPromptStore
 import io.github.sumirenokai.vesqen.support.SupportPrompt
@@ -99,13 +99,13 @@ class VesqenApplication : Application() {
         PremiumAccess(
             AndroidPremiumStore(this),
             enforced = BuildConfig.PREMIUM_ENFORCED,
-            isUnlocked = { activationCodes?.state?.value is ActivationState.Active },
+            isUnlocked = { licenseAccess?.state?.value is LicenseState.Active },
         )
     }
 
-    /** #120: website activation codes; null in the Play build and in builds that do not charge yet. */
-    val activationCodes: ActivationCodes? by lazy {
-        createActivationCodes(this, onChanged = { premiumAccess.refresh() })
+    /** The GitHub license runtime, available in configured builds with activation enabled. */
+    val licenseAccess: LicenseAccess? by lazy {
+        createLicenseAccess(this, applicationScope, onChanged = { premiumAccess.refresh() })
     }
 
     internal val deviceReportRuntime by lazy {
@@ -269,6 +269,7 @@ class VesqenApplication : Application() {
         // The updater restores an interrupted installation; usage starts recording USB connections.
         updateRuntime
         usageRuntime
+        licenseAccess // Verify any kept license in the background at application startup.
         startTrialOnActiveStrictOutput()
         registerActivityLifecycleCallbacks(foregroundHook)
         applicationScope.launch { outputVerificationRepository.load() }

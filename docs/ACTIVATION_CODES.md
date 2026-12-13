@@ -1,7 +1,6 @@
 # Activation codes
 
-This document records the historical pre-signed activation code format still
-recognized by GitHub app builds. See [LICENSES.md](LICENSES.md) for the purchase
+This document records the historical pre-signed activation code format used by older GitHub app builds. See [LICENSES.md](LICENSES.md) for the purchase
 codes and installation-bound licenses introduced by #277.
 
 ## What a code is
@@ -24,11 +23,6 @@ the minimum version, verifies it without an extra library. Ed25519 would need on
 Parsing ignores spaces, dashes and line breaks, is case-insensitive, and reads `O` as `0` and `I`
 or `L` as `1`. A nonzero padding bit in the last character makes the code invalid.
 
-The owner's tool (`server/usage/src/activation-code.js`) and the app
-(`app/src/github/.../premium/ActivationCodeVerifier.kt`) implement the format separately. A shared
-test vector, signed by a throwaway key whose private half was deleted, keeps them equal: both
-test suites verify the same code.
-
 ## Code identity
 
 A code's identity consists of its signing key ID and serial. The historical
@@ -42,25 +36,8 @@ verification tool can verify a historical code against its public key.
 
 ## In the app
 
-- **Where entry appears.** The GitHub build shows the activation section on the Pro features page
-  only in builds that charge (`vesqen.premiumEnforced`) and in debug builds. The betas' release
-  builds take no codes.
-- **Activation links.** `https://vesqen-api.sumirenokai.com/activate#<code>` opens
-  `ActivationLinkActivity`, which checks the code and opens the Pro features page. Any app or page
-  can open such a link, so a link never replaces a code that is already active (#194 S3). The Pro
-  features page takes a typed code only while no code works, so an active code cannot be replaced
-  yet; a way to enter another code is due before sales open (#194, round 3 B5). The code sits in
-  the fragment, which browsers do not send to the server. The link uses the API host on purpose:
-  Chrome keeps a link that stays on the current site in the browser, so a link on
-  `vesqen.sumirenokai.com` could never leave the website's purchase page for the app. The Worker serves `/.well-known/assetlinks.json` for Android link verification.
-  The current GitHub manifest omits `android:autoVerify` to avoid an automatic network request
-  at install or update. When the browser handles the link, the Worker redirects it to the
-  website's `/activate/` page, which shows the code for pasting.
-- **Storage.** The kept code is stored in the app's private storage and checked again at every
-  start. A revoked serial or a key the build no longer trusts removes the unlock. The app never
-  contacts a server to activate.
-- **Revocation list.** `app/src/github/assets/activation/revoked.txt` has one `keyId:serial` per
-  line and ships with each version.
+Current GitHub builds redeem purchase codes for installation-bound licenses. See
+[LICENSES.md](LICENSES.md) for the App contract.
 
 ## Server side
 
