@@ -22,7 +22,7 @@ async function start(env, now, query) {
   const target = new URL('https://accounts.google.com/o/oauth2/v2/auth');
   target.search = new URLSearchParams({
     client_id:env.GOOGLE_CLIENT_ID, redirect_uri:env.GOOGLE_REDIRECT_URI, response_type:'code',
-    scope:'openid', state, nonce, code_challenge_method:'S256', code_challenge:base64url(await digest(verifier)),
+    scope:'openid', prompt:'select_account', state, nonce, code_challenge_method:'S256', code_challenge:base64url(await digest(verifier)),
   });
   return new Response(null,{status:302,headers:{...headers,location:target.href,
     'set-cookie':`__Host-vesqen=${state}; Secure; HttpOnly; SameSite=Lax; Path=/; Max-Age=600`}});
@@ -68,13 +68,37 @@ async function subjectHash(env, login, code, now, fetcher) {
   return toHex(new Uint8Array(await crypto.subtle.sign('HMAC',hmac,encoder.encode('vesqen.google.v1\n'+c.sub))));
 }
 
-async function callback(env, now, query, cookie, fetcher) {
+const copy = {
+  en:['Return to Vesqen','This sign-in has expired. Return to Vesqen and try again.'],
+  'zh-Hans':['返回 Vesqen','登录已失效，请返回 Vesqen 重试。'],
+  'zh-Hant':['返回 Vesqen','登入已失效，請返回 Vesqen 重試。'],
+  ja:['Vesqen に戻る','ログインの有効期限が切れました。Vesqen に戻って、もう一度お試しください。'],
+};
+
+function browserLanguage(header) {
+  let best = 'en', weight = 0;
+  for (const part of (header ?? '').split(',')) {
+    const match = /^(en|ja|zh)((?:-[a-z0-9]+)*)(?:\s*;\s*q=(0(?:\.\d{0,3})?|1(?:\.0{0,3})?))?$/.exec(part.trim().toLowerCase());
+    if (!match || Number(match[3] ?? 1) <= weight) continue;
+    weight = Number(match[3] ?? 1);
+    best = match[1] === 'zh' ? (/-(tw|hk|hant)(-|$)/.test(match[2]) ? 'zh-Hant' : 'zh-Hans') : match[1];
+  }
+  return best;
+}
+
+const pageHeaders = {...headers, vary:'Accept-Language', 'content-type':'text/html; charset=utf-8'};
+function expiredPage(language) {
+  const html = `<!doctype html><html lang="${language}"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><p>${copy[language][1]}</p></html>`;
+  return new Response(html,{status:400,headers:{...pageHeaders,'content-security-policy':"default-src 'none'"}});
+}
+
+async function callback(env, now, query, cookie, fetcher, language) {
   const state = query.get('state');
-  requireValid(valid(state) && query.getAll('state').length === 1 &&
-    cookie?.split(/;\s*/).includes('__Host-vesqen='+state));
+  if (!valid(state) || query.getAll('state').length !== 1 ||
+    !cookie?.split(/;\s*/).includes('__Host-vesqen='+state)) return expiredPage(language);
   const {results:[login]} = await env.DB.prepare('DELETE FROM google_logins WHERE state=? AND created_at>? RETURNING *')
     .bind(state,now-LOGIN_MS).all();
-  requireValid(login);
+  if (!login) return expiredPage(language);
   const back = result => {
     // Browsers can discard the body of a 302. Keep the button on a real page with a fragment
     // so the browser never sends the ticket to the landing endpoint.
@@ -163,10 +187,10 @@ async function useTicket(env, now, action, value) {
     stillBound:read});
 }
 
-function returnPage(app) {
+function returnPage(app, language) {
   const nonce = random();
-  const html = `<!doctype html><meta charset="utf-8"><meta name="referrer" content="no-referrer">
-    <a hidden>Return to Vesqen</a><script nonce="${nonce}">
+  const html = `<!doctype html><html lang="${language}"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta name="referrer" content="no-referrer">
+    <a hidden>${copy[language][0]}</a><script nonce="${nonce}">
     const fragment = location.hash;
     if (/^#[A-Za-z0-9_-]{43}[.]([A-Za-z0-9_-]{43}|cancelled|failed)$/.test(fragment)) {
       const link = document.querySelector('a');
@@ -174,8 +198,8 @@ function returnPage(app) {
       link.hidden = false;
       location.replace(link.href);
     }
-    </script>`;
-  return new Response(html,{headers:{...headers,'content-type':'text/html; charset=utf-8',
+    </script></html>`;
+  return new Response(html,{headers:{...pageHeaders,
     'content-security-policy':`default-src 'none'; script-src 'nonce-${nonce}'; frame-ancestors 'none'`}});
 }
 
@@ -191,9 +215,10 @@ export async function handleGoogle(request, env, now, url, fetcher) {
       if (!env.GOOGLE_CLIENT_ID || !env.GOOGLE_CLIENT_SECRET || !env.SUBJECT_KEY ||
           env.GOOGLE_REDIRECT_URI !== url.origin+'/v1/auth/google/callback' ||
           env.GOOGLE_APP_RETURN !== 'vesqen://google/return') return reply(503,{error:'SERVICE_UNAVAILABLE'});
-      if (action === 'return') return returnPage(env.GOOGLE_APP_RETURN);
+      const language = browserLanguage(request.headers.get('accept-language'));
+      if (action === 'return') return returnPage(env.GOOGLE_APP_RETURN,language);
       if (action === 'start') return await start(env,now,url.searchParams);
-      return await callback(env,now,url.searchParams,request.headers.get('cookie'),fetcher);
+      return await callback(env,now,url.searchParams,request.headers.get('cookie'),fetcher,language);
     }
     requireValid(!url.search);
     return await useTicket(env,now,action,(await readJsonRequest(request,4096)).value);

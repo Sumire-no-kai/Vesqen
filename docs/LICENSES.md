@@ -171,8 +171,8 @@ Worker 以 Stripe 的每笔付款为准，在 D1 里记一条购买记录。激�
 
 以下路由均以 `/v1/auth/google/` 开头，受 `ACTIVATION_INGEST` 和 `REDEEM_LIMITER` 固定路由键控制。未开放时返回 503 `SERVICE_PAUSED`。先应用迁移 0006。每小时清理过期登录和票据，接口独立检查有效期。
 
-- `GET start?challenge=…` 接收 App 的 S256 挑战值（32 字节随机校验值的无填充 Base64url 文本经 SHA-256，再以无填充 Base64url 编码）。设置十分钟的 Secure、HttpOnly、SameSite=Lax 状态 Cookie，302 到 Google，另用独立的 PKCE、state 和 nonce。
-- `GET callback` 核对浏览器 Cookie，原子取出并删除十分钟内的 state，使用网页客户端密钥和 PKCE 换取令牌。用 Google 公钥校验 RS256 签名、签发方、受众、时间、nonce 和账号编号。仅保存 `HMAC-SHA256(SUBJECT_KEY, "vesqen.google.v1\n" + sub)` 的十六进制指纹。取消或失败的结果为 `cancelled` 或 `failed`。无效 state 不回跳。
+- `GET start?challenge=…` 接收 App 的 S256 挑战值（32 字节随机校验值的无填充 Base64url 文本经 SHA-256，再以无填充 Base64url 编码）。设置十分钟的 Secure、HttpOnly、SameSite=Lax 状态 Cookie，302 到 Google，另用独立的 PKCE、state 和 nonce。绑定、恢复和解绑均指定 `prompt=select_account`。浏览器仅登录一个账号时，Google 可能直接完成登录。每次要求选择账号可减少误绑。
+- `GET callback` 核对浏览器 Cookie，原子取出并删除十分钟内的 state，使用网页客户端密钥和 PKCE 换取令牌。用 Google 公钥校验 RS256 签名、签发方、受众、时间、nonce 和账号编号。仅保存 `HMAC-SHA256(SUBJECT_KEY, "vesqen.google.v1\n" + sub)` 的十六进制指纹。取消或失败的结果为 `cancelled` 或 `failed`。登录失效、state 重复或 Cookie 不匹配时返回 400 说明页，不回跳。说明页和中转页按 `Accept-Language` 选择简体中文、繁体中文、日文或英文，默认英文。
 - 回调 302 到 `GET return`。地址片段为 `挑战值.随机值`（整个字符串是票据）或 `挑战值.错误码`。中转页尝试打开 `vesqen://google/return` 并保留手动返回按钮。需要浏览器支持 Cookie 和 JavaScript。片段不发送给中转页服务器。D1 仅存票据的 SHA-256 指纹、账号指纹、挑战值和时间。
 - 以下 POST JSON 均含 `ticket` 和 `verifier`。票据五分钟有效。票据失效、重放或挑战值不符返回 401 `INVALID_TICKET`。修改与消费在同一批次内执行。签名失败后重新登录可补签。
 - `purchases` 返回 `purchases` 数组，各项为 `purchaseId`、`createdAt`（毫秒）、`revoked`、`used`、`remaining`，查询不消耗票据。
@@ -197,7 +197,9 @@ GitHub 版用 Gradle 属性 `vesqen.licenseApiBaseUrl` 设置 HTTPS 源站（不
 
 在 `server/usage` 运行 `node scripts/licenses.js <命令>`。`keygen --out <文件>` 只在屏幕输出验签公钥，`secret --out <文件>` 写入随机 Base64 密钥。两者都创建 0600 文件，拒绝覆盖。
 
-`show` 接受 `--session <id>`、`--purchase <id>` 或 `--code-file <文件>`。它列出购买状态、作废原因、所有预留激活的时间和各自的签发状态。核对 14 天内未激活的退款资格时，以 Stripe 付款时间和这里的签发状态为准。`show` 默认查本地 D1，远端读取必须明确给出 `--remote --config <路径> --database <名称>`。
+`show` 接受 `--session <id>`、`--purchase <id>` 或 `--code-file <文件>`。它仅用 `google_bound`（yes 或 no）表示绑定状态，不显示账号指纹。它列出购买状态、作废原因、所有预留激活的时间和各自的签发状态。核对 14 天内未激活的退款资格时，以 Stripe 付款时间和这里的签发状态为准。`show` 默认查本地 D1，远端读取必须明确给出 `--remote --config <路径> --database <名称>`。
+
+用户发邮件要求删除 Google 绑定时，所有者核实购买后运行 `node scripts/licenses.js unbind-google <purchaseId>`（也接受 `--purchase <id>`）。此命令仅打印 SQL。核对目标库和购买编号后单独执行，检查 `RETURNING id`。解绑保留购买、激活码和许可证。
 
 `reset-activations --purchase <id>`、`revoke --purchase <id>` 和 `revoke-license --license <id>` 只打印 SQL。`rotate-code --purchase <id> --code-key-file <文件>` 只查询当前代数与冲突，再打印带有并发条件的 SQL 和新码。执行更新后，确认 `RETURNING` 返回了预期购买的新代数，再把码发给买家。重置后保留原有激活记录。
 
