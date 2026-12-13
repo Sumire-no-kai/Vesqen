@@ -1081,7 +1081,7 @@
     <string name="premium_activation_connection">激活或替换激活码时需要联网。</string>
     <string name="premium_activation_in_progress">正在核对激活码…</string>
     <string name="premium_activation_other_installation">此许可证属于另一次安装。请输入激活码以激活本次安装。</string>
-    <string name="premium_activation_limit">这笔购买的激活次数已用完。如需帮助，请发送邮件至 vesqen@sumirenokai.com。</string>
+    <string name="premium_activation_limit">这笔购买近一年的激活次数已用完。如需帮助，请发送邮件至 vesqen@sumirenokai.com。</string>
     <string name="premium_activation_rate_limited">激活请求过于频繁。请稍后重试。</string>
     <string name="premium_activation_paused">激活服务已暂停。请稍后重试。</string>
     <string name="premium_activation_service_unavailable">激活服务暂时无法使用。请稍后重试。</string>
@@ -1089,7 +1089,7 @@
     <string name="premium_activation_invalid_response">无法验证激活服务的响应。请稍后重试。</string>
     <string name="premium_activation_local_failure">Vesqen 无法在本机保存或核对许可证。如果问题持续存在，请发送邮件至 vesqen@sumirenokai.com。</string>
     <plurals name="premium_activation_remaining">
-        <item quantity="other">上次兑换时还可激活 %1$d 次。</item>
+        <item quantity="other">上次激活时还可激活 %1$d 次。</item>
     </plurals>
     <string name="premium_open">查看高级功能</string>
     <string name="player_trial_ended_body">%1$s\n\n可查看高级功能或改用系统输出。</string>

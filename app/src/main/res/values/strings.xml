@@ -1110,7 +1110,7 @@
     <string name="premium_activation_connection">An internet connection is required to activate or replace a code.</string>
     <string name="premium_activation_in_progress">Verifying activation code…</string>
     <string name="premium_activation_other_installation">This license belongs to another installation. Enter your activation code to activate this installation.</string>
-    <string name="premium_activation_limit">No activations remain for this purchase. Email vesqen@sumirenokai.com for help.</string>
+    <string name="premium_activation_limit">This purchase has used all of its activations for the past 365 days. Email vesqen@sumirenokai.com for help.</string>
     <string name="premium_activation_rate_limited">Too many activation requests. Wait a moment and try again.</string>
     <string name="premium_activation_paused">Activation is paused. Try again later.</string>
     <string name="premium_activation_service_unavailable">The activation service is temporarily unavailable. Try again later.</string>
