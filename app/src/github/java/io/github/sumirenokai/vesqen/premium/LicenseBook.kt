@@ -29,6 +29,8 @@ internal class LicenseBook(
     private val mutableState = MutableStateFlow<LicenseState>(LicenseState.Checking)
     private val mutableResult = MutableStateFlow<LicenseResult?>(null)
     private val mutableRedeeming = MutableStateFlow(false)
+    private val mutableLinkInput = MutableStateFlow<LicenseLinkInput?>(null)
+    override val linkInput = mutableLinkInput.asStateFlow()
     override val state = mutableState.asStateFlow()
     override val lastResult = mutableResult.asStateFlow()
     override val canRedeem = redemption != null
@@ -55,6 +57,16 @@ internal class LicenseBook(
                 setState(restored)
             }
         }
+    }
+
+    override fun offerLinkCode(text: String) {
+        if (!canRedeem) return
+        val normalized = PurchaseCode.normalize(text) ?: return
+        mutableLinkInput.value = LicenseLinkInput(PurchaseCode.display(normalized))
+    }
+
+    override fun clearLinkInput(input: LicenseLinkInput) {
+        mutableLinkInput.compareAndSet(input, null)
     }
 
     override fun redeem(text: String) {

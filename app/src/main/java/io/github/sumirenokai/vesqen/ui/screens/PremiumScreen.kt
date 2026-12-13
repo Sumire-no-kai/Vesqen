@@ -12,9 +12,11 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Button
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -157,7 +159,19 @@ private fun ActivationSection(licenseAccess: LicenseAccess) {
     val activation by licenseAccess.state.collectAsStateWithLifecycle()
     val lastResult by licenseAccess.lastResult.collectAsStateWithLifecycle()
     val redeeming by licenseAccess.redeeming.collectAsStateWithLifecycle()
-    var input by rememberSaveable { mutableStateOf("") }
+    val incoming by licenseAccess.linkInput.collectAsStateWithLifecycle()
+    var input by remember { mutableStateOf("") }
+    var submitted by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(incoming) {
+        incoming?.let {
+            input = it.code
+            submitted = null
+            licenseAccess.clearLinkInput(it)
+        }
+    }
+    LaunchedEffect(lastResult) {
+        if (lastResult == LicenseResult.ACTIVATED && submitted == input) input = ""
+    }
     Column(
         modifier = Modifier.padding(start = VesqenSpacing.lg, end = VesqenSpacing.lg, top = VesqenSpacing.lg),
         verticalArrangement = Arrangement.spacedBy(VesqenSpacing.sm),
@@ -182,11 +196,14 @@ private fun ActivationSection(licenseAccess: LicenseAccess) {
                     }
                 }
                 PremiumNote(stringResource(R.string.premium_activation_active))
+                PremiumNote(pluralStringResource(R.plurals.premium_activation_remaining, current.remaining, current.remaining))
             }
+            LicenseState.Revoked -> PremiumNote(stringResource(R.string.premium_activation_revoked))
+            LicenseState.OtherInstallation -> PremiumNote(stringResource(R.string.premium_activation_other_installation))
             else -> Unit
         }
         if (licenseAccess.canRedeem && canEnterLicenseCode(current)) {
-            if (current == LicenseState.Revoked) PremiumNote(stringResource(R.string.premium_activation_revoked))
+            PremiumNote(stringResource(R.string.premium_activation_connection))
             OutlinedTextField(
                 value = input,
                 onValueChange = { input = it },
@@ -196,38 +213,55 @@ private fun ActivationSection(licenseAccess: LicenseAccess) {
                     autoCorrectEnabled = false,
                     keyboardType = KeyboardType.Ascii,
                 ),
+                enabled = !redeeming,
+                isError = lastResult == LicenseResult.MALFORMED || lastResult == LicenseResult.NOT_GENUINE,
                 maxLines = 4,
                 modifier = Modifier
                     .fillMaxWidth()
+                    .heightIn(min = 48.dp)
                     .testTag("vesqen.premium.activation.input"),
             )
             Button(
-                onClick = { licenseAccess.redeem(input) },
+                onClick = {
+                    submitted = input
+                    licenseAccess.redeem(input)
+                },
                 enabled = input.isNotBlank() && !redeeming,
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 52.dp)
                     .testTag("vesqen.premium.activation.activate"),
-            ) { Text(stringResource(R.string.premium_activate)) }
-            lastResult?.takeIf { it != LicenseResult.ACTIVATED }?.let { result ->
+            ) {
+                Text(stringResource(if (current is LicenseState.Active) R.string.premium_activation_replace else R.string.premium_activate))
+            }
+            val status = if (redeeming) R.string.premium_activation_in_progress else lastResult?.message()
+            if (status != null) {
+                val error = !redeeming && lastResult != LicenseResult.ACTIVATED
                 Text(
-                    text = stringResource(
-                        when (result) {
-                            LicenseResult.MALFORMED -> R.string.premium_activation_malformed
-                            LicenseResult.NOT_GENUINE, LicenseResult.ACTIVATION_LIMIT, LicenseResult.RATE_LIMITED,
-                            LicenseResult.SERVICE_PAUSED, LicenseResult.SERVICE_UNAVAILABLE, LicenseResult.NETWORK,
-                            LicenseResult.INVALID_RESPONSE, LicenseResult.LOCAL_FAILURE -> R.string.premium_activation_not_genuine
-                            LicenseResult.REVOKED -> R.string.premium_activation_revoked
-                            LicenseResult.ACTIVATED -> R.string.premium_status_unlocked
-                        },
-                    ),
+                    text = stringResource(status),
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.testTag("vesqen.premium.activation.error"),
+                    color = if (error) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .semantics { liveRegion = LiveRegionMode.Polite }
+                        .testTag(if (error) "vesqen.premium.activation.error" else "vesqen.premium.activation.status"),
                 )
             }
         }
     }
+}
+
+private fun LicenseResult.message(): Int = when (this) {
+    LicenseResult.ACTIVATED -> R.string.premium_status_unlocked
+    LicenseResult.MALFORMED -> R.string.premium_activation_malformed
+    LicenseResult.NOT_GENUINE -> R.string.premium_activation_not_genuine
+    LicenseResult.REVOKED -> R.string.premium_activation_revoked
+    LicenseResult.ACTIVATION_LIMIT -> R.string.premium_activation_limit
+    LicenseResult.RATE_LIMITED -> R.string.premium_activation_rate_limited
+    LicenseResult.SERVICE_PAUSED -> R.string.premium_activation_paused
+    LicenseResult.SERVICE_UNAVAILABLE -> R.string.premium_activation_service_unavailable
+    LicenseResult.NETWORK -> R.string.premium_activation_network
+    LicenseResult.INVALID_RESPONSE -> R.string.premium_activation_invalid_response
+    LicenseResult.LOCAL_FAILURE -> R.string.premium_activation_local_failure
 }
 
 @Composable
