@@ -140,6 +140,7 @@ class UsbOutputCoordinatorTest {
         usbHost: Boolean = true,
         direct: DirectUsbRoute? = null,
         rendererChecksDirectBoundaries: Boolean = false,
+        awaitingLicense: Boolean = false,
     ) {
         if (modifyAudioSettingsGranted) {
             shadowOf(context).grantPermissions(Manifest.permission.MODIFY_AUDIO_SETTINGS)
@@ -157,7 +158,7 @@ class UsbOutputCoordinatorTest {
             onPlayerStopping = { sleepTimer?.onPlayerStopping(it) },
             onDuckIgnored = { ignoredDuckEvents++ },
         )
-        coordinator.attachPlayer(player)
+        coordinator.attachPlayer(player, awaitingLicense)
     }
 
     @After
@@ -948,6 +949,125 @@ class UsbOutputCoordinatorTest {
 
         assertFailed(UsbOutputFailure.SOURCE_FORMAT_UNSUPPORTED, "strict_usb.source_format_unsupported")
         assertTrue(mixer.calls.isEmpty())
+    }
+
+    @Test
+    fun `a saved license that loads after service startup restores strict USB for the next play`() {
+        preferences.edit { putString(MODE_KEY, UsbOutputMode.STRICT_BIT_PERFECT.name) }
+        connectDacWithMixer()
+        strictAllowed = false
+        start(awaitingLicense = true)
+        idle()
+        assertTrue(mixer.calls.isEmpty())
+        assertEquals(UsbOutputPhase.APPLYING, status().phase)
+        strictAllowed = true
+        coordinator.onLicenseRestored()
+        idle()
+        loadTrack()
+        player.play()
+        idle()
+
+        assertTrue(mixer.calls.isNotEmpty())
+        strictOutput()
+        idle()
+        assertTrue(realPlayer.playWhenReady)
+    }
+
+    @Test
+    fun `a play during license restoration waits for strict output with pause on mismatch`() {
+        startWaitingForLicense(pauseOnMismatch = true)
+        player.play()
+        idle()
+        assertEquals(UsbOutputPhase.APPLYING, status().phase)
+        assertTrue(mixer.calls.isEmpty())
+        strictAllowed = true
+        coordinator.onLicenseRestored()
+        idle()
+        strictOutput()
+        idle()
+        assertTrue(realPlayer.playWhenReady)
+        assertFalse(published.any { it.failure == UsbOutputFailure.TRIAL_ENDED })
+    }
+
+    @Test
+    fun `a pause while the license loads cancels the play request`() {
+        startWaitingForLicense()
+        player.play()
+        idle()
+        player.pause()
+        idle()
+        strictAllowed = true
+        coordinator.onLicenseRestored()
+        idle()
+        assertStatus(UsbOutputPhase.AVAILABLE, "strict_usb.bit_perfect_available")
+        assertFalse(realPlayer.playWhenReady)
+        assertFalse(coordinator.holdsPlaybackForOutput())
+    }
+
+    @Test
+    fun `an expired trial still falls back after the license check`() {
+        startWaitingForLicense()
+        player.play()
+        coordinator.onLicenseRestored()
+        idle()
+        assertStatus(UsbOutputPhase.SYSTEM, "strict_usb.trial_system_output")
+        assertTrue(realPlayer.playWhenReady)
+        assertTrue(mixer.calls.isEmpty())
+    }
+
+    @Test
+    fun `an expired trial still pauses when strict output is required`() {
+        startWaitingForLicense(pauseOnMismatch = true)
+        player.play()
+        coordinator.onLicenseRestored()
+        idle()
+        assertFailed(UsbOutputFailure.TRIAL_ENDED, "strict_usb.trial_ended")
+        assertTrue(mixer.calls.isEmpty())
+    }
+
+    @Test
+    fun `selecting strict output during the startup license check waits for the same result`() {
+        connectDacWithMixer()
+        strictAllowed = false
+        start(awaitingLicense = true)
+        loadTrack()
+        player.play()
+        idle()
+        assertEquals(UsbOutputPhase.SYSTEM, status().phase)
+        requestStrict()
+        assertEquals(UsbOutputPhase.APPLYING, status().phase)
+        assertEquals(Player.STATE_IDLE, player.playbackState)
+        assertTrue(mixer.calls.isEmpty())
+        strictAllowed = true
+        coordinator.onLicenseRestored()
+        idle()
+        strictOutput()
+        idle()
+        assertTrue(realPlayer.playWhenReady)
+    }
+
+    @Test
+    fun `a switch to system output wins over a late license result`() {
+        startWaitingForLicense()
+        coordinator.requestMode(UsbOutputMode.SYSTEM)
+        strictAllowed = true
+        coordinator.onLicenseRestored()
+        idle()
+        assertEquals(UsbOutputMode.SYSTEM, status().mode)
+        assertTrue(mixer.calls.isEmpty())
+        assertFalse(realPlayer.playWhenReady)
+    }
+
+    private fun startWaitingForLicense(pauseOnMismatch: Boolean = false) {
+        preferences.edit {
+            putString(MODE_KEY, UsbOutputMode.STRICT_BIT_PERFECT.name)
+            putBoolean(PAUSE_WHEN_NOT_STRICT, pauseOnMismatch)
+        }
+        connectDacWithMixer()
+        strictAllowed = false
+        start(awaitingLicense = true)
+        loadTrack()
+        assertEquals(UsbOutputPhase.APPLYING, status().phase)
     }
 
     @Test

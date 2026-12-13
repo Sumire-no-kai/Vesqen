@@ -93,6 +93,7 @@ internal class UsbOutputCoordinator(
     @Volatile private var playerVolume = 1f
     private var rebuildingDirectPlayer = false
     private var player: ExoPlayer? = null
+    private var awaitingLicense = false
     private var trialUsingSystemOutput = false
     private var reportedQuality: StrictUsbQuality? = null
     private var mode = preferences.getString(MODE_KEY, null)?.let { stored ->
@@ -245,9 +246,10 @@ internal class UsbOutputCoordinator(
         scheduleReconfigure(resume = false, origin = UsbOutputFailureOrigin.QUEUE_RESTORE)
     }
 
-    fun attachPlayer(player: ExoPlayer) {
+    fun attachPlayer(player: ExoPlayer, awaitingLicense: Boolean = false) {
         check(this.player == null) { "USB output coordinator already has a player" }
         this.player = player
+        this.awaitingLicense = awaitingLicense
         playerVolume = player.volume
         UsbAttachActivity.syncEnabled(appContext)
         player.addListener(this)
@@ -334,6 +336,15 @@ internal class UsbOutputCoordinator(
         }
     }
 
+    /** The local license read has settled. Recheck access with the player's latest Play or Pause. */
+    fun onLicenseRestored() {
+        if (!awaitingLicense) return
+        awaitingLicense = false
+        if (closed || recovering || returning || currentMode() != UsbOutputMode.STRICT_BIT_PERFECT) return
+        if (currentStatus().phase != UsbOutputPhase.APPLYING) return
+        scheduleReconfigure(resume = player?.playWhenReady == true, origin = configurationOrigin)
+    }
+
     private fun saveMode(selected: UsbOutputMode) {
         preferences.edit { putString(MODE_KEY, selected.name) }
         UsbAttachActivity.syncEnabled(appContext)
@@ -382,6 +393,11 @@ internal class UsbOutputCoordinator(
         if (requestedMode == UsbOutputMode.SYSTEM) {
             restoreSystemOutput(rebuild = previous != UsbOutputMode.SYSTEM || retry)
         } else {
+            // The existing system output predates the strict renderer gate. Stop it while the
+            // license loads, leaving playWhenReady under the user's control.
+            if (awaitingLicense && previous == UsbOutputMode.SYSTEM) {
+                player?.takeIf { it.playbackState != Player.STATE_IDLE }?.let(::stopForOutputChange)
+            }
             scheduleReconfigure(resume = player?.playWhenReady == true, origin = UsbOutputFailureOrigin.USER_MODE_CHANGE)
         }
     }
@@ -552,7 +568,7 @@ internal class UsbOutputCoordinator(
             }
             internalResumeInProgress = false
         }
-        if (currentMode() != UsbOutputMode.STRICT_BIT_PERFECT) return
+        if (currentMode() != UsbOutputMode.STRICT_BIT_PERFECT || awaitingLicense) return
         if (!strictOutputAllowed()) {
             handleExpiredTrial(UsbOutputFailureOrigin.USER_PLAYBACK)
             return
@@ -731,6 +747,14 @@ internal class UsbOutputCoordinator(
         // Only an explicit player command changes the saved intent during an interruption.
         if (interrupted && (focusSuppressed || communicationActive)) return
         if (returning) return
+        if (awaitingLicense) {
+            // No strict plan exists yet, so the renderer gate stays closed. An internal pause here
+            // would hide a later user pause while the saved license is being read.
+            if (closed || currentMode() != UsbOutputMode.STRICT_BIT_PERFECT) return
+            synchronized(lock) { configurationOrigin = origin }
+            publish(phase = UsbOutputPhase.APPLYING, source = sourceFormat, decisionCode = "strict_usb.reconfiguration_requested")
+            return
+        }
         val activePlayer = player
         val wasPlaying = activePlayer?.playWhenReady == true
         val scheduled = synchronized(lock) {

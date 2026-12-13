@@ -55,7 +55,7 @@ class VesqenApplication : Application() {
 
     /** Null in the Play build, which Google Play updates. Typed by the flavor's factory: GitHubUpdateRuntime in the GitHub build. */
     internal val updateRuntime by lazy {
-        io.github.sumirenokai.vesqen.updates.createUpdateRuntime(this, applicationScope)
+        io.github.sumirenokai.vesqen.updates.createUpdateRuntime(this, applicationScope) { licenseAccess?.refreshRevocations() }
     }
     val appUpdater: io.github.sumirenokai.vesqen.updates.AppUpdater? get() = updateRuntime?.updater
 

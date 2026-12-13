@@ -40,12 +40,14 @@ import io.github.sumirenokai.vesqen.MainActivity
 import io.github.sumirenokai.vesqen.VesqenApplication
 import io.github.sumirenokai.vesqen.library.AndroidLibraryCatalog
 import io.github.sumirenokai.vesqen.library.musicLibraryPermission
+import io.github.sumirenokai.vesqen.premium.LicenseState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -447,7 +449,14 @@ class PlaybackService : MediaSessionService() {
             }
         }
         telemetry.attachPlayer(player)
-        outputCoordinator.attachPlayer(player)
+        val pendingLicense = (application as VesqenApplication).licenseAccess?.state?.takeIf {
+            BuildConfig.PREMIUM_ENFORCED && it.value == LicenseState.Checking
+        }
+        outputCoordinator.attachPlayer(player, awaitingLicense = pendingLicense != null)
+        if (pendingLicense != null) serviceScope.launch {
+            pendingLicense.first { it != LicenseState.Checking }
+            outputCoordinator.onLicenseRestored()
+        }
         playbackStateKeeper = PlaybackStateKeeper(
             player = player,
             stateStore = playbackStateStore,

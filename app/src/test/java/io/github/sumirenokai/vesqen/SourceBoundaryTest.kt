@@ -55,7 +55,7 @@ class SourceBoundaryTest {
                     """UpdateInstaller|UpdateInstallActivity|HttpsUpdateTransport|UpdateTransport|UpdateManifest)\b""",
             ),
             "website activation" to Regex(
-                """\b(?:class|object|interface)\s+(?:ActivationLinkActivity|LicenseVerifier|LicenseBook|LicenseKeys|AndroidInstallationKey|HttpsLicenseTransport)\b""",
+                """\b(?:class|object|interface)\s+(?:ActivationLinkActivity|LicenseVerifier|LicenseBook|LicenseKeys|AndroidInstallationKey|HttpsLicenseTransport|AndroidRevocationStore)\b|/v1/licenses/(?:redeem|revocations)""",
             ),
             "support payment link" to Regex("""buymeacoffee\.com"""),
             "all-files access" to Regex("""<uses-permission[^>]*MANAGE_EXTERNAL_STORAGE"""),

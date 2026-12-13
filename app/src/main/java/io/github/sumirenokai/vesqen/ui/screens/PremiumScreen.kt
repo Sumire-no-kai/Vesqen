@@ -157,7 +157,9 @@ internal fun StrictOutputIntroductionDialog(
 @Composable
 private fun ActivationSection(licenseAccess: LicenseAccess) {
     val activation by licenseAccess.state.collectAsStateWithLifecycle()
-    val lastResult by licenseAccess.lastResult.collectAsStateWithLifecycle()
+    val result by licenseAccess.lastResult.collectAsStateWithLifecycle()
+    // The state and result flows can reach this screen in different frames.
+    val lastResult = result.takeUnless { it == LicenseResult.ACTIVATED && activation !is LicenseState.Active }
     val redeeming by licenseAccess.redeeming.collectAsStateWithLifecycle()
     val incoming by licenseAccess.linkInput.collectAsStateWithLifecycle()
     var input by remember { mutableStateOf("") }
