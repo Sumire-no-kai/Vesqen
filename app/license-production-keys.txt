@@ -1,0 +1,5 @@
+# Production public keys that sign GitHub-build licenses (docs/LICENSES.md, #277).
+# One key per line: <key id 1-255>:<P-256 SubjectPublicKeyInfo in standard Base64>.
+# Only public keys belong here; the private keys stay with the owner. Keep retired keys so the
+# licenses they signed stay valid. Outside debug and deviceTest, a GitHub build with
+# -Pvesqen.premiumEnforced=true fails while this list is empty (#505 N3).

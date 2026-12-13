@@ -213,7 +213,7 @@
 
 以下各项全部完成后才为公开发布构建收费的 GitHub 版。
 
-- [ ] 在 GitHub 构建中配置正式的许可证签名公钥（#277，[LICENSES.md](LICENSES.md)），验证正式签发的许可证。当前 `GitHubActivation.kt` 的正式公钥表为空。
+- [ ] 在 GitHub 构建中配置正式的许可证签名公钥（#277，[LICENSES.md](LICENSES.md)），验证正式签发的许可证。正式公钥写在 `app/license-production-keys.txt`，目前为空；打开收费开关的正式构建在列表为空时会失败。
 - [ ] 完成 #277 的测试环境端到端验收（LICENSES.md 的"测试环境"）。
 - [ ] 完成 #194 B5，支持更换已经激活的激活码。
 - [ ] 完成 #120 的 App Link 域名验证（`autoVerify`）和隐私政策更新。
