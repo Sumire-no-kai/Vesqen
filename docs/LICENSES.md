@@ -167,6 +167,20 @@ Worker 以 Stripe 的每笔付款为准，在 D1 里记一条购买记录。激�
 | 429 | `RATE_LIMITED` 路由限速，或 `ACTIVATION_LIMIT` 此购买的激活次数已用完，附 `remaining:0`。 |
 | 503 | `SERVICE_PAUSED` 或 `SERVICE_UNAVAILABLE`。签名失败时保留已预留的激活记录，重试同一安装即可。 |
 
+### Google 登录接口（第 3 步）
+
+以下路由均以 `/v1/auth/google/` 开头，受 `ACTIVATION_INGEST` 和 `REDEEM_LIMITER` 固定路由键控制。未开放时返回 503 `SERVICE_PAUSED`。先应用迁移 0006。每小时清理过期登录和票据，接口独立检查有效期。
+
+- `GET start?challenge=…` 接收 App 的 S256 挑战值（32 字节随机校验值的无填充 Base64url 文本经 SHA-256，再以无填充 Base64url 编码）。设置十分钟的 Secure、HttpOnly、SameSite=Lax 状态 Cookie，302 到 Google，另用独立的 PKCE、state 和 nonce。
+- `GET callback` 核对浏览器 Cookie，原子取出并删除十分钟内的 state，使用网页客户端密钥和 PKCE 换取令牌。用 Google 公钥校验 RS256 签名、签发方、受众、时间、nonce 和账号编号。仅保存 `HMAC-SHA256(SUBJECT_KEY, "vesqen.google.v1\n" + sub)` 的十六进制指纹。取消或失败的结果为 `cancelled` 或 `failed`。无效 state 不回跳。
+- 回调 302 到 `GET return`。地址片段为 `挑战值.随机值`（整个字符串是票据）或 `挑战值.错误码`。中转页尝试打开 `vesqen://google/return` 并保留手动返回按钮。需要浏览器支持 Cookie 和 JavaScript。片段不发送给中转页服务器。D1 仅存票据的 SHA-256 指纹、账号指纹、挑战值和时间。
+- 以下 POST JSON 均含 `ticket` 和 `verifier`。票据五分钟有效。票据失效、重放或挑战值不符返回 401 `INVALID_TICKET`。修改与消费在同一批次内执行。签名失败后重新登录可补签。
+- `purchases` 返回 `purchases` 数组，各项为 `purchaseId`、`createdAt`（毫秒）、`revoked`、`used`、`remaining`，查询不消耗票据。
+- `bind` 另传 `code`。同账号重复绑定成功，其他账号已绑定返回 409 `ALREADY_BOUND`。`unbind` 另传 `purchaseId`，仅解除本账号绑定。成功返回 `{"ok":true}`。
+- `redeem` 另传 `purchaseId`、`publicKey`、`requestedAt`、`appVersion` 和 `signature`。安装密钥签名消息为 `"vesqen.redeem.google.v1\n" + ticket + "\n" + purchaseId + "\n" + publicKey + "\n" + requestedAt`。其余格式、激活次数、同安装重试及返回值沿用激活码兑换。购买不存在或不属于本账号为 404 `NOT_FOUND`。其余错误码见上表。
+
+所有者在 Google Cloud 创建网页类型 OAuth 客户端，同意屏幕只请求 `openid`，精确登记 `https://<API 主机>/v1/auth/google/callback` 为 `GOOGLE_REDIRECT_URI`。设置 `GOOGLE_CLIENT_ID`，保留 `GOOGLE_APP_RETURN=vesqen://google/return`。单独配置密钥 `GOOGLE_CLIENT_SECRET` 和 `SUBJECT_KEY`（32 个随机字节的标准 Base64，持久备份）。测试与正式环境分开。禁用请求日志及含查询串的追踪。部署和开放销售需另行批准。
+
 ### Worker 配置
 
 - API 变量为 `ACTIVATION_INGEST`、`ACTIVATION_ORIGIN`、`STRIPE_MODE`（`live` / `test`）、`STRIPE_PAYMENT_LINK`（Payment Link ID）、`STRIPE_PAYMENT_LINK_URL` 和 `SALES_UNAVAILABLE_URL`（均为 HTTPS）。Stripe Payment Link 固定数量为 1。API 绑定 `DB`、`ACTIVATION_LIMITER`、`REDEEM_LIMITER`、`REVOCATIONS_LIMITER` 和 `SIGNER`。兑换和作废名单各用固定路由键，在每个 Cloudflare 数据中心分别限制约每分钟 100 次和 120 次。WAF 规则也要覆盖作废名单路径，限制进入 Worker 的流量。

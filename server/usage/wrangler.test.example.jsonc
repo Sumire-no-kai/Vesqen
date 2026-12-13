@@ -35,6 +35,11 @@
     // Secrets: STRIPE_WEBHOOK_SECRET, CODE_KEY (32 random bytes in standard base64),
     // STRIPE_SECRET_KEY (restricted: read Checkout Sessions, PaymentIntents and Payment Methods,
     // and create refunds). Set them per environment. The Payment Link must have quantity fixed at 1.
+    // Web OAuth client. Secrets: GOOGLE_CLIENT_SECRET and SUBJECT_KEY (32 random bytes, Base64).
+    // Register the exact HTTPS callback. The app handles only the dedicated return URI.
+    "GOOGLE_CLIENT_ID": "",
+    "GOOGLE_REDIRECT_URI": "",
+    "GOOGLE_APP_RETURN": "vesqen://google/return",
     "ACTIVATION_INGEST": "closed",
     "ACTIVATION_ORIGIN": "https://example.invalid",
     "STRIPE_MODE": "test",
