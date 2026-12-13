@@ -36,6 +36,8 @@ internal class HttpsLicenseTransport(
             connection.connectTimeout = 5000
             connection.readTimeout = 5000
             connection.setRequestProperty("Accept", "application/json")
+            // Without this, HttpURLConnection sends a default agent naming the device model and build.
+            connection.setRequestProperty("User-Agent", "")
             if (body != null) {
                 val bytes = body.toString().toByteArray(Charsets.UTF_8)
                 connection.doOutput = true

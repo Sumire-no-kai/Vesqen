@@ -77,6 +77,20 @@ class SignedRevocationsTest {
         assertNull(book.lastResult.value)
     }
 
+    @Test fun unexpectedFailuresInSavedOrDownloadedListsLeaveTheLicenseInUse() = runBlocking {
+        // Undeclared runtime exceptions must not escape into the application scope (#505 N2).
+        val damaged = object : RevocationStore {
+            override fun read(): String? = throw IllegalStateException("storage implementation failure")
+            override fun write(value: String) = Unit
+        }
+        val book = LicenseBook(this, TestLicenseStore(kept), installation, verifier, null, LicenseRevocations(), {},
+            io = Dispatchers.Unconfined, revocationStore = damaged,
+            fetchRevocations = { throw IllegalStateException("transport implementation failure") })
+        assertEquals(LicenseState.Active(PurchaseCode.display(TestCode), kept.remaining), book.state.value)
+        book.refreshRevocations()
+        assertEquals(LicenseState.Active(PurchaseCode.display(TestCode), kept.remaining), book.state.value)
+    }
+
     @Test fun comparesFreshnessPersistsAndAppliesBothTypesOfRevocation() = runBlocking {
         for (byPurchase in listOf(true, false)) {
             val store = TestLicenseStore(kept)

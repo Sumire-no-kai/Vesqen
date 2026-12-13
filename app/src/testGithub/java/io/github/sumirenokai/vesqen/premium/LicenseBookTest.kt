@@ -90,6 +90,31 @@ class LicenseBookTest {
         assertEquals(next.license, store.kept?.license)
     }
 
+    @Test fun unexpectedStartupFailureSettlesWithoutEscaping() = runBlocking {
+        // Some Keystore and storage implementations throw undeclared runtime exceptions (#505 N2).
+        val failingStore = object : LicenseStore {
+            override fun read(): KeptLicense? = throw IllegalStateException("keystore implementation failure")
+            override fun write(license: KeptLicense) = Unit
+        }
+        val book = LicenseBook(this, failingStore, installation, verifier, null,
+            LicenseRevocations(), {}, io = Dispatchers.Unconfined)
+        assertEquals(LicenseState.None, book.state.value)
+    }
+
+    @Test fun unexpectedRedemptionFailureReportsLocalFailure() = runBlocking {
+        val brokenKey = object : InstallationKey {
+            override fun existingPublicKey(): ByteArray? = null
+            override fun getOrCreatePublicKey(): ByteArray = throw IllegalStateException("keystore implementation failure")
+            override fun sign(message: ByteArray): ByteArray = throw IllegalStateException("keystore implementation failure")
+        }
+        val book = LicenseBook(this, TestLicenseStore(), brokenKey, verifier, { _, _, _, _ ->
+            error("A failed key must stay offline")
+        }, LicenseRevocations(), {}, io = Dispatchers.Unconfined)
+        book.redeem(TestCode)
+        assertEquals(LicenseResult.LOCAL_FAILURE, book.lastResult.value)
+        assertEquals(false, book.redeeming.value)
+    }
+
     @Test fun rejectsNonCanonicalDer() {
         val bytes = Signature.getInstance("SHA256withECDSA").run {
             initSign(signer.private)

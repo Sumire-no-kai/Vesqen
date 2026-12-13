@@ -3,6 +3,10 @@ import io.github.sumirenokai.vesqen.build.GenerateThirdPartyLicenses
 import org.gradle.api.artifacts.component.ModuleComponentIdentifier
 import org.gradle.api.artifacts.component.ProjectComponentIdentifier
 import java.io.File
+import java.security.KeyFactory
+import java.security.interfaces.ECPublicKey
+import java.security.spec.X509EncodedKeySpec
+import java.util.Base64
 import java.util.Properties
 
 plugins {
@@ -76,6 +80,23 @@ require(licenseTestKey.isEmpty() ||
 ) {
     "License test key must contain a key ID and base64 P-256 SPKI"
 }
+// Public keys only. Each must parse as a P-256 key so the app never ships a key it cannot use.
+val licenseProductionKeys = providers.fileContents(layout.projectDirectory.file("license-production-keys.txt"))
+    .asText.get().lines().map(String::trim).filter { it.isNotEmpty() && !it.startsWith("#") }
+licenseProductionKeys.forEach { entry ->
+    val id = entry.substringBefore(':').toIntOrNull()
+    val spki = entry.substringAfter(':', "")
+    val key = runCatching {
+        KeyFactory.getInstance("EC").generatePublic(X509EncodedKeySpec(Base64.getDecoder().decode(spki)))
+    }.getOrNull() as? ECPublicKey
+    require(id != null && id in 1..255 && spki.matches(Regex("[A-Za-z0-9+/]{122}==")) &&
+        key?.params?.order?.bitLength() == 256) {
+        "license-production-keys.txt entries must be <key id 1-255>:<base64 P-256 SPKI>"
+    }
+}
+require(licenseProductionKeys.map { it.substringBefore(':').toInt() }.distinct().size == licenseProductionKeys.size) {
+    "license-production-keys.txt has a duplicate key id"
+}
 
 android {
     namespace = "io.github.sumirenokai.vesqen"
@@ -109,6 +130,7 @@ android {
             isDefault = true
             buildConfigField("String", "LICENSE_API_BASE_URL", "\"$licenseApiBaseUrl\"")
             buildConfigField("String", "LICENSE_TEST_KEY", "\"\"")
+            buildConfigField("String", "LICENSE_PRODUCTION_KEYS", "\"${licenseProductionKeys.joinToString(";")}\"")
             buildConfigField("String", "DISTRIBUTION", "\"github\"")
         }
         create("play") {
@@ -318,6 +340,22 @@ tasks.matching { releasePackagingTask.matches(it.name) }.configureEach {
     dependsOn(checkPrivacyPolicyFinal)
 }
 
+/** A GitHub build that charges must be able to verify the licenses it redeems (#505 N3). */
+abstract class CheckGitHubLicenseKeysTask : DefaultTask() {
+    @get:Input
+    abstract val premiumEnforced: Property<Boolean>
+
+    @get:Input
+    abstract val productionKeyCount: Property<Int>
+
+    @TaskAction
+    fun verifyLicenseKeys() {
+        check(!premiumEnforced.get() || productionKeyCount.get() > 0) {
+            "A GitHub build with vesqen.premiumEnforced needs a production license key in app/license-production-keys.txt."
+        }
+    }
+}
+
 /** Play builds have no way to unlock paid features. */
 abstract class CheckPlayPremiumEnforcementTask : DefaultTask() {
     @get:Input
@@ -383,6 +421,20 @@ androidComponents {
         }
         tasks.matching { it.name == "pre${variantName}Build" }.configureEach {
             dependsOn(checkPremiumEnforcement)
+        }
+    }
+    // Debug and deviceTest builds may test billing with the key from vesqen.licenseTestKey.
+    onVariants(selector().withFlavor("distribution" to "github")) { variant ->
+        if (variant.buildType in setOf("debug", "deviceTest")) return@onVariants
+        val variantName = variant.name.replaceFirstChar(Char::uppercaseChar)
+        val enforcementEnabled = premiumEnforced.toBooleanStrict()
+        val keyCount = licenseProductionKeys.size
+        val checkLicenseKeys = tasks.register<CheckGitHubLicenseKeysTask>("check${variantName}LicenseKeys") {
+            premiumEnforced.set(enforcementEnabled)
+            productionKeyCount.set(keyCount)
+        }
+        tasks.matching { it.name == "pre${variantName}Build" }.configureEach {
+            dependsOn(checkLicenseKeys)
         }
     }
     onVariants(selector().withFlavor("distribution" to "play").withBuildType("release")) { variant ->

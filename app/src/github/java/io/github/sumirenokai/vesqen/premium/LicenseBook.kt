@@ -5,6 +5,7 @@ import java.security.GeneralSecurityException
 import java.security.ProviderException
 import java.util.Base64
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -45,6 +46,11 @@ internal class LicenseBook(
             revocationStore?.read()?.let(verifier::verifyRevocations)
         } catch (_: IOException) {
             null
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: RuntimeException) {
+            // A damaged saved list is ignored; the next update check downloads a fresh one.
+            null
         }
         val restored = try {
             stateOf(store.read())
@@ -54,6 +60,12 @@ internal class LicenseBook(
             LicenseState.OtherInstallation
         } catch (_: ProviderException) {
             LicenseState.OtherInstallation
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: RuntimeException) {
+            // Keystore and storage implementations can throw undeclared runtime exceptions.
+            // Settling here keeps startup from crashing and the state from staying Checking (#505 N2).
+            LicenseState.None
         }
         setState(restored)
     }
@@ -81,6 +93,10 @@ internal class LicenseBook(
                 // If installation verification failed, wait for a later check to apply the list.
             } catch (_: ProviderException) {
                 // The platform crypto provider may temporarily be unavailable.
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: RuntimeException) {
+                // An undeclared Keystore or storage failure leaves the license and trusted list in use.
             } finally {
                 revocationsInFlight.set(false)
             }
@@ -106,6 +122,11 @@ internal class LicenseBook(
                 initialization.join()
                 // A refresh must not revoke the license between saving it and publishing success.
                 mutex.withLock { mutableResult.value = redeemAndKeep(client, text) }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: RuntimeException) {
+                // An undeclared Keystore or storage failure must not escape into the application scope.
+                mutableResult.value = LicenseResult.LOCAL_FAILURE
             } finally {
                 mutableRedeeming.value = false
             }
