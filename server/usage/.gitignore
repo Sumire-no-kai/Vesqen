@@ -2,5 +2,5 @@ node_modules/
 .wrangler/
 .build/
 .dev.vars
-wrangler.local.jsonc
+*.local.jsonc
 .dev.vars.*

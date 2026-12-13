@@ -1,4 +1,4 @@
-wrangler.local.jsonc
+*.local.jsonc
 .wrangler/
 .dev.vars
 .dev.vars.*

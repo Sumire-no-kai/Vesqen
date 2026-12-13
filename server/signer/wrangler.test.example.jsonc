@@ -7,6 +7,6 @@
   "preview_urls": false,
   "routes": [],
   "observability": { "enabled": false, "logs": { "enabled": false }, "traces": { "enabled": false } },
-  // Secret: LICENSE_SIGNING_KEY, a separate test-only ECDSA P-256 private key in PKCS#8 PEM.
+  // Copy to the ignored wrangler.test.local.jsonc. Secret: LICENSE_SIGNING_KEY, a separate test-only ECDSA P-256 private key in PKCS#8 PEM.
   "vars": { "LICENSE_KEY_ID": "" }
 }
