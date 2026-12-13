@@ -32,7 +32,9 @@ class LicenseTransportTest {
         assertEquals("2.0.0-test", json.getString("appVersion"))
         assertEquals("POST", connection.requestMethod)
         assertFalse(connection.instanceFollowRedirects)
-        assertEquals(setOf("Content-Type", "Accept"), connection.requestProperties.keys)
+        // An empty User-Agent keeps HttpURLConnection from adding the device model and build (#505 N1).
+        assertEquals(setOf("Content-Type", "Accept", "User-Agent"), connection.requestProperties.keys)
+        assertEquals("", connection.getRequestProperty("User-Agent"))
         assertTrue(connection.disconnected)
     }
 

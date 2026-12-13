@@ -26,13 +26,22 @@ internal fun createLicenseAccess(context: Context, scope: CoroutineScope, onChan
 }
 
 internal object LicenseKeys {
-    private val production = emptyMap<Int, PublicKey>()
+    /** From app/license-production-keys.txt; the build rejects an entry that is not a P-256 key. */
+    private val production = parse(BuildConfig.LICENSE_PRODUCTION_KEYS)
 
     fun trusted(testConfig: String): Map<Int, PublicKey> {
         val id = testConfig.substringBefore(':').toIntOrNull()?.takeIf { it in 1..255 } ?: return production
         val key = LicenseCrypto.canonicalBase64(testConfig.substringAfter(':', ""))
             ?.let(LicenseCrypto::publicKey) ?: return production
         return if (id in production) production else production + (id to key)
+    }
+
+    /** `<key id>:<base64 SPKI>` entries joined with `;`, as the build writes them. */
+    internal fun parse(entries: String): Map<Int, PublicKey> = entries.split(';').filter(String::isNotEmpty).associate { entry ->
+        val id = entry.substringBefore(':').toInt()
+        id to checkNotNull(LicenseCrypto.canonicalBase64(entry.substringAfter(':'))?.let(LicenseCrypto::publicKey)) {
+            "Invalid production license key $id"
+        }
     }
 }
 

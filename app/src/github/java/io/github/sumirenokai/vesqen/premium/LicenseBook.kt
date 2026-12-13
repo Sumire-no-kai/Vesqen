@@ -4,6 +4,7 @@ import java.io.IOException
 import java.security.GeneralSecurityException
 import java.security.ProviderException
 import java.util.Base64
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -44,6 +45,12 @@ internal class LicenseBook(
                     LicenseState.OtherInstallation
                 } catch (_: ProviderException) {
                     LicenseState.OtherInstallation
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: RuntimeException) {
+                    // Keystore and storage implementations can throw undeclared runtime exceptions.
+                    // Settling here keeps startup from crashing and the state from staying Checking.
+                    LicenseState.None
                 }
                 setState(restored)
             }
@@ -57,6 +64,11 @@ internal class LicenseBook(
         scope.launch(io) {
             try {
                 mutableResult.value = mutex.withLock { redeemAndKeep(client, text) }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: RuntimeException) {
+                // An undeclared Keystore or storage failure must not escape into the application scope.
+                mutableResult.value = LicenseResult.LOCAL_FAILURE
             } finally {
                 mutableRedeeming.value = false
             }
