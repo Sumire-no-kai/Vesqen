@@ -1081,7 +1081,7 @@
     <string name="premium_activation_connection">コードの有効化や変更にはインターネット接続が必要です。</string>
     <string name="premium_activation_in_progress">アクティベーションコードを確認中…</string>
     <string name="premium_activation_other_installation">このライセンスは別のインストールに紐付いています。コードを入力して、このインストールを有効にしてください。</string>
-    <string name="premium_activation_limit">この購入の有効化回数が上限に達しました。お問い合わせは vesqen@sumirenokai.com までメールでご連絡ください。</string>
+    <string name="premium_activation_limit">この購入の直近 1 年間の有効化回数が上限に達しました。お問い合わせは vesqen@sumirenokai.com までメールでご連絡ください。</string>
     <string name="premium_activation_rate_limited">有効化のリクエストが集中しています。しばらくしてから、もう一度お試しください。</string>
     <string name="premium_activation_paused">有効化サービスを一時停止しています。時間をおいて、もう一度お試しください。</string>
     <string name="premium_activation_service_unavailable">有効化サービスを一時的に利用できません。時間をおいて、もう一度お試しください。</string>
