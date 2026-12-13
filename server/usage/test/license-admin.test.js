@@ -101,3 +101,22 @@ test('code rotation skips a collision, checks the old generation and invalidates
   const wrongCodeKey = 'B'.repeat(42) + 'A=';
   await assert.rejects(rotateCode(purchaseId, wrongCodeKey, sql => db.rows(sql)), /does not match/);
 });
+
+test('unbind-google prints scoped SQL and show exposes only yes or no', async t => {
+  const db = new Database(); t.after(()=>db.close());
+  await paidPurchase(db);
+  await paidPurchase(db,'34'.repeat(12));
+  db.db.exec("UPDATE purchases SET google_subject_hash='private-value'");
+  const script = fileURLToPath(new URL('../scripts/licenses.js',import.meta.url));
+  const show = () => db.rows(purchaseStatusSql('id',purchaseId))[0];
+  assert.equal(show().google_bound,'yes');
+  assert.ok(!JSON.stringify(show()).includes('private-value'));
+  const sql = mutationSql('unbind-google',purchaseId);
+  for (const args of [[purchaseId],['--purchase',purchaseId]]) {
+    assert.equal(execFileSync(process.execPath,[script,'unbind-google',...args],{encoding:'utf8'}).trim(),sql);
+  }
+  assert.throws(()=>mutationSql('unbind-google','invalid'));
+  assert.deepEqual(db.rows(sql),[{id:purchaseId}]);
+  assert.equal(show().google_bound,'no');
+  assert.equal(db.rows(purchaseStatusSql('id','34'.repeat(12)))[0].google_bound,'yes');
+});

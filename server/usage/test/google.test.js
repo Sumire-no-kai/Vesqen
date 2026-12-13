@@ -40,7 +40,7 @@ async function start(env, changes = {}) {
     if (changes.badSignature) signature[0] ^= 1;
     return Response.json({id_token:input+'.'+signature.toString('base64url')});
   };
-  return {verifier, finish: (at=now) => handle(request,env,at,fetcher)};
+  return {request, query, verifier, finish: (at=now) => handle(request,env,at,fetcher)};
 }
 async function login(env, sub='123') {
   const {finish, verifier} = await start(env,{sub});
@@ -136,4 +136,66 @@ test('browser fallback is a no-store page with a fixed app link and a manual ret
   assert.equal(response.headers.get('cache-control'),'no-store');
   const html=await response.text();
   assert.ok(html.includes(env.GOOGLE_APP_RETURN) && html.includes('Return to Vesqen'));
+});
+
+test('every authorization prompts for account selection', async t => {
+  assert.equal((await start(setup(t))).query.get('prompt'), 'select_account');
+});
+
+async function expired(response, text = 'This sign-in has expired.') {
+  assert.equal(response.status, 400);
+  assert.equal(response.headers.get('location'), null);
+  assert.equal(response.headers.get('cache-control'), 'no-store');
+  assert.equal(response.headers.get('vary'), 'Accept-Language');
+  assert.match(response.headers.get('content-type'), /^text\/html/);
+  assert.equal(response.headers.get('content-security-policy'), "default-src 'none'");
+  const html = await response.text();
+  assert.ok(html.includes(text));
+  assert.doesNotMatch(html, /<script|vesqen:\/\//);
+}
+
+for (const kind of ['missing', 'other login']) {
+  test(`${kind} cookie leaves the original login usable`, async t => {
+    const env = setup(t);
+    const login = await start(env);
+    const headers = kind === 'missing' ? {} : (await start(env)).request.headers;
+    const result = await handle(new Request(login.request.url,{headers}),env,now,async () => Response.error());
+    assert.equal(result.status, 400);
+    assert.equal((await login.finish()).status, 302);
+    await expired(result);
+  });
+}
+
+test('expired and repeated callbacks stop in the browser', async t => {
+  const env = setup(t);
+  await expired(await (await start(env)).finish(now+600000));
+  const login = await start(env);
+  await expired(await handle(new Request(login.request.url+'&state=again',login.request),env,now));
+  await login.finish();
+  await expired(await login.finish());
+});
+
+test('provider cancellation differs from sign-in failure', async t => {
+  const env = setup(t);
+  for (const [error,result] of [['access_denied','cancelled'],['other','failed']]) {
+    const {request} = await start(env);
+    const response = await handle(new Request(request.url.replace('code=test','error='+error), request),env,now);
+    assert.ok(response.headers.get('location').endsWith('.'+result));
+  }
+});
+
+test('both browser pages negotiate the same language', async t => {
+  const env = setup(t);
+  for (const [language,button,message] of [
+    ['zh-CN','返回 Vesqen','登录已失效'],['zh-HK','返回 Vesqen','登入已失效'],
+    ['zh-Hant-TW','返回 Vesqen','登入已失效'],['zh-TW','返回 Vesqen','登入已失效'],
+    ['fr, zh;q=0.5, ja-JP;q=0.9','Vesqen に戻る','ログインの有効期限'],
+    ['de,ja;q=0','Return to Vesqen','This sign-in has expired.'],
+  ]) {
+    const headers = {'Accept-Language':language};
+    const page = await handle(new Request(url+'return',{headers}),env,now);
+    assert.equal(page.headers.get('vary'),'Accept-Language');
+    assert.ok((await page.text()).includes(button));
+    await expired(await handle(new Request(url+'callback?state=invalid',{headers}),env,now),message);
+  }
 });
