@@ -1,5 +1,8 @@
 package io.github.sumirenokai.vesqen.premium
 
+import io.github.sumirenokai.vesqen.ui.screens.purchaseDates
+import java.time.Instant
+import java.time.ZoneId
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -23,5 +26,15 @@ class GoogleLoginTest {
             url.substringBefore('#'), url.substringBefore('.'), url.replace(challenge, newVerifier()))) {
             assertNull(pending.result(bad, 1001))
         }
+    }
+
+    @Test fun onlySharedLocalDatesShowTheLastFourDigits() {
+        val first = GooglePurchase("a".repeat(20) + "1a2b", Instant.parse("2026-12-12T23:59:00Z").toEpochMilli(), false, 1, 4)
+        val next = first.copy(id = "b".repeat(20) + "cdef", date = first.date + 120_000)
+        val later = next.copy(date = next.date + 86_400_000)
+        val purchases = listOf(first, later, next)
+        assertEquals(listOf("2026-12-12", "2026-12-14", "2026-12-13"), purchaseDates(purchases, ZoneId.of("UTC")))
+        assertEquals(listOf("2026-12-13 (1a2b)", "2026-12-14", "2026-12-13 (cdef)"),
+            purchaseDates(purchases, ZoneId.of("Asia/Tokyo")))
     }
 }

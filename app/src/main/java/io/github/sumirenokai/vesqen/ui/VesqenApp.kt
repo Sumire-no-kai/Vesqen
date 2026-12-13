@@ -743,6 +743,9 @@ fun VesqenAppContent(
         !(hasFocusedPlayer && isLandscape) && !isSecondaryDetail
 
     fun applyNavigation(updated: VesqenNavigationState) {
+        if (destinationName == VesqenDestination.PREMIUM.name && updated.destination != VesqenDestination.PREMIUM) {
+            licenseAccess?.leavePremium()
+        }
         destinationName = updated.destination.name
         returnDestinationName = updated.returnDestination.name
         playerReturnDestinationName = updated.playerReturnDestination.name

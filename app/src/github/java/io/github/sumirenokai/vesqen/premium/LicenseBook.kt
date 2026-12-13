@@ -15,6 +15,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
+internal enum class BindingLaunch { IDLE, WAITING, READY }
+
 internal class LicenseBook(
     private val scope: CoroutineScope,
     private val store: LicenseStore,
@@ -116,13 +118,25 @@ internal class LicenseBook(
         mutableLinkInput.compareAndSet(input, null)
     }
 
+    // Only the submitting screen can request a launch. Completion must never re-arm it
+    // after navigation. The application-scoped book survives configuration changes.
+    private val mutableLaunch = MutableStateFlow(BindingLaunch.IDLE)
+    val bindingLaunch = mutableLaunch.asStateFlow()
+
+    override fun leavePremium() {
+        mutableLaunch.value = BindingLaunch.IDLE
+    }
+
+    fun takeBindingLaunch(): Boolean =
+        mutableLaunch.compareAndSet(BindingLaunch.READY, BindingLaunch.IDLE) && state.value is LicenseState.Active
+
     override fun redeem(text: String) = submit(text, false)
 
     fun submit(text: String, bind: Boolean) {
         val client = redemption ?: return
         if (!mutableRedeeming.compareAndSet(expect = false, update = true)) return
         google?.reset()
-        google?.bindReady?.value = false
+        mutableLaunch.value = if (bind) BindingLaunch.WAITING else BindingLaunch.IDLE
         mutableResult.value = null
         scope.launch(io) {
             try {
@@ -131,7 +145,6 @@ internal class LicenseBook(
                 mutex.withLock {
                     val result = redeemAndKeep(client, text)
                     mutableResult.value = result
-                    if (bind && result == LicenseResult.ACTIVATED) google?.bindReady?.value = true
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -139,6 +152,8 @@ internal class LicenseBook(
                 // An undeclared Keystore or storage failure must not escape into the application scope.
                 mutableResult.value = LicenseResult.LOCAL_FAILURE
             } finally {
+                val next = if (mutableResult.value == LicenseResult.ACTIVATED) BindingLaunch.READY else BindingLaunch.IDLE
+                mutableLaunch.compareAndSet(BindingLaunch.WAITING, next)
                 mutableRedeeming.value = false
             }
         }

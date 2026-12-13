@@ -9,3 +9,9 @@ internal fun googleActivationSubmitter(access: LicenseAccess): (String) -> Unit 
 
 @Composable
 internal fun activationProgress(access: LicenseAccess): Int = R.string.premium_activation_in_progress
+
+@Composable
+internal fun AutoBindAfterActivation(access: LicenseAccess?) = Unit
+
+@Composable
+internal fun GoogleAccountOptions(access: LicenseAccess) = Unit

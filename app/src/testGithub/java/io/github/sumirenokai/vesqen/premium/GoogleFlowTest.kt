@@ -38,8 +38,8 @@ class GoogleFlowTest {
         LicenseTransportTest.FixtureConnection(200, response).also { requests.add(action to it) }
     }
 
-    private fun book() = LicenseBook(scope, AndroidLicenseStore(app), install,
-        LicenseVerifier(mapOf(TestKeyId to signing.public)), { _, _, _, _ -> RedeemReply.Received(signed,4) },
+    private fun book(onRedeem: () -> Unit = {}) = LicenseBook(scope, AndroidLicenseStore(app), install,
+        LicenseVerifier(mapOf(TestKeyId to signing.public)), { _, _, _, _ -> onRedeem(); RedeemReply.Received(signed,4) },
         LicenseRevocations(), {}, io = Dispatchers.Unconfined,
         googleFactory = { GoogleLogin(app, scope, it, transport) })
 
@@ -82,17 +82,36 @@ class GoogleFlowTest {
         assertEquals(GoogleAction.UNBIND, login.ui.value.selecting)
         login.choose(login.ui.value.purchases.single())
         assertEquals(GoogleNotice.UNBOUND, login.ui.value.notice)
-        assertFalse(login.linkedHere)
         assertTrue(book.state.value is LicenseState.Active)
+    }
+
+    @Test fun leavingDuringActivationCancelsOnlyTheBrowserLaunch() {
+        lateinit var active: LicenseBook
+        active = book { active.leavePremium() }
+        active.submit(TestCode, true)
+        assertTrue(active.state.value is LicenseState.Active)
+        assertEquals(BindingLaunch.IDLE, active.bindingLaunch.value)
+        assertFalse(active.takeBindingLaunch())
+    }
+
+    @Test fun leavingAfterActivationClearsTheUnconsumedLaunch() {
+        val active = book()
+        active.submit(TestCode, true)
+        assertTrue(active.state.value is LicenseState.Active)
+        assertEquals(BindingLaunch.READY, active.bindingLaunch.value)
+        active.leavePremium()
+        assertEquals(BindingLaunch.IDLE, active.bindingLaunch.value)
+        assertFalse(active.takeBindingLaunch())
     }
 
     @Test fun bindingFailureLeavesActivatedLicenseAndSettles() {
         val book = book()
         val login = book.google!!
         book.submit("invalid",true)
-        assertFalse(login.bindReady.value)
+        assertFalse(book.takeBindingLaunch())
         book.submit(TestCode,true)
-        assertTrue(login.bindReady.value)
+        assertTrue(book.takeBindingLaunch())
+        assertFalse(book.takeBindingLaunch())
         fail = true
         login.accept(callback(login.begin(GoogleAction.BIND)))
         assertEquals(LicenseResult.LOCAL_FAILURE, login.ui.value.failure)

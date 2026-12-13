@@ -14,6 +14,9 @@ interface LicenseAccess {
     fun clearLinkInput(input: LicenseLinkInput)
     fun refreshRevocations() = Unit
 
+    /** Leaving Pro cancels only the follow-up browser launch, never the activation itself. */
+    fun leavePremium() = Unit
+
     /** Starts redemption after the user confirms the code. */
     fun redeem(text: String)
 }

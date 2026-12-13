@@ -61,6 +61,7 @@ fun PremiumScreen(
 ) {
     // Days left move with the date, so read the clock again whenever the page opens. A new
     // activation counts at once: Settings, kept under this page (#50), shows the same state.
+    AutoBindAfterActivation(licenseAccess)
     val activation = licenseAccess?.state?.collectAsStateWithLifecycle()?.value
     LaunchedEffect(premiumAccess, activation) { premiumAccess.refresh() }
     val state by premiumAccess.state.collectAsStateWithLifecycle()
@@ -205,7 +206,6 @@ private fun ActivationSection(licenseAccess: LicenseAccess) {
             else -> Unit
         }
         if (licenseAccess.canRedeem && canEnterLicenseCode(current)) {
-            val submit = googleActivationSubmitter(licenseAccess)
             PremiumNote(stringResource(R.string.premium_activation_connection))
             OutlinedTextField(
                 value = input,
@@ -224,6 +224,7 @@ private fun ActivationSection(licenseAccess: LicenseAccess) {
                     .heightIn(min = 48.dp)
                     .testTag("vesqen.premium.activation.input"),
             )
+            val submit = googleActivationSubmitter(licenseAccess)
             Button(
                 onClick = {
                     submitted = input
@@ -249,6 +250,7 @@ private fun ActivationSection(licenseAccess: LicenseAccess) {
                         .testTag(if (error) "vesqen.premium.activation.error" else "vesqen.premium.activation.status"),
                 )
             }
+            GoogleAccountOptions(licenseAccess)
         }
     }
 }

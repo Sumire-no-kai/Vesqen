@@ -19,7 +19,6 @@ internal class GoogleLogin(
     private val prefs = context.getSharedPreferences("google_login", Context.MODE_PRIVATE)
     private val mutableUi = MutableStateFlow(GoogleUi())
     val ui = mutableUi.asStateFlow()
-    val bindReady = MutableStateFlow(false)
     @Volatile private var session: GoogleSession? = null
     @Volatile private var expires = 0L
 
@@ -93,7 +92,6 @@ internal class GoogleLogin(
                             val code = activeCode()
                             if (code == null || googleChallenge(code) != login.binding) return@runGoogle GoogleUi(GoogleNotice.FAILED)
                             auth.link(code)
-                            prefs.edit { putBoolean("linked", true) }
                             GoogleUi(GoogleNotice.BOUND)
                         }
                         else -> {
@@ -131,15 +129,11 @@ internal class GoogleLogin(
     private fun finish(auth: GoogleSession, action: GoogleAction, purchase: GooglePurchase): GoogleUi {
         if (action == GoogleAction.UNBIND) {
             auth.unlink(purchase.id)
-            prefs.edit { putBoolean("linked", false) }
             return GoogleUi(GoogleNotice.UNBOUND)
         }
         if (purchase.revoked) return GoogleUi(GoogleNotice.REVOKED)
         val result = book.restoreGoogle(auth, purchase.id)
         if (result != LicenseResult.ACTIVATED) return GoogleUi(failure = result)
-        prefs.edit { putBoolean("linked", true) }
         return GoogleUi()
     }
-
-    val linkedHere get() = prefs.getBoolean("linked", false)
 }

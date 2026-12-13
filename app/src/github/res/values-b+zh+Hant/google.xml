@@ -1,5 +1,5 @@
 <resources>
-    <string name="google_privacy">Vesqen 僅向 Google 要求帳戶編號，不會取得您的電子郵件地址或姓名。</string>
+    <string name="google_privacy">Vesqen 僅向 Google 要求帳戶編號，不會取得你的電子郵件地址或姓名。</string>
     <string name="google_also">啟用後同時連結 Google 帳戶</string>
     <string name="google_bind">連結 Google 帳戶</string>
     <string name="google_restore">使用 Google 帳戶還原</string>
@@ -7,15 +7,14 @@
     <string name="google_unlink">解除購買連結</string>
     <string name="google_select_restore">選擇要還原的購買紀錄</string>
     <string name="google_select_unlink">選擇一筆購買紀錄即可解除連結。授權仍然有效。</string>
-    <string name="google_item">%1$s · %2$s · 近 365 天已啟用 %3$d 次 · 剩餘 %4$d 次</string>
+    <string name="google_item">%1$s · 近 365 天已啟用 %2$d 次 · 剩餘 %3$d 次</string>
     <string name="google_revoked">購買已作廢</string>
-    <string name="google_linked">本次安裝曾連結購買紀錄。</string>
     <string name="google_bound">購買已連結至 Google 帳戶。</string>
     <string name="google_unbound">購買連結已解除。</string>
     <string name="google_cancelled">登入已取消。</string>
     <string name="google_expired">請重新登入以繼續。</string>
     <string name="google_failed">Google 登入失敗，請再試一次。</string>
-    <string name="google_conflict">此購買已連結其他 Google 帳戶，請先解除原連結。</string>
+    <string name="google_conflict">此購買已連結其他 Google 帳戶。請先登入該帳戶解除連結。如果無法登入該帳戶，請寄送電子郵件至 vesqen@sumirenokai.com。</string>
     <string name="google_empty">此 Google 帳戶沒有連結的購買紀錄。</string>
     <string name="google_browser">無法開啟瀏覽器。</string>
     <string name="google_active">進階功能已啟用，可離線使用。</string>
