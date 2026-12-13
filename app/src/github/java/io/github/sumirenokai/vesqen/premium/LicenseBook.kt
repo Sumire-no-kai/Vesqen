@@ -27,6 +27,7 @@ internal class LicenseBook(
     private val io: CoroutineDispatcher = Dispatchers.IO,
     private val revocationStore: RevocationStore? = null,
     private val fetchRevocations: (() -> String?)? = null,
+    googleFactory: ((LicenseBook) -> GoogleLogin)? = null,
 ) : LicenseAccess {
     private val mutex = Mutex()
     private val revocationsInFlight = AtomicBoolean(false)
@@ -40,6 +41,8 @@ internal class LicenseBook(
     override val lastResult = mutableResult.asStateFlow()
     override val canRedeem = redemption != null
     override val redeeming = mutableRedeeming.asStateFlow()
+
+    val google = googleFactory?.invoke(this)
 
     private val initialization = scope.launch(io) {
         downloaded = try {
@@ -113,15 +116,23 @@ internal class LicenseBook(
         mutableLinkInput.compareAndSet(input, null)
     }
 
-    override fun redeem(text: String) {
+    override fun redeem(text: String) = submit(text, false)
+
+    fun submit(text: String, bind: Boolean) {
         val client = redemption ?: return
         if (!mutableRedeeming.compareAndSet(expect = false, update = true)) return
+        google?.reset()
+        google?.bindReady?.value = false
         mutableResult.value = null
         scope.launch(io) {
             try {
                 initialization.join()
                 // A refresh must not revoke the license between saving it and publishing success.
-                mutex.withLock { mutableResult.value = redeemAndKeep(client, text) }
+                mutex.withLock {
+                    val result = redeemAndKeep(client, text)
+                    mutableResult.value = result
+                    if (bind && result == LicenseResult.ACTIVATED) google?.bindReady?.value = true
+                }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: RuntimeException) {
@@ -133,14 +144,62 @@ internal class LicenseBook(
         }
     }
 
-    private fun redeemAndKeep(client: LicenseRedemption, text: String): LicenseResult {
-        val code = PurchaseCode.normalize(text) ?: return LicenseResult.MALFORMED
+    fun clearResult() {
+        mutableResult.value = null
+    }
+
+    fun runGoogle(ui: MutableStateFlow<GoogleUi>, work: () -> GoogleUi) {
+        if (!mutableRedeeming.compareAndSet(expect = false, update = true)) {
+            ui.value = GoogleUi(GoogleNotice.FAILED)
+            return
+        }
+        mutableResult.value = null
+        ui.value = GoogleUi(processing = true)
+        scope.launch(io) {
+            try {
+                initialization.join()
+                mutex.withLock { ui.value = work() }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: GoogleFailure) {
+                ui.value = error.ui
+            } catch (_: InvalidLicenseResponse) {
+                ui.value = GoogleUi(failure = LicenseResult.INVALID_RESPONSE)
+            } catch (_: IOException) {
+                ui.value = GoogleUi(failure = LicenseResult.NETWORK)
+            } catch (_: RuntimeException) {
+                ui.value = GoogleUi(failure = LicenseResult.LOCAL_FAILURE)
+            } catch (_: org.json.JSONException) {
+                ui.value = GoogleUi(failure = LicenseResult.INVALID_RESPONSE)
+            } finally {
+                mutableRedeeming.value = false
+            }
+        }
+    }
+
+    /** Called only during runGoogle, after startup verification and under the license mutex. */
+    fun restoreGoogle(session: GoogleSession, purchase: String): LicenseResult {
+        if (state.value is LicenseState.Active) return LicenseResult.LOCAL_FAILURE
+        val client = LicenseRedemption { _, publicKey, time, signature ->
+            session.redeem(purchase, publicKey, time, signature)
+        }
+        return redeemAndKeep(client, "", session.prefix(purchase), purchase)
+    }
+
+    private fun redeemAndKeep(
+        client: LicenseRedemption,
+        text: String,
+        googlePrefix: String? = null,
+        purchase: String? = null,
+    ): LicenseResult {
+        val code = if (purchase != null) "" else PurchaseCode.normalize(text) ?: return LicenseResult.MALFORMED
+        val prefix = googlePrefix ?: "vesqen.redeem.v1\n$code"
         val reply = try {
             val spki = key.getOrCreatePublicKey()
             if (LicenseCrypto.publicKey(spki) == null) return LicenseResult.LOCAL_FAILURE
             val publicKey = Base64.getEncoder().encodeToString(spki)
-            val first = send(client, code, publicKey, clock())
-            if (first is RedeemReply.ClockSkew) send(client, code, publicKey, first.serverTime) else first
+            val first = send(client, code, prefix, publicKey, clock())
+            if (first is RedeemReply.ClockSkew) send(client, code, prefix, publicKey, first.serverTime) else first
         } catch (_: InvalidLicenseResponse) {
             return LicenseResult.INVALID_RESPONSE
         } catch (_: IOException) {
@@ -154,6 +213,7 @@ internal class LicenseBook(
             is RedeemReply.Failed -> return reply.result
             is RedeemReply.ClockSkew -> return LicenseResult.INVALID_RESPONSE
             is RedeemReply.Received -> {
+                if (purchase != null && verifier.verify(reply.license)?.purchaseId != purchase) return LicenseResult.INVALID_RESPONSE
                 val kept = KeptLicense(code, reply.license, reply.remaining)
                 val next = try {
                     stateOf(kept)
@@ -175,8 +235,8 @@ internal class LicenseBook(
         }
     }
 
-    private fun send(client: LicenseRedemption, code: String, publicKey: String, requestedAt: Long): RedeemReply {
-        val message = "vesqen.redeem.v1\n$code\n$publicKey\n$requestedAt".toByteArray(Charsets.UTF_8)
+    private fun send(client: LicenseRedemption, code: String, prefix: String, publicKey: String, requestedAt: Long): RedeemReply {
+        val message = "$prefix\n$publicKey\n$requestedAt".toByteArray(Charsets.UTF_8)
         val proof = LicenseCrypto.derToRaw(key.sign(message)) ?: throw GeneralSecurityException("Invalid installation signature")
         return client.redeem(code, publicKey, requestedAt, Base64.getEncoder().encodeToString(proof))
     }

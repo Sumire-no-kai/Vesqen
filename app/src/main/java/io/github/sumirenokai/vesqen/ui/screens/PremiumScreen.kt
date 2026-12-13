@@ -186,7 +186,7 @@ private fun ActivationSection(licenseAccess: LicenseAccess) {
         val current = activation
         when (current) {
             is LicenseState.Active -> {
-                PaperCard {
+                if (current.code.isNotEmpty()) PaperCard {
                     SelectionContainer {
                         Text(
                             text = current.code,
@@ -197,7 +197,7 @@ private fun ActivationSection(licenseAccess: LicenseAccess) {
                         )
                     }
                 }
-                PremiumNote(stringResource(R.string.premium_activation_active))
+                if (current.code.isNotEmpty()) PremiumNote(stringResource(R.string.premium_activation_active))
                 PremiumNote(pluralStringResource(R.plurals.premium_activation_remaining, current.remaining, current.remaining))
             }
             LicenseState.Revoked -> PremiumNote(stringResource(R.string.premium_activation_revoked))
@@ -205,6 +205,7 @@ private fun ActivationSection(licenseAccess: LicenseAccess) {
             else -> Unit
         }
         if (licenseAccess.canRedeem && canEnterLicenseCode(current)) {
+            val submit = googleActivationSubmitter(licenseAccess)
             PremiumNote(stringResource(R.string.premium_activation_connection))
             OutlinedTextField(
                 value = input,
@@ -226,7 +227,7 @@ private fun ActivationSection(licenseAccess: LicenseAccess) {
             Button(
                 onClick = {
                     submitted = input
-                    licenseAccess.redeem(input)
+                    submit(input)
                 },
                 enabled = input.isNotBlank() && !redeeming,
                 modifier = Modifier
@@ -236,7 +237,7 @@ private fun ActivationSection(licenseAccess: LicenseAccess) {
             ) {
                 Text(stringResource(if (current is LicenseState.Active) R.string.premium_activation_replace else R.string.premium_activate))
             }
-            val status = if (redeeming) R.string.premium_activation_in_progress else lastResult?.message()
+            val status = if (redeeming) activationProgress(licenseAccess) else lastResult?.message()
             if (status != null) {
                 val error = !redeeming && lastResult != LicenseResult.ACTIVATED
                 Text(
@@ -252,7 +253,7 @@ private fun ActivationSection(licenseAccess: LicenseAccess) {
     }
 }
 
-private fun LicenseResult.message(): Int = when (this) {
+internal fun LicenseResult.message(): Int = when (this) {
     LicenseResult.ACTIVATED -> R.string.premium_status_unlocked
     LicenseResult.MALFORMED -> R.string.premium_activation_malformed
     LicenseResult.NOT_GENUINE -> R.string.premium_activation_not_genuine
@@ -267,7 +268,7 @@ private fun LicenseResult.message(): Int = when (this) {
 }
 
 @Composable
-private fun PremiumNote(text: String) {
+internal fun PremiumNote(text: String) {
     Text(
         text = text,
         style = MaterialTheme.typography.bodyMedium,

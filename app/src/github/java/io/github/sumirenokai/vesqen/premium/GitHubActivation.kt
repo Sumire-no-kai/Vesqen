@@ -17,6 +17,7 @@ internal fun createLicenseAccess(context: Context, scope: CoroutineScope, onChan
     return LicenseBook(
         scope = scope,
         store = AndroidLicenseStore(context),
+        googleFactory = transport?.let { client -> { book -> GoogleLogin(context, scope, book, client) } },
         key = AndroidInstallationKey(),
         verifier = LicenseVerifier(LicenseKeys.trusted(BuildConfig.LICENSE_TEST_KEY)),
         redemption = transport?.let { HttpLicenseRedemption(it, BuildConfig.VERSION_NAME) },
@@ -54,20 +55,23 @@ internal interface LicenseStore {
     fun write(license: KeptLicense)
 }
 
-private class AndroidLicenseStore(context: Context) : LicenseStore {
+internal class AndroidLicenseStore(context: Context) : LicenseStore {
     private val file by lazy { AtomicFile(File(context.noBackupFilesDir, "license.json")) }
 
     override fun read(): KeptLicense? {
         val bytes = file.readPrivateBytes(1024) ?: return null
         val json = LicenseHttpResponse(200, bytes.toString(Charsets.UTF_8)).json() ?: return null
-        val code = (json.opt("code") as? String)?.let(PurchaseCode::normalize) ?: return null
+        val code = if (json.opt("restored") == true) "" else
+            (json.opt("code") as? String)?.let(PurchaseCode::normalize) ?: return null
         val license = json.opt("license") as? String ?: return null
         val remaining = (json.opt("remaining") as? Int)?.takeIf { it in 0..5 } ?: return null
         return KeptLicense(code, license, remaining)
     }
 
     override fun write(license: KeptLicense) {
-        val bytes = JSONObject().put("code", license.code).put("license", license.license)
+        val bytes = JSONObject().apply {
+            if (license.code.isEmpty()) put("restored", true) else put("code", license.code)
+        }.put("license", license.license)
             .put("remaining", license.remaining).toString().toByteArray(Charsets.UTF_8)
         file.writePrivateBytes(bytes)
         // AtomicFile reports some replacement failures through the file system, not an exception.

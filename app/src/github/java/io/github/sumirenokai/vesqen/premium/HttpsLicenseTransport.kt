@@ -93,7 +93,7 @@ internal class HttpLicenseRedemption(private val transport: HttpsLicenseTranspor
         return parse(response)
     }
 
-    private fun parse(response: LicenseHttpResponse): RedeemReply {
+    internal fun parse(response: LicenseHttpResponse): RedeemReply {
         val body = response.json()
         val error = body?.opt("error")
         when (response.status) {
