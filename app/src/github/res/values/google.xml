@@ -1,0 +1,23 @@
+<resources>
+    <string name="google_privacy">Vesqen requests only a Google Account identifier. Vesqen does not receive your email address or name.</string>
+    <string name="google_also">Link a Google Account after activation</string>
+    <string name="google_bind">Link a Google Account</string>
+    <string name="google_restore">Restore with Google</string>
+    <string name="google_cost">Restoring on a new installation counts as one activation. If the account has one purchase, it will be restored when you sign in.</string>
+    <string name="google_unlink">Unlink a purchase</string>
+    <string name="google_select_restore">Choose a purchase to restore</string>
+    <string name="google_select_unlink">Select a purchase to unlink it. The license remains valid.</string>
+    <string name="google_item">%1$s · Activations in the past 365 days: %2$d · Remaining: %3$d</string>
+    <string name="google_revoked">Purchase revoked</string>
+    <string name="google_bound">Purchase linked to Google.</string>
+    <string name="google_unbound">Purchase unlinked.</string>
+    <string name="google_cancelled">Sign-in cancelled.</string>
+    <string name="google_expired">Sign in again to continue.</string>
+    <string name="google_failed">Google sign-in failed. Please try again.</string>
+    <string name="google_conflict">This purchase is linked to another Google Account. Sign in to that account to unlink it first. If you cannot sign in to it, email vesqen@sumirenokai.com.</string>
+    <string name="google_empty">No purchases are linked to this Google Account.</string>
+    <string name="google_browser">Unable to open the browser.</string>
+    <string name="google_active">Pro features are active and available offline.</string>
+    <string name="google_cancel">Cancel selection</string>
+    <string name="google_busy">Processing your request…</string>
+</resources>

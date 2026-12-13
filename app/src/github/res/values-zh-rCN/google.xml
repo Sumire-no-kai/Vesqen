@@ -1,0 +1,23 @@
+<resources>
+    <string name="google_privacy">Vesqen 仅向 Google 请求账号编号，不会获取你的邮箱地址或姓名。</string>
+    <string name="google_also">激活后同时绑定 Google 账号</string>
+    <string name="google_bind">绑定 Google 账号</string>
+    <string name="google_restore">用 Google 账号恢复</string>
+    <string name="google_cost">在新安装中恢复会计入一次激活。账号下仅有一笔购买时，登录后将自动恢复。</string>
+    <string name="google_unlink">解除购买绑定</string>
+    <string name="google_select_restore">选择要恢复的购买</string>
+    <string name="google_select_unlink">选择一笔购买即可解除绑定。许可证仍然有效。</string>
+    <string name="google_item">%1$s · 近 365 天已激活 %2$d 次 · 剩余 %3$d 次</string>
+    <string name="google_revoked">购买已作废</string>
+    <string name="google_bound">购买已绑定到 Google 账号。</string>
+    <string name="google_unbound">购买绑定已解除。</string>
+    <string name="google_cancelled">登录已取消。</string>
+    <string name="google_expired">请重新登录以继续。</string>
+    <string name="google_failed">Google 登录失败，请重试。</string>
+    <string name="google_conflict">此购买已绑定其他 Google 账号。请先登录该账号解除绑定。如果无法登录该账号，请发送邮件至 vesqen@sumirenokai.com。</string>
+    <string name="google_empty">此 Google 账号没有绑定的购买。</string>
+    <string name="google_browser">无法打开浏览器。</string>
+    <string name="google_active">高级功能已激活，可离线使用。</string>
+    <string name="google_cancel">取消选择</string>
+    <string name="google_busy">正在处理请求…</string>
+</resources>

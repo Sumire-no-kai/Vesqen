@@ -75,7 +75,7 @@ class LicenseTransportTest {
         HttpsLicenseTransport("https://example.invalid") { FixtureConnection(status, body) }, "2.0.0",
     ).redeem(TestCode, "public", 234, "signature")
 
-    private class FixtureConnection(private val status: Int, private val body: String) :
+    internal class FixtureConnection(private val status: Int, private val body: String) :
         HttpURLConnection(URL("https://example.invalid")) {
         val written = ByteArrayOutputStream()
         var disconnected = false

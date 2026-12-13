@@ -1,0 +1,23 @@
+<resources>
+    <string name="google_privacy">Vesqen が Google に求める情報はアカウント ID のみです。メールアドレスや氏名は取得しません。</string>
+    <string name="google_also">有効化後に Google アカウントを連携する</string>
+    <string name="google_bind">Google アカウントを連携</string>
+    <string name="google_restore">Google アカウントで復元</string>
+    <string name="google_cost">新しいインストールで復元すると、有効化回数が 1 回増えます。購入が 1 件の場合はログイン後に自動で復元します。</string>
+    <string name="google_unlink">購入の連携を解除</string>
+    <string name="google_select_restore">復元する購入を選択してください</string>
+    <string name="google_select_unlink">購入を選ぶと連携が解除されます。ライセンスは引き続き有効です。</string>
+    <string name="google_item">%1$s · 過去 365 日間の有効化 %2$d 回 · 残り %3$d 回</string>
+    <string name="google_revoked">購入は無効です</string>
+    <string name="google_bound">購入を Google アカウントに連携しました。</string>
+    <string name="google_unbound">購入の連携を解除しました。</string>
+    <string name="google_cancelled">ログインをキャンセルしました。</string>
+    <string name="google_expired">もう一度ログインしてください。</string>
+    <string name="google_failed">Google へのログインに失敗しました。もう一度お試しください。</string>
+    <string name="google_conflict">この購入は別の Google アカウントに連携されています。先にそのアカウントでログインして、連携を解除してください。ログインできない場合は、vesqen@sumirenokai.com までメールでお問い合わせください。</string>
+    <string name="google_empty">この Google アカウントに連携された購入はありません。</string>
+    <string name="google_browser">ブラウザを開けません。</string>
+    <string name="google_active">Pro 機能は有効です。オフラインでも利用できます。</string>
+    <string name="google_cancel">選択をキャンセル</string>
+    <string name="google_busy">処理中です…</string>
+</resources>
