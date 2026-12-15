@@ -45,7 +45,6 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -137,7 +136,7 @@ import io.github.sumirenokai.vesqen.ui.components.MiniPlayer
 import io.github.sumirenokai.vesqen.ui.components.MiniPlayerHeight
 import io.github.sumirenokai.vesqen.ui.components.QueueClearedSnackbar
 import io.github.sumirenokai.vesqen.ui.navigation.CompactNavigationBarContentHeight
-import io.github.sumirenokai.vesqen.ui.navigation.NavigationRailWidth
+import io.github.sumirenokai.vesqen.ui.navigation.NavigationRailSideInsets
 import io.github.sumirenokai.vesqen.ui.navigation.VesqenDestination
 import io.github.sumirenokai.vesqen.ui.navigation.VesqenNavigation
 import io.github.sumirenokai.vesqen.ui.navigation.VesqenNavigationState
@@ -964,9 +963,7 @@ fun VesqenAppContent(
                     selectedDestination = destination,
                     onDestinationSelected = ::selectTopLevel,
                     useNavigationRail = true,
-                    modifier = Modifier
-                        .fillMaxHeight()
-                        .width(NavigationRailWidth),
+                    modifier = Modifier.fillMaxHeight(),
                 )
             }
         }
@@ -1051,7 +1048,15 @@ fun VesqenAppContent(
             isLandscape = isLandscape,
             versionName = versionName,
             versionCode = versionCode,
-            modifier = Modifier.weight(1f),
+            modifier = Modifier
+                .weight(1f)
+                .then(
+                    if (useNavigationRail && !hasFocusedPlayer) {
+                        Modifier.consumeWindowInsets(NavigationRailSideInsets)
+                    } else {
+                        Modifier
+                    },
+                ),
         )
     }
 }

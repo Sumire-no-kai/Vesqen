@@ -246,7 +246,7 @@ Header, mark, one plain sentence about the app, a facts card (version, developer
 ## Navigation
 
 - Compact windows: a 56 dp bar plus the system inset with Library, Now, Chain and Settings (#212, 60 dp before 1.2.0). Labels stay on one line and scale with system text up to 120 %, then stop growing so neither they nor the mark are cut off; every item keeps a 48 dp target.
-- Windows 600 dp and wider use a rail in the same order.
+- Windows 600 dp and wider use a rail in the same order, 96 dp plus the inset of a cutout or system bar on its side. The page beside it does not leave that inset free again.
 - Now with a track yields both the bar and the rail. Chain is a tab; opened in context from Settings it shows a back arrow.
 - Cold start opens Library.
 

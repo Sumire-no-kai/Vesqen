@@ -10,10 +10,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AccountTree
@@ -31,6 +35,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationItemIconPosition
 import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailDefaults
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.ShortNavigationBar
@@ -60,8 +65,12 @@ import io.github.sumirenokai.vesqen.ui.theme.rememberVesqenMotionPolicy
 /** The compact bar height before the system navigation inset is applied. */
 internal val CompactNavigationBarContentHeight = 56.dp
 
-/** The rail beside wide windows; destination layouts measure the width left beside it. */
+/** The rail beside wide windows, before its side inset; destination layouts measure the width left beside it. */
 internal val NavigationRailWidth = 96.dp
+
+/** What the rail keeps clear of on its own side; a page beside the rail must not do so again. */
+internal val NavigationRailSideInsets: WindowInsets
+    @Composable get() = NavigationRailDefaults.windowInsets.only(WindowInsetsSides.Start)
 
 private val NavigationSelectionEasing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
 
@@ -85,7 +94,15 @@ fun VesqenNavigation(
 ) {
     val colors = LocalVesqenColors.current
     if (useNavigationRail) {
-        NavigationRail(modifier = modifier, containerColor = colors.navigation) {
+        NavigationRail(
+            // The side inset comes on top of the width: Material pads for it inside the rail, where a
+            // cutout would take its space from the items.
+            modifier = modifier
+                .background(colors.navigation)
+                .windowInsetsPadding(NavigationRailSideInsets)
+                .width(NavigationRailWidth),
+            containerColor = colors.navigation,
+        ) {
             TopLevelDestinations.forEach { destination ->
                 DestinationRailItem(
                     destination = destination,
