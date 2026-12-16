@@ -916,8 +916,8 @@ private fun ChainProcessingFact(
         else -> stringResource(R.string.chain_segment_unknown, segmentReasonText(checks))
     }
     Text(summary, style = MaterialTheme.typography.bodyMedium)
-    if (assessment != null && sharedConfidence == null) {
-        Text(stringResource(R.string.chain_evidence_varies), style = evidenceStyle(), color = muted)
+    processingNote(ProcessingFlags.map { metrics[it.second]?.evidence }, sharedConfidence, state)?.let {
+        Text(stringResource(it), style = evidenceStyle(), color = muted)
     }
     if (expanded) {
         ProcessingFlags.map { it.second }.groupBy { id ->
@@ -937,6 +937,19 @@ private fun ChainProcessingFact(
             }
         }
     }
+}
+
+/**
+ * What the closed processing station adds to its summary. Flags differ only when some could be read:
+ * flags that are all missing have nothing to tell apart, so they say so once, unless the summary does
+ * already: a current verdict names the missing data, and sampling waits for it.
+ */
+@StringRes
+internal fun processingNote(flags: List<TelemetryEvidence?>, sharedConfidence: Int?, state: ChainPageState): Int? = when {
+    sharedConfidence != null -> null
+    flags.any { it?.reading != null } -> R.string.chain_evidence_varies.takeIf { !state.idle && state != ChainPageState.SAMPLING }
+    state.idle || state == ChainPageState.OUT_OF_DATE -> R.string.unavailable
+    else -> null
 }
 
 @Composable

@@ -156,6 +156,70 @@ class ChainPathLayoutTest {
     }
 
     @Test
+    fun flags_that_are_all_unavailable_do_not_differ() {
+        show(*allFlags(unavailable(TelemetryUnavailableReason.TEMPORARILY_UNAVAILABLE)))
+        scrollTo(station("processing"))
+
+        // The verdict already says that reliable data is missing.
+        assertEquals(listOf(processingTitle(), unknown(R.string.chain_segment_reason_missing)), stationTexts("processing"))
+
+        composeRule.onNodeWithTag(station("processing")).performClick()
+        val opened = stationTexts("processing")
+        assertEquals("$opened", 0, opened.count { it == string(R.string.chain_evidence_varies) })
+        assertEquals("one reason for all", 1, opened.count { it == string(R.string.chain_unavailable_temporary) })
+    }
+
+    @Test
+    fun flags_that_are_all_unavailable_say_so_once_where_the_verdict_does_not() {
+        val flags = allFlags(unavailable(TelemetryUnavailableReason.TEMPORARILY_UNAVAILABLE))
+        show(*flags, now = CapturedAtMs + 60_000)
+        scrollTo(station("processing"))
+
+        assertEquals(
+            listOf(processingTitle(), unknown(R.string.chain_segment_reason_stale), string(R.string.unavailable)),
+            stationTexts("processing"),
+        )
+    }
+
+    @Test
+    fun paused_flags_that_are_all_unavailable_say_so_once() {
+        show(*allFlags(unavailable(TelemetryUnavailableReason.NO_ACTIVE_PLAYBACK)), paused = true)
+        scrollTo(station("processing"))
+
+        assertEquals(
+            listOf(processingTitle(), string(R.string.chain_segment_idle), string(R.string.unavailable)),
+            stationTexts("processing"),
+        )
+    }
+
+    @Test
+    fun flags_that_are_partly_unavailable_differ() {
+        show(Metrics.PROCESSING_SPEED to unavailable(TelemetryUnavailableReason.TEMPORARILY_UNAVAILABLE))
+        scrollTo(station("processing"))
+
+        assertEquals(
+            listOf(processingTitle(), unknown(R.string.chain_segment_reason_missing), string(R.string.chain_evidence_varies)),
+            stationTexts("processing"),
+        )
+    }
+
+    @Test
+    fun flags_of_mixed_confidence_differ_and_name_their_own_when_opened() {
+        show(
+            Metrics.PROCESSING_SPEED to TelemetryEvidence.Estimated(
+                TelemetryReading.Decimal(100.0, TelemetryUnit.PERCENT), library, CapturedAtMs, "test.estimate",
+            ),
+        )
+        scrollTo(station("processing"))
+        assertTrue(string(R.string.chain_evidence_varies) in stationTexts("processing"))
+
+        composeRule.onNodeWithTag(station("processing")).performClick()
+        val opened = stationTexts("processing")
+        assertEquals("$opened", 1, opened.count { it == string(R.string.chain_confidence_estimated) })
+        assertEquals("$opened", 1, opened.count { it == string(R.string.chain_confidence_measured) })
+    }
+
+    @Test
     fun large_text_stacks_the_facts_without_clipping_or_overlap_at_320dp() {
         show(width = 320.dp, fontScale = 2f)
         ChainStation.entries.forEach { scrollTo(station(it.tag)) }
@@ -191,6 +255,8 @@ class ChainPathLayoutTest {
         vararg overrides: Pair<TelemetryMetricId, TelemetryEvidence>,
         width: Dp = 360.dp,
         fontScale: Float = 1f,
+        paused: Boolean = false,
+        now: Long = CapturedAtMs + 100,
         observation: ChainObservationState = ChainObservationState.Content(FakeAppSegmentTelemetry.speakerSession(overrides.toMap())),
     ) {
         composeRule.setContent {
@@ -198,9 +264,11 @@ class ChainPathLayoutTest {
                 VesqenTheme {
                     Box(Modifier.width(width).fillMaxHeight()) {
                         ChainSummaryScreen(
-                            playback = PlaybackSnapshot(isControllerReady = true, isPlaying = true, trackId = 1, title = "Dawn Signal"),
+                            playback = PlaybackSnapshot(
+                                isControllerReady = true, isPlaying = !paused, showsPauseAction = !paused, trackId = 1, title = "Dawn Signal",
+                            ),
                             observationState = observation,
-                            nowElapsedRealtimeMs = CapturedAtMs + 100,
+                            nowElapsedRealtimeMs = now,
                             refreshInterval = TelemetryRefreshInterval.ONE_SECOND,
                             powerMode = TelemetryPowerMode.STANDARD,
                             unitDisplayMode = ChainUnitDisplayMode.AUTO,
@@ -213,6 +281,19 @@ class ChainPathLayoutTest {
             }
         }
     }
+
+    private fun stationTexts(tag: String): List<String> =
+        composeRule.onNodeWithTag(station(tag)).fetchSemanticsNode().config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text }
+
+    private fun processingTitle() = "03 · ${string(R.string.chain_station_processing)}"
+
+    private fun unknown(reason: Int) = context.getString(R.string.chain_segment_unknown, string(reason))
+
+    private fun allFlags(evidence: TelemetryEvidence): Array<Pair<TelemetryMetricId, TelemetryEvidence>> = listOf(
+        Metrics.PROCESSING_SPEED, Metrics.PROCESSING_PITCH, Metrics.PROCESSING_PLAYER_VOLUME, Metrics.PROCESSING_SKIP_SILENCE,
+        Metrics.PROCESSING_REPLAY_GAIN_ACTIVE, Metrics.PROCESSING_EQUALIZER_ACTIVE, Metrics.PROCESSING_LOUDNESS_ACTIVE,
+        Metrics.PROCESSING_CROSSFADE_ACTIVE, Metrics.PROCESSING_APP_DSP_ACTIVE, Metrics.PROCESSING_DSD_CONVERSION_ACTIVE,
+    ).map { it to evidence }.toTypedArray()
 
     private fun facts(id: TelemetryMetricId): List<String> {
         scrollTo(fact(id))
