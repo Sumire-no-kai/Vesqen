@@ -32,6 +32,7 @@ import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.WorkspacePremium
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationItemIconPosition
 import androidx.compose.material3.NavigationRail
@@ -82,6 +83,10 @@ private val CompactNavigationLabelOffset = (-6).dp
 // keep the label at that size instead of cutting off the mark, and a larger label lifts a little more.
 private const val CompactNavigationLabelMaxFontScale = 1.2f
 private val CompactNavigationLabelLift = 10.dp
+
+// The largest standard text size at which every label fits the rail's width on one line in all four
+// languages. Owner decision, 2026-12-16; may be adjusted later.
+private const val RailLabelMaxFontScale = 1.5f
 
 // B · Paper & Sound §5: paper-nav ground with a top hairline, line icons, the selected item in
 // ink at weight 600 with a 16 × 2 dp Moss mark under its label, and no pill indicator.
@@ -223,7 +228,22 @@ private fun ColumnScope.DestinationRailItem(
         onClick = onClick,
         icon = { DestinationIcon(destination) },
         label = {
-            Text(label, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal)
+            val fontScale = LocalDensity.current.fontScale
+            val labelScale = minOf(fontScale, RailLabelMaxFontScale) / fontScale
+            val style = LocalTextStyle.current
+            Text(
+                text = label,
+                style = style.copy(
+                    fontSize = style.fontSize * labelScale,
+                    lineHeight = style.lineHeight * labelScale,
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                ),
+                maxLines = 1,
+                softWrap = false,
+                // No ellipsis: on Android 9 rounding makes the Japanese Library label up to 1 dp wider than
+                // the rail at some densities. Only its trailing letter spacing is outside; the word is whole.
+                overflow = TextOverflow.Visible,
+            )
         },
         alwaysShowLabel = true,
         colors = NavigationRailItemDefaults.colors(
