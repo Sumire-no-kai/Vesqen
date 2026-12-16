@@ -51,8 +51,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.FileOpen
 import androidx.compose.material.icons.filled.FormatListNumbered
 import androidx.compose.material.icons.filled.Info
@@ -71,7 +69,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
@@ -160,6 +157,7 @@ import io.github.sumirenokai.vesqen.ui.chain.telemetryConfidenceLabel
 import io.github.sumirenokai.vesqen.ui.components.AlbumArtwork
 import io.github.sumirenokai.vesqen.ui.components.BluetoothCodecPermissionButton
 import io.github.sumirenokai.vesqen.ui.components.ConfirmDestructiveDialog
+import io.github.sumirenokai.vesqen.ui.components.FavoriteToggle
 import io.github.sumirenokai.vesqen.ui.components.OutputStatusChip
 import io.github.sumirenokai.vesqen.ui.components.PlaybackControls
 import io.github.sumirenokai.vesqen.ui.components.QueueSheet
@@ -1161,7 +1159,13 @@ private fun NowTransport(
                 motionPolicy = motionPolicy,
             )
         },
-        trailing = { NowFavoriteButton(currentTrack, actions.onToggleFavorite) },
+        trailing = {
+            FavoriteToggle(
+                track = currentTrack,
+                onToggle = { checked -> currentTrack?.let { actions.onToggleFavorite(it.id, checked) } },
+                modifier = Modifier.testTag("vesqen.now.favorite"),
+            )
+        },
     )
 }
 
@@ -1602,23 +1606,6 @@ private fun NowPlaybackOrderIcon(mode: PlaybackOrderMode) {
         PlaybackOrderMode.SHUFFLE -> Icon(Icons.Filled.Shuffle, null)
         PlaybackOrderMode.REPEAT_ALL -> Icon(Icons.Filled.Repeat, null)
         PlaybackOrderMode.REPEAT_ONE -> Icon(Icons.Filled.RepeatOne, null)
-    }
-}
-
-@Composable
-private fun NowFavoriteButton(track: AudioTrack?, onToggleFavorite: (Long, Boolean) -> Unit) {
-    val favorite = track?.isFavorite == true
-    IconToggleButton(
-        checked = favorite,
-        onCheckedChange = { checked -> track?.let { onToggleFavorite(it.id, checked) } },
-        enabled = track != null,
-        modifier = Modifier.size(48.dp).testTag("vesqen.now.favorite"),
-    ) {
-        Icon(
-            if (favorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
-            stringResource(if (favorite) R.string.remove_favorite else R.string.favorite),
-            tint = if (favorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-        )
     }
 }
 
