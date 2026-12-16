@@ -83,6 +83,8 @@ class ChainSummaryTest {
         artist = "Mori",
         album = "Quiet Rooms",
         durationMs = 245_000,
+        playbackStartedAtElapsedRealtimeMs = 0,
+        soundingSinceElapsedRealtimeMs = 0,
     )
 
     @Test

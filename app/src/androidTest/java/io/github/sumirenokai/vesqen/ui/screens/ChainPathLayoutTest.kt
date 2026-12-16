@@ -266,6 +266,7 @@ class ChainPathLayoutTest {
                         ChainSummaryScreen(
                             playback = PlaybackSnapshot(
                                 isControllerReady = true, isPlaying = !paused, showsPauseAction = !paused, trackId = 1, title = "Dawn Signal",
+                                playbackStartedAtElapsedRealtimeMs = if (paused) null else 0, soundingSinceElapsedRealtimeMs = if (paused) null else 0,
                             ),
                             observationState = observation,
                             nowElapsedRealtimeMs = now,

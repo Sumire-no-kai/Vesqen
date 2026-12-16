@@ -6,8 +6,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -15,6 +17,7 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.height
@@ -46,7 +49,14 @@ class ChainPageStateUiTest {
         get() = InstrumentationRegistry.getInstrumentation().targetContext
 
     private val playing = PlaybackSnapshot(isControllerReady = true, isPlaying = true, trackId = 1, title = "Dawn Signal", artist = "Mori")
-    private val paused = playing.copy(isPlaying = false, showsPauseAction = false)
+        .soundingSince(0)
+    private val paused = playing.copy(isPlaying = false, showsPauseAction = false).soundingSince(null)
+
+    /** Play was pressed and the sound is not on yet: buffering, or without audio focus. */
+    private val requested = paused.copy(showsPauseAction = true)
+
+    /** The sound came on after the kept sample was taken. */
+    private val resumed = playing.soundingSince(CapturedAtMs + 50)
     private val session = FakeAppSegmentTelemetry.speakerSession()
     private val restored = FakeAppSegmentTelemetry.speakerSession(
         listOf(
@@ -85,6 +95,72 @@ class ChainPageStateUiTest {
         assertEquals(heightsWhilePlaying, cardHeights())
         scrollTo("vesqen.chain.current-source")
         assertEquals(titleWhilePlaying.top.value, composeRule.onNodeWithTag("vesqen.chain.current-source").getUnclippedBoundsInRoot().top.value, .5f)
+    }
+
+    @Test
+    fun resuming_a_played_track_claims_nothing_live_and_moves_nothing_until_a_new_reading() {
+        playback = paused
+        show()
+        val placesWhilePaused = places()
+
+        listOf(requested, resumed).forEach { step ->
+            composeRule.runOnIdle { playback = step }
+
+            composeRule.onNodeWithTag("vesqen.chain.awaiting").assertTextContains(string(R.string.chain_sampling_starting_short))
+            assertNothingLive()
+            assertEquals("no notice, no jump", placesWhilePaused, places())
+            ChainPinnedReading.entries.forEach { composeRule.onNodeWithTag("vesqen.chain.pinned-value.${it.tag}", useUnmergedTree = true).assertTextEquals("—") }
+            scrollTo("vesqen.chain.segment.app")
+            composeRule.onNodeWithTag("vesqen.chain.segment.app").assertTextContains(string(R.string.chain_segment_waiting))
+            composeRule.onNodeWithText(string(R.string.chain_last_path)).assertExists()
+            scrollToTop()
+        }
+
+        composeRule.runOnIdle { observation = ChainObservationState.Content(session.copy(capturedAtElapsedRealtimeMs = CapturedAtMs + 60)) }
+
+        composeRule.onNodeWithTag("vesqen.chain.live").assertExists()
+        composeRule.onNodeWithText(cadence()).assertExists()
+        assertEquals("the first new reading fills the cards where they stand", placesWhilePaused, places())
+        composeRule.onNodeWithTag("vesqen.chain.pinned-value.source", useUnmergedTree = true).assertTextEquals("FLAC")
+    }
+
+    @Test
+    fun starting_a_restored_track_moves_nothing_until_its_first_reading() {
+        playback = paused
+        observation = ChainObservationState.Content(restored)
+        show()
+        val placesWhilePaused = places()
+
+        listOf(requested, resumed).forEach { step ->
+            composeRule.runOnIdle { playback = step }
+            composeRule.onNodeWithTag("vesqen.chain.awaiting").assertExists()
+            assertNothingLive()
+            assertEquals(placesWhilePaused, places())
+        }
+
+        composeRule.runOnIdle { observation = ChainObservationState.Content(session.copy(capturedAtElapsedRealtimeMs = CapturedAtMs + 60)) }
+        composeRule.onNodeWithTag("vesqen.chain.live").assertExists()
+        assertEquals("the title stays", placesWhilePaused.getValue("vesqen.chain.current-source"), places().getValue("vesqen.chain.current-source"))
+    }
+
+    @Test
+    fun buffering_and_a_lost_focus_withdraw_the_live_wording_and_keep_the_values() {
+        show()
+        val placesWhilePlaying = places()
+        fun values() = ChainPinnedReading.entries.map { reading ->
+            composeRule.onNodeWithTag("vesqen.chain.pinned-value.${reading.tag}", useUnmergedTree = true)
+                .fetchSemanticsNode().config[SemanticsProperties.Text].single().text
+        }
+        val valuesWhilePlaying = values()
+        val silent = playing.copy(isPlaying = false, showsPauseAction = true, soundingSinceElapsedRealtimeMs = null)
+
+        listOf(silent, playing.copy(soundingSinceElapsedRealtimeMs = CapturedAtMs + 50)).forEach { step ->
+            composeRule.runOnIdle { playback = step }
+            composeRule.onNodeWithTag("vesqen.chain.awaiting").assertExists()
+            assertNothingLive()
+            assertEquals(valuesWhilePlaying, values())
+            assertEquals(placesWhilePlaying, places())
+        }
     }
 
     @Test
@@ -172,6 +248,29 @@ class ChainPageStateUiTest {
         scrollTo("vesqen.chain.path")
         composeRule.onNodeWithText(string(R.string.chain_path)).assertExists()
     }
+
+    private fun assertNothingLive() {
+        composeRule.onAllNodesWithTag("vesqen.chain.live").assertCountEquals(0)
+        composeRule.onAllNodesWithTag("vesqen.chain.partial").assertCountEquals(0)
+        composeRule.onAllNodesWithTag("vesqen.chain.loading").assertCountEquals(0)
+        composeRule.onAllNodesWithText(cadence()).assertCountEquals(0)
+        composeRule.onAllNodesWithText(string(R.string.chain_current_path)).assertCountEquals(0)
+    }
+
+    /** Where the title and the four cards stand and how tall they are, in whole dp, on an unscrolled page. */
+    private fun places(): Map<String, Pair<Int, Int>> {
+        scrollToTop()
+        return (listOf("vesqen.chain.current-source") + ChainPinnedReading.entries.map { "vesqen.chain.pinned.${it.tag}" }).associateWith { tag ->
+            composeRule.onNodeWithTag(tag).getUnclippedBoundsInRoot().let { it.top.value.roundToInt() to it.height.value.roundToInt() }
+        }
+    }
+
+    private fun scrollToTop() {
+        composeRule.onNodeWithTag("vesqen.chain.summary-list").performScrollToIndex(0)
+    }
+
+    private fun PlaybackSnapshot.soundingSince(elapsedRealtimeMs: Long?) =
+        copy(playbackStartedAtElapsedRealtimeMs = elapsedRealtimeMs, soundingSinceElapsedRealtimeMs = elapsedRealtimeMs)
 
     /** In whole dp: the same height can differ by a fraction of a pixel between two places. */
     private fun cardHeights(): Map<ChainPinnedReading, Int> {

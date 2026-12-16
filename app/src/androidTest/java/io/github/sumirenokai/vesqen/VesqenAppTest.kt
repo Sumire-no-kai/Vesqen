@@ -2424,8 +2424,17 @@ class VesqenAppTest {
         composeRule.onNodeWithTag("vesqen.chain.segment.app")
             .assertTextContains(context.getString(R.string.chain_segment_idle), substring = true)
 
-        // No scrolling until the heading check, so the path stays composed.
-        composeRule.runOnIdle { currentState.value = playing }
+        // No scrolling until the heading check, so the path stays composed. Play alone does not make the
+        // kept sample current (#492); the first one taken after it does.
+        composeRule.runOnIdle {
+            val now = SystemClock.elapsedRealtime()
+            currentState.value = playing.copy(
+                playback = playing.playback.copy(playbackStartedAtElapsedRealtimeMs = now, soundingSinceElapsedRealtimeMs = now),
+            )
+        }
+        composeRule.onAllNodesWithText(context.getString(R.string.chain_current_path)).assertCountEquals(0)
+        composeRule.onNodeWithText(context.getString(R.string.chain_last_path)).assertExists()
+        telemetry.publish(playedTelemetrySnapshot())
         composeRule.waitUntil(5_000) {
             composeRule.onAllNodesWithText(context.getString(R.string.chain_current_path))
                 .fetchSemanticsNodes()
@@ -5728,6 +5737,8 @@ class VesqenAppTest {
             durationMs = sampleTracks.first().durationMs,
             positionMs = 30_000,
             hasNext = true,
+            playbackStartedAtElapsedRealtimeMs = 0,
+            soundingSinceElapsedRealtimeMs = 0,
         ),
     )
 

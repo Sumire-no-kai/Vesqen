@@ -252,20 +252,38 @@ internal enum class ChainPageState {
     /** No reading of this session yet. */
     SAMPLING,
 
-    /** Playing, with readings as recent as the refresh interval promises. */
+    /** Playing, with readings taken since the sound came on and as recent as the refresh interval promises. */
     CURRENT,
 
-    /** Playing, but the kept readings are older than that, or the observation broke off. */
+    /**
+     * This playback's own readings, but there is no sound for a moment, as while buffering or without
+     * audio focus, or it has only just come back and nothing has been read since.
+     */
+    INTERRUPTED,
+
+    /** Meant to be playing, but the kept readings are older than that, or the observation broke off. */
     OUT_OF_DATE,
 
     /** Nothing is playing; the readings are from the last playback. */
     LAST_PLAYBACK,
 
+    /** Play was pressed after a pause, but the readings are still those of [LAST_PLAYBACK]. */
+    RESUMING,
+
     /** Nothing is playing and this session has not played: only the file's own facts are known. */
     NOT_PLAYED,
+
+    /** Play was pressed, but the readings are still those of [NOT_PLAYED]. */
+    STARTING,
     ;
 
-    val idle: Boolean get() = this == LAST_PLAYBACK || this == NOT_PLAYED
+    val paused: Boolean get() = this == LAST_PLAYBACK || this == NOT_PLAYED
+
+    /** The readings were not taken during this playback, so no value of them may pass for its own. */
+    val kept: Boolean get() = paused || this == RESUMING || this == STARTING
+
+    /** No playback of this session has left a reading. */
+    val unplayed: Boolean get() = this == NOT_PLAYED || this == STARTING
 }
 
 /** Facts only a playback leaves behind. A restored queue knows its file's format, but none of these. */
@@ -285,16 +303,21 @@ internal fun chainPageState(
     powerMode: TelemetryPowerMode,
 ): ChainPageState {
     val snapshot = observation.lastSnapshot() ?: return ChainPageState.SAMPLING
+    val played = snapshot.metrics.any { it.id in PlaybackEvidenceIds && it.evidence.reading != null }
+    // A sample taken while paused stays young enough for a moment after Play, and a page that opens may
+    // first get a replay of one, so its age alone does not tell which playback it belongs to.
+    fun takenSince(elapsedRealtimeMs: Long?) = elapsedRealtimeMs != null && snapshot.capturedAtElapsedRealtimeMs >= elapsedRealtimeMs
     return when {
-        describesLastPlayback(snapshot, playback) -> when {
-            // Playback was asked for, but its session has not reported yet.
-            playback.showsPauseAction -> ChainPageState.SAMPLING
-            snapshot.metrics.any { it.id in PlaybackEvidenceIds && it.evidence.reading != null } -> ChainPageState.LAST_PLAYBACK
-            else -> ChainPageState.NOT_PLAYED
-        }
+        describesLastPlayback(snapshot, playback) && !playback.showsPauseAction ->
+            if (played) ChainPageState.LAST_PLAYBACK else ChainPageState.NOT_PLAYED
         observation is ChainObservationState.Failed ||
             isTelemetrySnapshotStale(snapshot, nowElapsedRealtimeMs, refreshInterval, powerMode) -> ChainPageState.OUT_OF_DATE
-        else -> ChainPageState.CURRENT
+        // While the controller reconnects, nothing says whether the track still plays.
+        !playback.isControllerReady -> ChainPageState.INTERRUPTED
+        snapshot.playbackSessionId == null || !takenSince(playback.playbackStartedAtElapsedRealtimeMs) ->
+            if (played) ChainPageState.RESUMING else ChainPageState.STARTING
+        playback.isPlaying && takenSince(playback.soundingSinceElapsedRealtimeMs) -> ChainPageState.CURRENT
+        else -> ChainPageState.INTERRUPTED
     }
 }
 
@@ -413,6 +436,9 @@ internal fun ChainNowPlaying(
             }
             ChainPageState.LAST_PLAYBACK -> ChainStatusLine(stringResource(R.string.chain_idle_title), tag = "vesqen.chain.idle")
             ChainPageState.NOT_PLAYED -> ChainStatusLine(stringResource(R.string.chain_not_played_title), tag = "vesqen.chain.not-played")
+            // In the same place, so resuming never moves the page: a notice would push it down.
+            ChainPageState.INTERRUPTED, ChainPageState.RESUMING, ChainPageState.STARTING ->
+                ChainStatusLine(stringResource(R.string.chain_sampling_starting_short), tag = "vesqen.chain.awaiting")
             ChainPageState.SAMPLING, ChainPageState.OUT_OF_DATE -> Text(
                 text = stringResource(if (playback.showsPauseAction) R.string.chain_current_playing else R.string.paused),
                 style = MaterialTheme.typography.labelMedium,
@@ -525,7 +551,7 @@ private fun ChainPath(
             title = stringResource(
                 when (state) {
                     ChainPageState.CURRENT -> R.string.chain_current_path
-                    ChainPageState.LAST_PLAYBACK -> R.string.chain_last_path
+                    ChainPageState.LAST_PLAYBACK, ChainPageState.RESUMING -> R.string.chain_last_path
                     else -> R.string.chain_path
                 },
             ),
@@ -942,13 +968,14 @@ private fun ChainProcessingFact(
 /**
  * What the closed processing station adds to its summary. Flags differ only when some could be read:
  * flags that are all missing have nothing to tell apart, so they say so once, unless the summary does
- * already: a current verdict names the missing data, and sampling waits for it.
+ * already: a current verdict names the missing data, and a page that waits for readings says that.
  */
 @StringRes
 internal fun processingNote(flags: List<TelemetryEvidence?>, sharedConfidence: Int?, state: ChainPageState): Int? = when {
     sharedConfidence != null -> null
-    flags.any { it?.reading != null } -> R.string.chain_evidence_varies.takeIf { !state.idle && state != ChainPageState.SAMPLING }
-    state.idle || state == ChainPageState.OUT_OF_DATE -> R.string.unavailable
+    flags.any { it?.reading != null } ->
+        R.string.chain_evidence_varies.takeIf { state == ChainPageState.CURRENT || state == ChainPageState.OUT_OF_DATE }
+    state.paused || state == ChainPageState.OUT_OF_DATE -> R.string.unavailable
     else -> null
 }
 
@@ -986,10 +1013,10 @@ private fun appSegmentVerdict(assessment: AppSegmentAssessment?, state: ChainPag
     else -> stringResource(R.string.chain_segment_unknown, segmentReasonText(assessment.checks))
 }
 
-/** Why there is no verdict: nothing is playing, the readings are old, or the first ones are on their way. */
+/** Why there is no verdict: nothing is playing, the readings are old, or new ones are on their way. */
 @Composable
 private fun unjudgedText(state: ChainPageState): String = when {
-    state.idle -> stringResource(R.string.chain_segment_idle)
+    state.paused -> stringResource(R.string.chain_segment_idle)
     state == ChainPageState.OUT_OF_DATE ->
         stringResource(R.string.chain_segment_unknown, stringResource(R.string.chain_segment_reason_stale))
     else -> stringResource(R.string.chain_segment_waiting)
@@ -1077,9 +1104,11 @@ private fun ChainHeading(title: String, note: String?, modifier: Modifier = Modi
  * heading states the cadence only while the readings really follow it.
  *
  * The cards hold their height when playback pauses or resumes, so the page does not jump (owner,
- * 2026-10-16): a paused row keeps the lines it had while playing, empty. A detail line no card of the
- * row uses, such as that of the speaker and the underruns, is left out in both states, and before the
- * first playback there is no height to hold, so the cards are just the label and "—" (#492).
+ * 2026-10-16): a paused row keeps the lines it had while playing, empty, until the first reading after
+ * Play. From then on the values stay through buffering and a lost audio focus, so the cards do not
+ * flicker. A detail line no card of the row uses, such as that of the speaker and the underruns, is
+ * left out in both states, and before the first playback there is no height to hold, so the cards are
+ * just the label and "—" (#492).
  */
 @Composable
 private fun ChainPinnedMetrics(
@@ -1104,7 +1133,7 @@ private fun ChainPinnedMetrics(
             Column(verticalArrangement = Arrangement.spacedBy(VesqenSpacing.sm)) {
                 ChainPinnedReading.entries.chunked(columns).forEach { row ->
                     val contents = row.map { pinnedContent(context, it, metrics, playback.usbOutputStatus, unitDisplayMode) }
-                    val detailLine = state != ChainPageState.NOT_PLAYED && contents.any { it.detail != null }
+                    val detailLine = !state.unplayed && contents.any { it.detail != null }
                     Row(horizontalArrangement = Arrangement.spacedBy(VesqenSpacing.sm)) {
                         row.zip(contents) { reading, content ->
                             ChainPinnedCard(reading, content, state, detailLine, Modifier.weight(1f))
@@ -1273,7 +1302,7 @@ private fun ChainPinnedCard(
                 overflow = TextOverflow.Ellipsis,
             )
             BasicText(
-                text = content.value?.takeUnless { state.idle } ?: "—",
+                text = content.value?.takeUnless { state.kept } ?: "—",
                 // B §5: the page-title serif, the one serif that carries digits (owner, 2026-10-16).
                 style = MaterialTheme.typography.displayLarge.pageTitle().copy(
                     color = onSurface,
@@ -1288,15 +1317,16 @@ private fun ChainPinnedCard(
                     .height(valueHeight)
                     .testTag("vesqen.chain.pinned-value.${reading.tag}"),
             )
-            // The line above the track already says nothing is playing (owner, 2026-10-16).
+            // The line above the track already says nothing is playing (owner, 2026-10-16), or that the
+            // readings of this playback are still on their way.
             if (detailLine) Text(
                 text = content.detail.orEmpty(),
                 style = MaterialTheme.typography.bodySmall,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.testTag("vesqen.chain.pinned-detail.${reading.tag}").heldBlank(state.idle),
+                modifier = Modifier.testTag("vesqen.chain.pinned-detail.${reading.tag}").heldBlank(state.kept),
             )
-            if (state != ChainPageState.NOT_PLAYED) Text(
+            if (!state.unplayed) Text(
                 text = when {
                     read.isEmpty() || state == ChainPageState.SAMPLING -> stringResource(R.string.chain_sampling_starting_short)
                     // The weakest fact shown decides; one the card leaves out (an MP3 has no bit depth) does not.
@@ -1309,7 +1339,7 @@ private fun ChainPinnedCard(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.testTag("vesqen.chain.pinned-evidence.${reading.tag}").heldBlank(state.idle),
+                modifier = Modifier.testTag("vesqen.chain.pinned-evidence.${reading.tag}").heldBlank(state.kept),
             )
         }
     }

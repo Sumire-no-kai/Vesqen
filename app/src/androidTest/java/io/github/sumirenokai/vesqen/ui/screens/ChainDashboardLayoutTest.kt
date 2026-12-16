@@ -6,8 +6,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
@@ -23,6 +28,8 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.dp
@@ -47,6 +54,7 @@ import io.github.sumirenokai.vesqen.ui.chain.DiagnosticExportFeedback
 import io.github.sumirenokai.vesqen.ui.chain.InMemoryChainDashboardPreferencesRepository
 import io.github.sumirenokai.vesqen.ui.theme.VesqenTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -60,6 +68,12 @@ class ChainDashboardLayoutTest {
         get() = InstrumentationRegistry.getInstrumentation().targetContext
 
     private val telemetry = FakePlaybackTelemetry(snapshot())
+
+    private val playing = PlaybackSnapshot(
+        isControllerReady = true, isPlaying = true, trackId = 1, title = "Dawn Signal", artist = "Mori",
+        playbackStartedAtElapsedRealtimeMs = 0, soundingSinceElapsedRealtimeMs = 0,
+    )
+    private var playback by mutableStateOf(playing)
 
     @Test
     fun the_metrics_of_a_section_share_one_card() {
@@ -118,6 +132,39 @@ class ChainDashboardLayoutTest {
     }
 
     @Test
+    fun resuming_greys_the_kept_values_and_moves_no_row_until_a_new_reading() {
+        val paused = playing.copy(
+            isPlaying = false, showsPauseAction = false, playbackStartedAtElapsedRealtimeMs = null, soundingSinceElapsedRealtimeMs = null,
+        )
+        show()
+        val ink = valueColor()
+        val top = bounds(Metrics.SOURCE_CONTAINER).top
+        composeRule.onNodeWithTag("vesqen.chain.partial").assertExists()
+
+        composeRule.runOnIdle { playback = paused }
+        val grey = valueColor()
+        assertNotEquals(ink, grey)
+
+        SystemClock.sleep(20)
+        val now = SystemClock.elapsedRealtime()
+        listOf(
+            paused.copy(showsPauseAction = true),
+            playing.copy(playbackStartedAtElapsedRealtimeMs = now, soundingSinceElapsedRealtimeMs = now),
+        ).forEach { step ->
+            composeRule.runOnIdle { playback = step }
+            composeRule.onNodeWithTag("vesqen.chain.awaiting").assertExists()
+            composeRule.onAllNodesWithTag("vesqen.chain.partial").assertCountEquals(0)
+            assertEquals(grey, valueColor())
+            assertEquals(top.value, bounds(Metrics.SOURCE_CONTAINER).top.value, .5f)
+        }
+
+        composeRule.runOnIdle { telemetry.publish(snapshot()) }
+        composeRule.onNodeWithTag("vesqen.chain.partial").assertExists()
+        assertEquals(ink, valueColor())
+        assertEquals(top.value, bounds(Metrics.SOURCE_CONTAINER).top.value, .5f)
+    }
+
+    @Test
     fun a_missing_metric_says_unavailable_once_with_its_reason() {
         show()
 
@@ -153,7 +200,7 @@ class ChainDashboardLayoutTest {
                 VesqenTheme {
                     Box(Modifier.width(360.dp).height(620.dp)) {
                         ChainScreen(
-                            snapshot = PlaybackSnapshot(isControllerReady = true, isPlaying = true, trackId = 1, title = "Dawn Signal", artist = "Mori"),
+                            snapshot = playback,
                             playbackTelemetry = telemetry,
                             preferencesRepository = InMemoryChainDashboardPreferencesRepository(ChainDashboardPreferences(viewMode = viewMode)),
                             diagnosticRecorder = null,
@@ -174,6 +221,13 @@ class ChainDashboardLayoutTest {
     private fun metric(id: TelemetryMetricId) = composeRule.run {
         onNodeWithTag("vesqen.chain.metrics").performScrollToNode(hasTestTag(row(id)))
         onNodeWithTag(row(id))
+    }
+
+    private fun valueColor(): Color {
+        val layouts = mutableListOf<TextLayoutResult>()
+        composeRule.onNodeWithTag("vesqen.chain.metric-value.${Metrics.SOURCE_CONTAINER.value}", useUnmergedTree = true)
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        return layouts.single().layoutInput.style.color
     }
 
     /** Relative to the list, without scrolling. */

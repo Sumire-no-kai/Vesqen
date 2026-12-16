@@ -550,7 +550,7 @@ internal fun rememberedTelemetryReading(reading: TelemetryReading?, unitDisplayM
     }
 }
 
-/** Sampling, interrupted and out-of-date readings get a notice; every other state fits the line above the track. */
+/** First readings, a broken-off observation and out-of-date readings get a notice; every other state fits the line above the track. */
 internal fun chainNeedsNotice(observation: ChainObservationState, state: ChainPageState): Boolean =
     observation is ChainObservationState.Failed || state == ChainPageState.SAMPLING || state == ChainPageState.OUT_OF_DATE
 
@@ -794,6 +794,7 @@ private fun ChainMetricsList(
                         ChainMetricRow(
                             metricId = id,
                             evidence = metricMap[id]?.evidence,
+                            kept = state.kept,
                             viewMode = preferences.viewMode,
                             unitDisplayMode = preferences.unitDisplayMode,
                             nowElapsedRealtimeMs = nowElapsedRealtimeMs,
@@ -1537,6 +1538,8 @@ private fun ChainSectionHeading(text: String, pinned: Boolean) {
 private fun ChainMetricRow(
     metricId: TelemetryMetricId,
     evidence: TelemetryEvidence?,
+    /** The value was not read during this playback; see [ChainPageState.kept]. */
+    kept: Boolean,
     viewMode: ChainMetricViewMode,
     unitDisplayMode: ChainUnitDisplayMode,
     nowElapsedRealtimeMs: Long,
@@ -1589,7 +1592,9 @@ private fun ChainMetricRow(
                         largeText && !numeric -> VesqenDataStyle
                         else -> MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum")
                     },
-                    color = if (reading != null) MaterialTheme.colorScheme.onSurface else muted,
+                    // Full ink is for this playback's values. The summary shows "—" instead of kept
+                    // ones; here they stay readable, in grey until they are read again (#492).
+                    color = if (reading != null && !kept) MaterialTheme.colorScheme.onSurface else muted,
                     modifier = Modifier.testTag("vesqen.chain.metric-value.${metricId.value}"),
                 )
             },

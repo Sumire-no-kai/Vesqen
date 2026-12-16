@@ -670,7 +670,8 @@ class PlaybackController(
         )
     }
 
-    private fun updateSnapshot(updated: PlaybackSnapshot) {
+    private fun updateSnapshot(candidate: PlaybackSnapshot) {
+        val updated = candidate.withPlaybackTimes(latestSnapshot, SystemClock.elapsedRealtime())
         if (updated == latestSnapshot) return
         latestSnapshot = updated
         onSnapshotChanged(updated)
@@ -1139,6 +1140,29 @@ internal fun PlaybackSnapshot.withPlayerPosition(
     durationMs = resolvePlaybackDurationMs(durationMs, libraryDurationMs),
     positionMs = positionMs.coerceAtLeast(0),
 )
+
+/**
+ * Stamps when the playback and its sound began, carrying both over from [previous] while they last
+ * (#492). The times are when this controller learnt of the change, never earlier than the change, so a
+ * reading taken after them was taken while the entry played. A reconnected controller cannot know what
+ * happened in between and stamps anew.
+ */
+internal fun PlaybackSnapshot.withPlaybackTimes(previous: PlaybackSnapshot, nowElapsedRealtimeMs: Long): PlaybackSnapshot {
+    val sameEntry = trackId == previous.trackId && queueEntryId == previous.queueEntryId
+    val startedAt = when {
+        !showsPauseAction -> null
+        sameEntry && previous.playbackStartedAtElapsedRealtimeMs != null -> previous.playbackStartedAtElapsedRealtimeMs
+        // An entry that follows a playing one was not paused: nothing older than the change can be its own.
+        isPlaying || (!sameEntry && previous.showsPauseAction) -> nowElapsedRealtimeMs
+        else -> null
+    }
+    val soundingSince = when {
+        !isPlaying -> null
+        sameEntry && previous.soundingSinceElapsedRealtimeMs != null -> previous.soundingSinceElapsedRealtimeMs
+        else -> nowElapsedRealtimeMs
+    }
+    return copy(playbackStartedAtElapsedRealtimeMs = startedAt, soundingSinceElapsedRealtimeMs = soundingSince)
+}
 
 /** A disconnected controller cannot continue to prove a service-owned strict output claim. */
 internal fun PlaybackSnapshot.withDisconnectedController(
