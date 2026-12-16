@@ -1155,6 +1155,7 @@
     <string name="lyrics_remove_confirm_body">Vesqen will delete its copy of these lyrics. The file you imported them from is not affected.</string>
     <string name="lyrics_remove_confirm_action">Remove</string>
     <string name="lyrics_none">No lyrics</string>
+    <string name="lyrics_tap_for_cover">Tap an empty area to show the cover</string>
     <string name="lyrics_folder_hint">To read a matching .lrc file, add the folder that contains this track. In the GitHub version, Vesqen also looks for matching lyrics beside tracks found by Scan all storage.</string>
     <string name="lyrics_unreadable">These lyrics cannot be read</string>
     <string name="lyrics_unreadable_body">Vesqen cannot identify the text encoding of these lyrics. Save them as UTF-8 and import them.</string>

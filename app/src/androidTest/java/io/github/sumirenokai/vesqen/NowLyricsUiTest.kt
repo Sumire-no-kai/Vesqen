@@ -434,6 +434,36 @@ class NowLyricsUiTest {
     }
 
     /**
+     * #501: without lyrics nothing said how to get back to the cover. The message says it, and reads as
+     * one stop whose click shows the cover, since a screen reader's tap is a click on what it reads.
+     */
+    @Test
+    fun aMessageInPlaceOfLyricsSaysHowToShowTheCover() {
+        var lyrics: TrackLyrics by mutableStateOf(TrackLyrics.None(folderHint = false))
+        var revision by mutableStateOf(0L)
+        var toggles = 0
+        setNow(loader = { lyrics }, sourcesRevision = { revision }, onToggleLyrics = { toggles++ })
+        listOf(
+            TrackLyrics.None(folderHint = false) to R.string.lyrics_none,
+            TrackLyrics.Unreadable(UnreadableReason.ReadFailed) to R.string.lyrics_unreadable,
+        ).forEach { (state, title) ->
+            lyrics = state
+            revision++
+            toggles = 0
+            compose.waitForIdle()
+
+            val message = compose.onNode(hasText(context.getString(title)) and hasText(context.getString(R.string.lyrics_tap_for_cover)))
+                .assertIsDisplayed()
+            assertEquals(context.getString(R.string.lyrics_show_cover), message.fetchSemanticsNode().config[SemanticsActions.OnClick].label)
+            compose.onAllNodesWithText(context.getString(R.string.lyrics_folder_hint)).assertCountEquals(0)
+            message.performSemanticsAction(SemanticsActions.OnClick)
+            compose.runOnIdle { assertEquals(1, toggles) }
+            message.performClick()
+            compose.runOnIdle { assertEquals(2, toggles) }
+        }
+    }
+
+    /**
      * #416 L-5: on a 320 dp phone the folder hint pushed Import lyrics half out of the stage. The hint
      * now gives way first, so the button stays whole and keeps its 48 dp target.
      *

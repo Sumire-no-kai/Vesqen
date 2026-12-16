@@ -70,6 +70,19 @@ class NowLayoutTest {
         assertNull(nowFormatSummary(null))
     }
 
+    /** #501, at density 1: a 276 dp line beside the chevron, as on a 360 dp phone. */
+    @Test
+    fun theNotesHeaderUsesOneLineWhileItFitsAndNeverCutsTheDeclaration() {
+        fun form(name: Int, summary: Int, declaration: Int) =
+            notesHeaderForm(availablePx = 276, namePx = name, summaryPx = summary, declarationPx = declaration, gapPx = 12)
+        assertEquals(NotesHeaderForm.ONE_LINE, form(name = 68, summary = 196, declaration = 110))
+        assertEquals(NotesHeaderForm.SUMMARY_BELOW, form(name = 68, summary = 197, declaration = 110))
+        assertEquals(NotesHeaderForm.SUMMARY_BELOW, form(name = 68, summary = 276, declaration = 110))
+        // The format gives way before the declaration is cut, and then the name does.
+        assertEquals(NotesHeaderForm.DECLARATION_BELOW, form(name = 68, summary = 277, declaration = 276))
+        assertEquals(NotesHeaderForm.DECLARATION_ALONE, form(name = 68, summary = 357, declaration = 277))
+    }
+
     private fun track(codec: String, bitDepth: Int? = null, sampleRateHz: Int? = null) = AudioTrack(
         id = 1,
         contentUri = "content://media/1",

@@ -1122,6 +1122,7 @@
     <string name="lyrics_remove_confirm_body">Vesqen が保存している歌詞のコピーを削除します。インポート元のファイルには影響しません。</string>
     <string name="lyrics_remove_confirm_action">削除</string>
     <string name="lyrics_none">歌詞がありません</string>
+    <string name="lyrics_tap_for_cover">余白をタップしてアートワークを表示</string>
     <string name="lyrics_folder_hint">同名の .lrc ファイルを読み込むには、この曲が入っているフォルダを追加してください。GitHub 版では「ストレージ全体をスキャン」で見つかった曲についても、曲と同じフォルダにある同名の歌詞ファイルを探します。</string>
     <string name="lyrics_unreadable">この歌詞を読み込めません</string>
     <string name="lyrics_unreadable_body">この歌詞の文字コードを判別できません。UTF-8 で保存し直してからインポートしてください。</string>

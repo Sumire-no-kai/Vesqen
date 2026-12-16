@@ -1122,6 +1122,7 @@
     <string name="lyrics_remove_confirm_body">Vesqen 将删除其保存的这份歌词副本。导入时所选的文件不受影响。</string>
     <string name="lyrics_remove_confirm_action">移除</string>
     <string name="lyrics_none">没有歌词</string>
+    <string name="lyrics_tap_for_cover">轻触空白处显示封面</string>
     <string name="lyrics_folder_hint">如需读取同名 .lrc 文件，请添加这首曲目所在的文件夹。在 GitHub 版中，对于“扫描整个存储空间”找到的曲目，Vesqen 也会在曲目所在的文件夹中查找同名歌词。</string>
     <string name="lyrics_unreadable">无法读取这份歌词</string>
     <string name="lyrics_unreadable_body">无法识别这份歌词的文字编码。请将歌词另存为 UTF-8 后导入。</string>

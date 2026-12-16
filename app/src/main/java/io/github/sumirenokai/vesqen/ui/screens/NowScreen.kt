@@ -118,6 +118,8 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -166,6 +168,7 @@ import io.github.sumirenokai.vesqen.ui.components.TrackDetailsSheet
 import io.github.sumirenokai.vesqen.ui.components.outputDeclarationLabel
 import io.github.sumirenokai.vesqen.ui.components.rememberAlbumBackground
 import io.github.sumirenokai.vesqen.ui.formatDuration
+import io.github.sumirenokai.vesqen.ui.theme.LargestFirstAutoSize
 import io.github.sumirenokai.vesqen.ui.theme.LocalVesqenColors
 import io.github.sumirenokai.vesqen.ui.theme.VesqenDataStyle
 import io.github.sumirenokai.vesqen.ui.theme.VesqenMotionPolicy
@@ -1169,7 +1172,7 @@ private fun NowTransport(
     )
 }
 
-/** Collapsed: one summary line. Open: three evidence rows, the claim and the output actions. */
+/** Collapsed: the header alone, on one line while it fits. Open: three evidence rows, the claim and the output actions. */
 @Composable
 private fun NowLinerNotes(
     snapshot: PlaybackSnapshot,
@@ -1216,40 +1219,68 @@ private fun NowLinerNotesHeader(
     onToggle: () -> Unit,
 ) {
     val hairline = LocalVesqenColors.current.hairline
-    val outputLabel = snapshot.declaration?.let { outputDeclarationLabel(it) } ?: stringResource(R.string.settings_system_output)
-    val summary = listOfNotNull(nowFormatSummary(currentTrack), outputLabel)
-        .joinToString(" · ")
+    val name = stringResource(R.string.now_liner_notes)
+    val declaration = snapshot.declaration?.let { outputDeclarationLabel(it) } ?: stringResource(R.string.settings_system_output)
+    val summary = listOfNotNull(nowFormatSummary(currentTrack), declaration).joinToString(" · ")
     val state = stringResource(if (open) R.string.now_notes_expanded else R.string.now_notes_collapsed)
     val chevron by animateFloatAsState(
         targetValue = if (open) 180f else 0f,
         animationSpec = tween(motionPolicy.notesExpandMillis, easing = PaperEasing),
         label = "vesqen.now.notes-chevron",
     )
+    val nameStyle = MaterialTheme.typography.titleMedium
+    val summaryStyle = MaterialTheme.typography.bodySmall
+    val summaryColor = MaterialTheme.colorScheme.onSurfaceVariant
     Column(Modifier.fillMaxWidth()) {
         HorizontalDivider(color = hairline)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = if (compact) 48.dp else 56.dp)
+                .heightIn(min = 48.dp)
                 .clickable(role = Role.Button, onClick = onToggle)
                 .semantics(mergeDescendants = true) { stateDescription = state }
                 .testTag("vesqen.now.notes-toggle"),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(VesqenSpacing.sm),
         ) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    text = stringResource(R.string.now_liner_notes),
-                    style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.semantics { heading() },
+            BoxWithConstraints(Modifier.weight(1f)) {
+                val measurer = rememberTextMeasurer()
+                fun width(text: String, style: TextStyle) = measurer.measure(text, style, softWrap = false, maxLines = 1).size.width
+                val form = notesHeaderForm(
+                    availablePx = constraints.maxWidth,
+                    namePx = width(name, nameStyle),
+                    summaryPx = width(summary, summaryStyle),
+                    declarationPx = width(declaration, summaryStyle),
+                    gapPx = with(LocalDensity.current) { VesqenSpacing.sm.roundToPx() },
                 )
-                Text(
-                    text = summary,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                when (form) {
+                    NotesHeaderForm.ONE_LINE -> Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(name, Modifier.weight(1f).semantics { heading() }, style = nameStyle, maxLines = 1)
+                        Text(summary, style = summaryStyle, color = summaryColor, maxLines = 1)
+                    }
+                    NotesHeaderForm.SUMMARY_BELOW, NotesHeaderForm.DECLARATION_BELOW -> Column(
+                        modifier = Modifier.fillMaxWidth().heightIn(min = if (compact) 0.dp else 56.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
+                    ) {
+                        Text(name, Modifier.semantics { heading() }, style = nameStyle)
+                        val whole = form == NotesHeaderForm.SUMMARY_BELOW
+                        Text(
+                            text = if (whole) summary else declaration,
+                            modifier = if (whole) Modifier else Modifier.semantics { contentDescription = summary },
+                            style = summaryStyle,
+                            color = summaryColor,
+                            maxLines = 1,
+                        )
+                    }
+                    NotesHeaderForm.DECLARATION_ALONE -> Text(
+                        text = declaration,
+                        modifier = Modifier.semantics { heading(); contentDescription = "$name, $summary" },
+                        style = summaryStyle,
+                        color = summaryColor,
+                        maxLines = 2,
+                        autoSize = NotesDeclarationAutoSize,
+                    )
+                }
             }
             Icon(
                 imageVector = Icons.Filled.KeyboardArrowDown,
@@ -1259,6 +1290,25 @@ private fun NowLinerNotesHeader(
         }
     }
 }
+
+/** How the liner notes' header shows their name, the file's format and the output declaration. */
+internal enum class NotesHeaderForm { ONE_LINE, SUMMARY_BELOW, DECLARATION_BELOW, DECLARATION_ALONE }
+
+/**
+ * #501: the name, format and declaration share one line while they fit; otherwise the summary goes under
+ * the name. The declaration is never cut: an ellipsis can hide the word that tells one claim from another,
+ * or the "not" at the end of a Japanese sentence. So the format gives way first and then the name, which
+ * screen readers still read along with the format. Widths are in pixels.
+ */
+internal fun notesHeaderForm(availablePx: Int, namePx: Int, summaryPx: Int, declarationPx: Int, gapPx: Int): NotesHeaderForm = when {
+    namePx + gapPx + summaryPx <= availablePx -> NotesHeaderForm.ONE_LINE
+    summaryPx <= availablePx -> NotesHeaderForm.SUMMARY_BELOW
+    declarationPx <= availablePx -> NotesHeaderForm.DECLARATION_BELOW
+    else -> NotesHeaderForm.DECLARATION_ALONE
+}
+
+/** Two lines hold every declaration except the longest at 200 % text on a 320 dp phone, which shrinks a little. */
+private val NotesDeclarationAutoSize = LargestFirstAutoSize(minFontSize = 10.sp, maxFontSize = 13.sp, stepSize = .5.sp)
 
 @Composable
 private fun NowLinerNotesBody(
