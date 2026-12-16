@@ -132,14 +132,14 @@ class ChainSummaryTest {
 
         segment(AppSegment).assertTextContains(context.getString(R.string.chain_segment_modified, conversion), substring = true)
         processing().assertTextContains(context.getString(R.string.chain_processing_changed, conversion), substring = true)
-        segment(DsdNote).assertTextEquals(context.getString(R.string.chain_dsd_converted, "DSD64"))
+        segment(SourceStation).assertTextContains(context.getString(R.string.chain_dsd_converted, "DSD64"))
     }
 
     @Test
     fun a_pcm_file_has_no_dsd_note() {
         show(FakeAppSegmentTelemetry.snapshot())
         scrollTo("vesqen.chain.path.source")
-        composeRule.onAllNodesWithTag(DsdNote).assertCountEquals(0)
+        composeRule.onAllNodesWithTag(DsdNote, useUnmergedTree = true).assertCountEquals(0)
     }
 
     @Test
@@ -282,11 +282,11 @@ class ChainSummaryTest {
         composeRule.onAllNodesWithText(string(R.string.chain_segment_unchanged_lossless), substring = true).assertCountEquals(0)
 
         scrollTo("vesqen.chain.path.audio-track")
-        composeRule.onNodeWithText("04 · ${string(R.string.chain_pinned_handoff_direct)}").assertExists()
-        composeRule.onAllNodesWithText("04 · ${string(R.string.chain_station_audio_track)}").assertCountEquals(0)
+        composeRule.onNodeWithText("04 · ${string(R.string.chain_pinned_handoff_direct)}", useUnmergedTree = true).assertExists()
+        composeRule.onAllNodesWithText("04 · ${string(R.string.chain_station_audio_track)}", useUnmergedTree = true).assertCountEquals(0)
         composeRule.onNodeWithTag("vesqen.chain.core-value.${Metrics.USB_DIRECT_WIRE_BIT_DEPTH.value}", useUnmergedTree = true)
             .assertTextEquals(reading(TelemetryReading.Integer(24, TelemetryUnit.BITS)))
-        composeRule.onAllNodesWithTag("vesqen.chain.core.${Metrics.PLAYBACK_AUDIO_TRACK_ENCODING.value}").assertCountEquals(0)
+        composeRule.onAllNodesWithTag("vesqen.chain.core.${Metrics.PLAYBACK_AUDIO_TRACK_ENCODING.value}", useUnmergedTree = true).assertCountEquals(0)
         composeRule.onAllNodesWithTag("vesqen.chain.path.route").assertCountEquals(0)
         composeRule.onAllNodesWithTag(SystemSegment).assertCountEquals(0)
     }
@@ -476,22 +476,22 @@ class ChainSummaryTest {
             Metrics.PROCESSING_DSD_CONVERSION_ACTIVE,
         )
         val source = telemetryEvidenceSource(context, measured(TelemetryReading.Text("fixture")))
-        val audioTrackRate = "vesqen.chain.core.${Metrics.PLAYBACK_AUDIO_TRACK_SAMPLE_RATE.value}"
+        val audioTrack = "vesqen.chain.station.audio-track"
 
         flags.forEach { composeRule.onAllNodesWithTag(processingFlag(it), useUnmergedTree = true).assertCountEquals(0) }
         processing().performClick()
         flags.forEach { composeRule.onNodeWithTag(processingFlag(it), useUnmergedTree = true).assertExists() }
 
-        scrollTo(audioTrackRate)
-        composeRule.onNodeWithTag(audioTrackRate).assert(!hasText(source, substring = true)).performClick()
-        composeRule.onNodeWithTag(audioTrackRate).assertTextContains(source, substring = true)
+        scrollTo(audioTrack)
+        composeRule.onNodeWithTag(audioTrack).assert(!hasText(source, substring = true)).performClick()
+        composeRule.onNodeWithTag(audioTrack).assertTextContains(source, substring = true)
         flags.forEach { composeRule.onAllNodesWithTag(processingFlag(it), useUnmergedTree = true).assertCountEquals(0) }
     }
 
     @Test
     fun evidence_toggles_say_whether_their_evidence_is_open() {
         show(FakeAppSegmentTelemetry.speakerSession())
-        val decoder = "vesqen.chain.core.${Metrics.DECODER_NAME.value}"
+        val decoder = "vesqen.chain.station.decoder"
         fun state(resource: Int) = SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, string(resource))
 
         processing().assert(state(R.string.now_notes_collapsed)).performClick()
@@ -555,7 +555,7 @@ class ChainSummaryTest {
         return composeRule.onNodeWithTag(tag)
     }
 
-    private fun processing(): SemanticsNodeInteraction = segment("vesqen.chain.processing")
+    private fun processing(): SemanticsNodeInteraction = segment("vesqen.chain.station.processing")
 
     private fun processingFlag(id: TelemetryMetricId) = "vesqen.chain.processing.${id.value}"
 
@@ -566,6 +566,7 @@ class ChainSummaryTest {
     private companion object {
         const val AppSegment = "vesqen.chain.segment.app"
         const val SystemSegment = "vesqen.chain.segment.system"
+        const val SourceStation = "vesqen.chain.station.source"
         const val DsdNote = "vesqen.chain.source.dsd-converted"
     }
 }

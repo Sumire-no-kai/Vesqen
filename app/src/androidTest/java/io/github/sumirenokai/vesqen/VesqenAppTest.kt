@@ -2783,13 +2783,11 @@ class VesqenAppTest {
             .performScrollToNode(hasTestTag("vesqen.settings.playback-chain"))
         composeRule.onNodeWithTag("vesqen.settings.playback-chain").performClick()
 
-        composeRule.onNodeWithTag("vesqen.chain.summary-list")
-            .performScrollToNode(hasTestTag("vesqen.chain.core.source.sample_rate"))
         // Compare layout positions, not viewport-clipped rectangles: large text scrolls the
         // second group below the fold, where boundsInRoot becomes an empty rectangle.
-        val sourcePosition = composeRule.onNodeWithTag("vesqen.chain.core.source.sample_rate")
+        val sourcePosition = chainNode("vesqen.chain.core.source.sample_rate", "vesqen.chain.summary-list", useUnmergedTree = true)
             .assertIsDisplayed().fetchSemanticsNode().positionInRoot
-        val playbackPosition = composeRule.onNodeWithTag("vesqen.chain.core.playback.audio_track_sample_rate")
+        val playbackPosition = composeRule.onNodeWithTag("vesqen.chain.core.playback.audio_track_sample_rate", useUnmergedTree = true)
             .fetchSemanticsNode().positionInRoot
         assertEquals(
             "Station facts must share the path's column",
@@ -2799,8 +2797,8 @@ class VesqenAppTest {
         )
         assertTrue("AudioTrack facts must follow source facts down the path", playbackPosition.y > sourcePosition.y)
 
-        composeRule.onNodeWithTag("vesqen.chain.summary-list")
-            .performScrollToNode(hasTestTag("vesqen.chain.core.playback.audio_track_sample_rate"))
+        // The encoding is not in this snapshot, so the sample rate carries its own confidence (#493).
+        chainNode("vesqen.chain.core.playback.audio_track_sample_rate", "vesqen.chain.summary-list", useUnmergedTree = true)
         val layouts = mutableListOf<TextLayoutResult>()
         composeRule.onNodeWithTag(
             "vesqen.chain.core-evidence.playback.audio_track_sample_rate",
@@ -2812,7 +2810,7 @@ class VesqenAppTest {
             "Station evidence annotation must not be clipped: " +
                 "size=${layout.size}, overflowWidth=${layout.didOverflowWidth}, " +
                 "overflowHeight=${layout.didOverflowHeight}, source=$sourcePosition, playback=$playbackPosition",
-            !layout.hasVisualOverflow,
+            layout.showsWholeText(),
         )
     }
 
@@ -5483,6 +5481,13 @@ class VesqenAppTest {
         }
         assertEquals("Metric card height must not change at a digit or unit boundary", 1, metricHeights.size)
     }
+
+    /**
+     * hasVisualOverflow compares a text that takes only the room it needs with the room it was
+     * offered, and calls that an overflow; this compares each line with the text's own bounds.
+     */
+    private fun TextLayoutResult.showsWholeText(): Boolean =
+        !didOverflowHeight && (0 until lineCount).all { getLineLeft(it) >= -1f && getLineRight(it) <= size.width + 1f }
 
     private fun waitForChainValue(tag: String, expected: String) {
         composeRule.waitUntil(5_000) {

@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -33,6 +34,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -48,10 +51,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.FirstBaseline
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -68,6 +74,8 @@ import androidx.compose.ui.semantics.text
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
@@ -110,6 +118,8 @@ import io.github.sumirenokai.vesqen.ui.chain.isTelemetrySnapshotStale
 import io.github.sumirenokai.vesqen.ui.chain.missingMetricCount
 import io.github.sumirenokai.vesqen.ui.chain.outputRoute
 import io.github.sumirenokai.vesqen.ui.chain.telemetryConfidenceLabel
+import io.github.sumirenokai.vesqen.ui.chain.telemetryConfidenceLabelResource
+import io.github.sumirenokai.vesqen.ui.chain.telemetryEvidenceAge
 import io.github.sumirenokai.vesqen.ui.chain.telemetryEvidenceMethod
 import io.github.sumirenokai.vesqen.ui.chain.telemetryEvidenceSource
 import io.github.sumirenokai.vesqen.ui.chain.telemetryEvidenceWindow
@@ -352,6 +362,7 @@ internal fun ChainSummaryScreen(
                     state = state,
                     live = live,
                     unitDisplayMode = unitDisplayMode,
+                    nowElapsedRealtimeMs = nowElapsedRealtimeMs,
                     expanded = expanded,
                     onToggle = { station -> expanded = if (expanded == station) null else station },
                 )
@@ -490,6 +501,7 @@ private fun ChainPath(
     state: ChainPageState,
     live: Boolean,
     unitDisplayMode: ChainUnitDisplayMode,
+    nowElapsedRealtimeMs: Long,
     expanded: ChainStation?,
     onToggle: (ChainStation) -> Unit,
 ) {
@@ -506,6 +518,7 @@ private fun ChainPath(
             label = "vesqen.chain.path-flow.progress",
         )
     } else null
+    val nodeCenter = nodeCenter()
     var lastRowHeight by remember { mutableIntStateOf(0) }
     Column(Modifier.fillMaxWidth().testTag("vesqen.chain.path")) {
         ChainHeading(
@@ -524,8 +537,8 @@ private fun ChainPath(
                 drawContent()
                 val flow = flowState?.value
                 if (flow != null) {
-                    val top = NodeCenter.toPx()
-                    val bottom = (size.height - lastRowHeight + NodeCenter.toPx()).coerceAtLeast(top)
+                    val top = nodeCenter.toPx()
+                    val bottom = (size.height - lastRowHeight + nodeCenter.toPx()).coerceAtLeast(top)
                     val alpha = when {
                         flow < .12f -> flow / .12f
                         flow > .88f -> (1f - flow) / .12f
@@ -565,6 +578,7 @@ private fun ChainPath(
                     assessment = assessment,
                     state = state,
                     unitDisplayMode = unitDisplayMode,
+                    nowElapsedRealtimeMs = nowElapsedRealtimeMs,
                     expanded = expanded == station,
                     onToggle = { onToggle(station) },
                     hairline = hairline,
@@ -578,7 +592,21 @@ private fun ChainPath(
 
 private val RailWidth = 24.dp
 private val RailCenter = 4.5.dp
-private val NodeCenter = 10.dp
+private val StationTop = 4.dp
+private val MarkerSize = 20.dp
+
+/** The middle of the first line of a station's title, where its node sits. */
+@Composable
+private fun nodeCenter(): Dp {
+    val titleLine = with(LocalDensity.current) { MaterialTheme.typography.labelMedium.lineHeight.toDp() }
+    return StationTop + maxOf(titleLine, MarkerSize) / 2
+}
+
+/** A station's press state reaches this far past its text on the left, towards the rail. */
+private val StationInset = 8.dp
+
+/** Wide enough for the longest short label in every language, and it grows with the text. */
+private val FactLabelWidth = 96.sp
 
 /** A segment heading on the rail: no node, just the line passing beside it. */
 @Composable
@@ -607,6 +635,11 @@ private fun ChainSegmentLabel(
     }
 }
 
+/**
+ * One station: its title, then one line per fact, the short label beside the value (#493). The whole
+ * station opens as one, so it carries one marker and reads as one stop: title, confidence, facts.
+ * The title speaks for the facts' confidence only when they all share it ([sharedConfidenceLabel]).
+ */
 @Composable
 private fun ChainStationRow(
     station: ChainStation,
@@ -614,6 +647,7 @@ private fun ChainStationRow(
     assessment: AppSegmentAssessment?,
     state: ChainPageState,
     unitDisplayMode: ChainUnitDisplayMode,
+    nowElapsedRealtimeMs: Long,
     expanded: Boolean,
     onToggle: () -> Unit,
     hairline: Color,
@@ -625,17 +659,24 @@ private fun ChainStationRow(
     val directHandoff = station == ChainStation.AUDIO_TRACK && metrics.ownOutputPlays()
     val label = if (directHandoff) R.string.chain_pinned_handoff_direct else station.label
     val facts = if (directHandoff) DirectHandoffFacts else ChainStationFacts.getValue(station)
+    val evidence = (if (station == ChainStation.PROCESSING) ProcessingFlags.map { it.second } else facts).map { metrics[it]?.evidence }
+    val sharedConfidence = sharedConfidenceLabel(evidence)
+    // Before the first reading there is nothing to open.
+    val opens = evidence.any { it != null }
+    val nodeCenter = nodeCenter()
+    val toggleState = evidenceToggleState(expanded)
+    val openAction = stringResource(R.string.chain_evidence_details)
     Row(
         modifier = modifier
             .fillMaxWidth()
             .drawBehind {
                 val x = RailCenter.toPx()
                 // The line runs through every station and ends at the route's node.
-                drawLine(hairline, Offset(x, 0f), Offset(x, if (last) NodeCenter.toPx() else size.height), 1.dp.toPx())
+                drawLine(hairline, Offset(x, 0f), Offset(x, if (last) nodeCenter.toPx() else size.height), 1.dp.toPx())
             }
             .testTag("vesqen.chain.path.${station.tag}"),
     ) {
-        Box(Modifier.width(RailWidth).padding(top = NodeCenter - 4.5.dp)) {
+        Box(Modifier.width(RailWidth - StationInset).padding(top = nodeCenter - 4.5.dp)) {
             Box(
                 Modifier
                     .size(9.dp)
@@ -643,23 +684,111 @@ private fun ChainStationRow(
                     .border(1.5.dp, ink.copy(alpha = if (expanded) 1f else .55f), CircleShape),
             )
         }
-        Column(Modifier.weight(1f).padding(bottom = 18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(
-                text = "${index.toString().padStart(2, '0')} · ${stringResource(label)}",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.semantics { heading() },
-            )
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .padding(bottom = VesqenSpacing.xs)
+                .clip(RoundedCornerShape(VesqenRadii.control))
+                .then(if (opens) Modifier.clickable(onClickLabel = openAction, role = Role.Button, onClick = onToggle) else Modifier)
+                .semantics(mergeDescendants = true) {
+                    heading()
+                    if (opens) stateDescription = toggleState
+                }
+                .testTag("vesqen.chain.station.${station.tag}")
+                .heightIn(min = 48.dp)
+                .padding(start = StationInset, top = StationTop, end = 4.dp, bottom = VesqenSpacing.xs),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Row(horizontalArrangement = Arrangement.spacedBy(VesqenSpacing.xs)) {
+                // The confidence moves under the title when large text leaves no room beside it.
+                FlowRow(
+                    modifier = Modifier.weight(1f).align(Alignment.CenterVertically),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    itemVerticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "${index.toString().padStart(2, '0')} · ${stringResource(label)}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    sharedConfidence?.let {
+                        Text(
+                            text = stringResource(it),
+                            style = evidenceStyle(),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.testTag("vesqen.chain.station-evidence.${station.tag}"),
+                        )
+                    }
+                }
+                FirstLineBox(MaterialTheme.typography.labelMedium) {
+                    if (opens) ExpandMarker(expanded) else Spacer(Modifier.size(MarkerSize))
+                }
+            }
             if (station == ChainStation.PROCESSING) {
-                ChainProcessingFact(assessment, state, metrics, unitDisplayMode, expanded, onToggle)
+                ChainProcessingFact(assessment, state, metrics, unitDisplayMode, sharedConfidence, nowElapsedRealtimeMs, expanded)
             } else {
                 facts.forEach { id ->
-                    ChainFact(id, metrics, unitDisplayMode, expanded, onToggle, prominent = id == facts.first())
+                    ChainFact(id, metrics[id]?.evidence, unitDisplayMode, sharedConfidence, nowElapsedRealtimeMs, expanded)
                 }
                 if (station == ChainStation.SOURCE) DsdConversionNote(metrics)
             }
         }
     }
+}
+
+@Composable
+internal fun ExpandMarker(expanded: Boolean) {
+    Icon(
+        imageVector = if (expanded) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
+        contentDescription = null,
+        modifier = Modifier.size(MarkerSize),
+        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+}
+
+/**
+ * The confidence label that holds for every one of [evidence], or null when they differ or one is
+ * missing; then each fact names its own. Source, method and observation time never move up: they
+ * stay with the fact they belong to.
+ */
+@StringRes
+internal fun sharedConfidenceLabel(evidence: List<TelemetryEvidence?>): Int? =
+    evidence.map { fact -> fact?.takeUnless { it is TelemetryEvidence.Unavailable }?.let(::telemetryConfidenceLabelResource) }
+        .distinct()
+        .singleOrNull()
+
+/** What stands under a value: why it is missing, or its confidence when nothing above speaks for it. */
+private fun evidenceNote(context: Context, evidence: TelemetryEvidence?, sharedConfidence: Int?): String? = when {
+    evidence == null -> null
+    evidence is TelemetryEvidence.Unavailable -> telemetryEvidenceMethod(context, evidence)
+    sharedConfidence == null -> telemetryConfidenceLabel(context, evidence)
+    else -> null
+}
+
+/** What opening a reading adds: where it came from, how it was worked out, over what window, and when. */
+internal fun evidenceDetails(context: Context, evidence: TelemetryEvidence, nowElapsedRealtimeMs: Long): List<String> {
+    fun line(@StringRes label: Int, value: String) = "${context.getString(label)} · $value"
+    return listOfNotNull(
+        line(R.string.chain_metric_source, telemetryEvidenceSource(context, evidence)),
+        // A missing reading's reason already stands under it.
+        telemetryEvidenceMethod(context, evidence)?.takeUnless { evidence is TelemetryEvidence.Unavailable }
+            ?.let { line(R.string.chain_metric_method, it) },
+        telemetryEvidenceWindow(context, evidence),
+        line(R.string.chain_metric_updated, telemetryEvidenceAge(context, evidence, nowElapsedRealtimeMs)),
+    )
+}
+
+/** The path's name for a fact. The station's title names the stage, so the label does not repeat it. */
+@StringRes
+private fun pathFactLabel(id: TelemetryMetricId): Int = when (id) {
+    Metrics.SOURCE_CODEC_LABEL -> R.string.chain_fact_codec
+    Metrics.SOURCE_SAMPLE_RATE, Metrics.PLAYBACK_AUDIO_TRACK_SAMPLE_RATE, Metrics.USB_DIRECT_WIRE_SAMPLE_RATE -> R.string.chain_fact_sample_rate
+    Metrics.SOURCE_BIT_DEPTH, Metrics.USB_DIRECT_WIRE_BIT_DEPTH -> R.string.chain_fact_bit_depth
+    Metrics.DECODER_NAME -> R.string.chain_fact_name
+    Metrics.DECODER_PATH -> R.string.chain_metric_decoder_path
+    Metrics.PLAYBACK_AUDIO_TRACK_ENCODING -> R.string.chain_fact_encoding
+    Metrics.ROUTE_SELECTED_SYSTEM_NAME -> R.string.chain_fact_selected_route
+    else -> R.string.chain_metric_unknown
 }
 
 /**
@@ -679,56 +808,79 @@ private fun DsdConversionNote(metrics: Map<TelemetryMetricId, TelemetryMetric>) 
     )
 }
 
-/** One measured fact: label, value and confidence; tapping shows its source and method. */
+/**
+ * One fact: its short label beside its value, or above it when the text is large. A missing value
+ * says "Unavailable" once, with the reason under it.
+ */
 @Composable
 private fun ChainFact(
     id: TelemetryMetricId,
-    metrics: Map<TelemetryMetricId, TelemetryMetric>,
+    evidence: TelemetryEvidence?,
     unitDisplayMode: ChainUnitDisplayMode,
+    sharedConfidence: Int?,
+    nowElapsedRealtimeMs: Long,
     expanded: Boolean,
-    onToggle: () -> Unit,
-    prominent: Boolean,
 ) {
     val context = LocalContext.current
-    val evidence = metrics[id]?.evidence
-    val value = rememberedTelemetryReading(evidence?.reading, unitDisplayMode)
-    val toggleState = evidenceToggleState(expanded)
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 48.dp)
-            .clickable(onClickLabel = stringResource(R.string.chain_evidence_details), role = Role.Button, onClick = onToggle)
-            .semantics(mergeDescendants = true) { stateDescription = toggleState }
-            .testTag("vesqen.chain.core.${id.value}"),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
-        Text(telemetryMetricLabel(context, id), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(
-            text = value,
-            style = (if (prominent) MaterialTheme.typography.bodyLarge else MaterialTheme.typography.bodyMedium)
-                .copy(fontFeatureSettings = "tnum"),
-            modifier = Modifier.fillMaxWidth().testTag("vesqen.chain.core-value.${id.value}"),
-        )
-        Text(
-            text = evidence?.let { telemetryConfidenceLabel(context, it) }
-                ?: stringResource(R.string.chain_sampling_starting_short),
-            style = evidenceStyle(),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.fillMaxWidth().testTag("vesqen.chain.core-evidence.${id.value}"),
-        )
-        if (evidence != null && (expanded || evidence is TelemetryEvidence.Unavailable)) {
-            telemetryEvidenceMethod(context, evidence)?.let { method ->
-                Text(method, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
-        if (expanded && evidence != null) {
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    ChainFactLayout(
+        modifier = Modifier.fillMaxWidth().testTag("vesqen.chain.core.${id.value}"),
+        label = { Text(stringResource(pathFactLabel(id)), style = MaterialTheme.typography.bodySmall, color = muted) },
+        value = {
             Text(
-                text = listOfNotNull(telemetryEvidenceSource(context, evidence), telemetryEvidenceWindow(context, evidence)).joinToString(" · "),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                text = if (evidence == null) {
+                    stringResource(R.string.chain_sampling_starting_short)
+                } else {
+                    rememberedTelemetryReading(evidence.reading, unitDisplayMode)
+                },
+                style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
+                color = if (evidence?.reading == null) muted else MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.testTag("vesqen.chain.core-value.${id.value}"),
             )
+        },
+        below = {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                evidenceNote(context, evidence, sharedConfidence)?.let {
+                    Text(it, Modifier.testTag("vesqen.chain.core-evidence.${id.value}"), style = evidenceStyle(), color = muted)
+                }
+                if (expanded && evidence != null) evidenceDetails(context, evidence, nowElapsedRealtimeMs).forEach {
+                    Text(it, style = evidenceStyle(), color = muted)
+                }
+            }
+        },
+    )
+}
+
+/**
+ * The labels of a station's facts share a column, and each value starts beside its label. A value
+ * that does not fit there, or any value in large text, moves under its label with the full width.
+ */
+@Composable
+private fun ChainFactLayout(
+    label: @Composable () -> Unit,
+    value: @Composable () -> Unit,
+    below: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val largeText = LocalDensity.current.fontScale >= ChainLargeTextFontScale
+    Layout(contents = listOf(label, value, below), modifier = modifier) { (labels, values, belows), constraints ->
+        val width = constraints.maxWidth
+        val column = FactLabelWidth.roundToPx() + VesqenSpacing.xs.roundToPx()
+        val beside = !largeText && values.first().maxIntrinsicWidth(Constraints.Infinity) <= width - column
+        val start = if (beside) column else 0
+        val textWidth = Constraints(maxWidth = width - start)
+        val labelPlaceable = labels.first().measure(Constraints(maxWidth = if (beside) FactLabelWidth.roundToPx() else width))
+        val valuePlaceable = values.first().measure(textWidth)
+        val belowPlaceable = belows.first().measure(textWidth)
+        // Side by side, both stand on one baseline; the taller text decides where the line starts.
+        val baseline = maxOf(labelPlaceable[FirstBaseline], valuePlaceable[FirstBaseline])
+        val labelTop = if (beside) baseline - labelPlaceable[FirstBaseline] else 0
+        val valueTop = if (beside) baseline - valuePlaceable[FirstBaseline] else labelPlaceable.height
+        val belowTop = valueTop + valuePlaceable.height + if (belowPlaceable.height > 0) 2.dp.roundToPx() else 0
+        layout(width, maxOf(labelTop + labelPlaceable.height, belowTop + belowPlaceable.height)) {
+            labelPlaceable.placeRelative(0, labelTop)
+            valuePlaceable.placeRelative(start, valueTop)
+            belowPlaceable.placeRelative(start, belowTop)
         }
     }
 }
@@ -738,17 +890,22 @@ private fun ChainFact(
 internal fun evidenceToggleState(expanded: Boolean): String =
     stringResource(if (expanded) R.string.now_notes_expanded else R.string.now_notes_collapsed)
 
-/** App processing: the processing part of the segment verdict, never a separate claim. */
+/**
+ * App processing: the processing part of the segment verdict, never a separate claim. Opened, it lists
+ * the flags it was read from; flags with the same evidence stand together above it, the others apart.
+ */
 @Composable
 private fun ChainProcessingFact(
     assessment: AppSegmentAssessment?,
     state: ChainPageState,
     metrics: Map<TelemetryMetricId, TelemetryMetric>,
     unitDisplayMode: ChainUnitDisplayMode,
+    sharedConfidence: Int?,
+    nowElapsedRealtimeMs: Long,
     expanded: Boolean,
-    onToggle: () -> Unit,
 ) {
     val context = LocalContext.current
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val conditions = ProcessingFlags.map { it.first }
     val checks = assessment?.checks.orEmpty().filter { it.condition in conditions }
     val changed = checks.filter { it.status == AppSegmentStatus.MODIFIED }.map { it.condition }
@@ -758,39 +915,25 @@ private fun ChainProcessingFact(
         checks.all { it.status == AppSegmentStatus.UNCHANGED } -> stringResource(R.string.chain_processing_none)
         else -> stringResource(R.string.chain_segment_unknown, segmentReasonText(checks))
     }
-    // The flags come from one player state, so one confidence and age stand for all of them. The DSD
-    // flag reads the input format instead; its own source shows in the full metric list.
-    val evidence = ProcessingFlags.firstNotNullOfOrNull { metrics[it.second]?.evidence }
-    val toggleState = evidenceToggleState(expanded)
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 48.dp)
-            .clickable(onClickLabel = stringResource(R.string.chain_evidence_details), role = Role.Button, onClick = onToggle)
-            .semantics(mergeDescendants = true) { stateDescription = toggleState }
-            .testTag("vesqen.chain.processing"),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
-        Text(summary, style = MaterialTheme.typography.bodyLarge)
-        Text(
-            text = evidence?.let { telemetryConfidenceLabel(context, it.confidence) }
-                ?: stringResource(R.string.chain_sampling_starting_short),
-            style = evidenceStyle(),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        if (expanded) {
-            ProcessingFlags.forEach { (_, id) ->
-                Text(
-                    text = telemetryMetricLabel(context, id) + " · " + rememberedTelemetryReading(metrics[id]?.evidence?.reading, unitDisplayMode),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.testTag("vesqen.chain.processing.${id.value}"),
-                )
+    Text(summary, style = MaterialTheme.typography.bodyMedium)
+    if (assessment != null && sharedConfidence == null) {
+        Text(stringResource(R.string.chain_evidence_varies), style = evidenceStyle(), color = muted)
+    }
+    if (expanded) {
+        ProcessingFlags.map { it.second }.groupBy { id ->
+            metrics[id]?.evidence?.let { evidence ->
+                listOfNotNull(evidenceNote(context, evidence, sharedConfidence)) + evidenceDetails(context, evidence, nowElapsedRealtimeMs)
             }
-            evidence?.let {
-                Text(telemetryEvidenceSource(context, it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }.forEach { (details, ids) ->
+            Column(Modifier.padding(top = 4.dp)) {
+                ids.forEach { id ->
+                    Text(
+                        text = telemetryMetricLabel(context, id) + " · " + rememberedTelemetryReading(metrics[id]?.evidence?.reading, unitDisplayMode),
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.testTag("vesqen.chain.processing.${id.value}"),
+                    )
+                }
+                details?.forEach { Text(it, style = evidenceStyle(), color = muted) }
             }
         }
     }
