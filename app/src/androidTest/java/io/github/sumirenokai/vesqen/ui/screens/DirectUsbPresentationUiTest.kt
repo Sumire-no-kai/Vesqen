@@ -112,7 +112,9 @@ class DirectUsbPresentationUiTest(private val language: String, private val larg
             AudioOutputScreen(outputStatus = prompt.copy(directUsbAvailable = true), onSetUsbOutputMode = {}, onBack = {})
         }
         compose.onNodeWithTag("vesqen.settings.direct-usb-info").performScrollTo().performClick()
-        compose.onNodeWithText(context.getString(R.string.usb_direct_intro_body)).assertIsDisplayed()
+        // #496: which path strict output takes comes first; the option itself no longer explains it.
+        compose.onNodeWithText(context.getString(R.string.usb_direct_info_path)).assertIsDisplayed()
+        compose.onNodeWithText(context.getString(R.string.usb_direct_intro_body)).performScrollTo().assertIsDisplayed()
         compose.onNodeWithText(context.getString(android.R.string.ok)).assertIsDisplayed().performClick()
     }
 

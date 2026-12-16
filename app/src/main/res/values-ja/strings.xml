@@ -72,6 +72,7 @@
     <string name="settings_strict_usb_output">厳格 USB 出力</string>
     <string name="settings_strict_usb_output_body">対応する USB DAC に Android の公式 bit-perfect 経路で出力します。厳格出力できなくても再生を続けられる曲は、再生画面と再生経路に理由を表示します。</string>
     <string name="settings_strict_usb_output_body_direct">Android の公式 bit-perfect 経路を優先し、利用できない場合は Vesqen が PCM を DAC に直接出力します。非可逆の曲や変換が必要な曲には説明を表示します。DAC が対応していない形式の曲では一時停止します。</string>
+    <string name="settings_strict_usb_output_summary">システムのミキシングやリサンプリングを経ずに USB DAC へ出力します。DAC が未接続、または形式に対応していないときは一時停止します。</string>
     <string name="settings_strict_usb_waiting">再生を始めるときに、このスマートフォンと USB DAC が厳格出力に対応しているかを Vesqen が確認します。</string>
     <string name="settings_strict_usb_platform_unavailable">このスマートフォンの Android %1$s（API %2$d）には、公式の bit-perfect 出力機能がありません。タップすると詳しい理由を表示します。</string>
     <string name="strict_usb_unavailable_title">厳格 USB は使用できません</string>
@@ -453,13 +454,14 @@
     <string name="settings_dsd_gain">ゲインを加える</string>
     <string name="settings_dsd_gain_body">変換後の DSD の音量を上げます。オフのときは、ファイル本来のレベルで再生します。</string>
     <string name="settings_dsd_gain_level">DSD ゲイン</string>
-    <string name="settings_dsd_gain_note">ゲインが +3 dB 以内であれば、SACD のレベル規格に沿った録音はクリッピングしません。それより高いゲインでは、レベルが非常に高い録音がクリッピングすることがあります。</string>
+    <string name="settings_dsd_gain_note">ゲインが +3\u00A0dB 以内であれば、SACD のレベル規格に沿った録音はクリッピングしません。それより高いゲインでは、レベルが非常に高い録音がクリッピングすることがあります。</string>
     <string name="settings_dsd_rate_group">DSD の出力サンプルレート</string>
     <string name="settings_dsd_rate_uniform">サンプルレートを統一</string>
-    <string name="settings_dsd_rate_uniform_body">DSD64 から DSD512 まで、すべて 88.2 kHz に変換します。48 kHz 系は 96 kHz に変換します。</string>
     <string name="settings_dsd_rate_multiple">DSD の倍率に合わせる</string>
-    <string name="settings_dsd_rate_multiple_body">DSD64 は 88.2 kHz、DSD128 以上は 176.4 kHz に変換します。48 kHz 系はそれぞれ 96 kHz と 192 kHz です。</string>
-    <string name="settings_dsd_note">Vesqen は再生時に DSD を PCM に変換します。厳格 USB 出力モードでは、変換後の PCM を対応する USB DAC に送り、bit-perfect ではないことを表示します。DSD の曲で一時停止するには、「厳格出力できないときは一時停止」をオンにしてください。DSD 設定の変更は、次に再生する DSD の曲から反映されます。</string>
+    <string name="settings_dsd_rate_family">%1$s 系</string>
+    <string name="settings_dsd_rate_range_spoken">DSD%1$d から DSD%2$d</string>
+    <string name="settings_dsd_rate_spoken">%1$s：%2$sは %3$s、%4$sは %5$s に変換</string>
+    <string name="settings_dsd_note">DSD は再生時に PCM に変換されるため、どちらの出力モードでも bit-perfect にはなりません。システム出力では、システムがさらにリサンプリングすることがあります。DSD 設定の変更は、次に再生する DSD の曲から反映されます。</string>
     <string name="player_output_settings">オーディオ出力の設定</string>
     <string name="detail_album_artist">アルバムアーティスト</string>
     <string name="detail_track_number">トラック / ディスク</string>
@@ -1149,7 +1151,8 @@
     <string name="usb_direct_intro_title">USB 直接出力</string>
     <string name="usb_direct_intro_body">Vesqen は DAC を排他的に使用します。解放するまで、他のアプリや通知の音が聞こえない場合があります。着信音とアラームの出力先は端末によって異なります。\n\nAndroid が USB アクセスの許可を求めます。マイク入力のある DAC は、接続し直すたびに許可が必要な場合があります。Android のマイクへのアクセスを無効にすると、USB の許可が拒否されることがあります。Vesqen は録音権限を要求しません。\n\n厳格出力では曲のサンプルレートを維持し、ソフトウェア音量は使用しません。対応する DAC のハードウェア音量は Vesqen で調整できます。それ以外は DAC またはアンプで調整してください。再生前に音量を下げてください。</string>
     <string name="usb_direct_intro_accept">続行</string>
-    <string name="usb_direct_info_summary">排他的な使用、音量、USB アクセス</string>
+    <string name="usb_direct_info_summary">経路、排他的な使用、音量、USB アクセス</string>
+    <string name="usb_direct_info_path">厳格 USB 出力は、Android の公式 bit-perfect 経路を優先します。利用できない場合は Vesqen が PCM を DAC に直接出力し、以下の説明が適用されます。</string>
     <string name="usb_output_waiting_title">USB 音声を待機中</string>
     <string name="usb_output_waiting">DAC の準備ができています。再生開始前、または一時停止中です。</string>
     <string name="usb_output_permission_requested">Android の USB アクセス許可を待っています。再生は停止したままです。</string>
@@ -1178,7 +1181,7 @@
     <string name="usb_quality_dsd">DSD を変換して出力しています。ビットパーフェクトではありません。</string>
     <string name="usb_quality_trial">試用期間が終了したため、システム出力で再生しています。</string>
     <string name="usb_pause_for_quality">厳格出力できないときは一時停止</string>
-    <string name="usb_pause_for_quality_body">非可逆の曲、変換が必要な曲、または厳格出力の試用期間が終了したときに一時停止します。</string>
+    <string name="usb_pause_for_quality_body">非可逆の曲や DSD の曲、または試用期間の終了時に一時停止します。オフのときは再生を続け、理由を表示します。</string>
     <string name="usb_skip_incompatible">この曲をスキップ</string>
     <string name="usb_pause_notification">厳格 USB 出力を一時停止しました。理由は Vesqen で確認できます。</string>
 </resources>

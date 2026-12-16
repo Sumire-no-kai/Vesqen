@@ -75,6 +75,7 @@
     <string name="settings_strict_usb_output">Strict USB output</string>
     <string name="settings_strict_usb_output_body">Uses Android’s official bit-perfect path on compatible USB DACs. Tracks that cannot play strictly but can continue are marked with the reason in Now and Chain.</string>
     <string name="settings_strict_usb_output_body_direct">Uses Android’s official bit-perfect path where available, or sends PCM directly to the DAC. Lossy tracks and tracks that need conversion are marked. Playback pauses at a format the DAC does not support.</string>
+    <string name="settings_strict_usb_output_summary">Plays to a USB DAC without system mixing or resampling. Pauses when no DAC is connected or the format is not supported.</string>
     <string name="settings_strict_usb_waiting">When playback starts, Vesqen checks whether this phone and the USB DAC support strict output.</string>
     <string name="settings_strict_usb_platform_unavailable">This phone runs Android %1$s (API %2$d), which has no official bit-perfect interface. Tap for details.</string>
     <string name="strict_usb_unavailable_title">Strict USB output unavailable</string>
@@ -460,13 +461,14 @@
     <string name="settings_dsd_gain">Add gain</string>
     <string name="settings_dsd_gain_body">Raises the level of converted DSD. When off, DSD plays at its recorded level.</string>
     <string name="settings_dsd_gain_level">DSD gain</string>
-    <string name="settings_dsd_gain_note">Up to +3 dB, recordings within the SACD level standard do not clip. Higher gain may clip very loud recordings.</string>
+    <string name="settings_dsd_gain_note">Up to +3\u00A0dB, recordings within the SACD level standard do not clip. Higher gain may clip very loud recordings.</string>
     <string name="settings_dsd_rate_group">DSD output sample rate</string>
     <string name="settings_dsd_rate_uniform">Fixed rate</string>
-    <string name="settings_dsd_rate_uniform_body">DSD64 to DSD512 all convert to 88.2 kHz; the 48 kHz family converts to 96 kHz.</string>
     <string name="settings_dsd_rate_multiple">Scale with DSD rate</string>
-    <string name="settings_dsd_rate_multiple_body">DSD64 converts to 88.2 kHz and DSD128 or higher to 176.4 kHz; the 48 kHz family uses 96 kHz and 192 kHz.</string>
-    <string name="settings_dsd_note">Vesqen converts DSD to PCM during playback. Strict USB mode can send the converted PCM to a compatible USB DAC and marks it as not bit-perfect. To pause on DSD tracks instead, turn on “Pause when strict output is unavailable”. DSD settings changes take effect from the next DSD track.</string>
+    <string name="settings_dsd_rate_family">%1$s family</string>
+    <string name="settings_dsd_rate_range_spoken">DSD%1$d to DSD%2$d</string>
+    <string name="settings_dsd_rate_spoken">%1$s: %2$s converts to %3$s, %4$s converts to %5$s</string>
+    <string name="settings_dsd_note">DSD is converted to PCM during playback, so it is not bit-perfect in either output mode. With System output, the system may resample it again. Changes to the DSD settings take effect from the next DSD track.</string>
     <string name="player_output_settings">Audio output settings</string>
     <string name="detail_album_artist">Album artist</string>
     <string name="detail_track_number">Track / disc</string>
@@ -1182,7 +1184,8 @@
     <string name="usb_direct_intro_title">Direct USB output</string>
     <string name="usb_direct_intro_body">Vesqen takes exclusive use of the DAC. Other apps and notification sounds may be inaudible until it is released. Where ringtones and alarms play depends on the phone.\n\nAndroid will ask for USB access. DACs with microphone input may require permission after every replug. Turning off microphone access in Android can prevent USB permission; Vesqen does not request microphone permission.\n\nStrict output keeps the track’s sample rate and uses no software volume. Adjust the DAC’s hardware volume in Vesqen when available, or use the DAC or amplifier. Start with a low volume.</string>
     <string name="usb_direct_intro_accept">Continue</string>
-    <string name="usb_direct_info_summary">Exclusive use, volume and USB access</string>
+    <string name="usb_direct_info_summary">Path, exclusive use, volume and USB access</string>
+    <string name="usb_direct_info_path">Strict USB output uses Android’s official bit-perfect path where it is available. Where it is not, Vesqen sends PCM directly to the DAC, and the following applies.</string>
     <string name="usb_output_waiting_title">Waiting for USB audio</string>
     <string name="usb_output_waiting">The DAC is ready. Playback has not started or is paused.</string>
     <string name="usb_output_permission_requested">Waiting for Android’s USB access decision. Playback remains stopped.</string>
@@ -1211,7 +1214,7 @@
     <string name="usb_quality_dsd">Converted DSD output. Playback is not bit-perfect.</string>
     <string name="usb_quality_trial">Your trial ended. Playback is using System output.</string>
     <string name="usb_pause_for_quality">Pause when strict output is unavailable</string>
-    <string name="usb_pause_for_quality_body">Pause for lossy tracks, tracks that need conversion, or when the strict output trial ends.</string>
+    <string name="usb_pause_for_quality_body">Pauses for lossy and DSD tracks, and when the trial ends. When off, continues and shows the reason.</string>
     <string name="usb_skip_incompatible">Skip this track</string>
     <string name="usb_pause_notification">Strict USB output paused. Open Vesqen for details.</string>
 </resources>
