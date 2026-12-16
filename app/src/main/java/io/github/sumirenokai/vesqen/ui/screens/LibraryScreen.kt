@@ -1006,7 +1006,8 @@ private fun FavoritesSummary(trackCount: Int, editOrderButton: (@Composable () -
 
 // B · Paper & Sound §5: text tabs, the selected one in ink over a 2 dp ink rule, the rest muted; no
 // pills or filled blocks. The labels are 20 dp apart, or closer where that lets all of them show
-// (#498); otherwise the row scrolls sideways and keeps the selection in view.
+// (#498); otherwise the row scrolls sideways and keeps the selection in view. A tab is never narrower
+// than 48 dp, so short labels stand a little further apart than long ones.
 @Composable
 private fun LibraryBrowseTabs(
     browseMode: LibraryBrowseMode,
@@ -1061,14 +1062,17 @@ private fun LibraryBrowseTabs(
             .selectableGroup(),
     ) { tabs, constraints ->
         // The scroll passes the window's width on as the minimum.
-        val window = constraints.minWidth
-        val labels = tabs.map { it.maxIntrinsicWidth(constraints.maxHeight) }
-        val gap = libraryTabGap(labels, window - 2 * margin, LibraryTabMinGap.roundToPx(), LibraryTabGap.roundToPx())
-        // Each tab takes half the gap on either side, so the targets meet without overlapping.
-        val placeables = tabs.mapIndexed { index, tab -> tab.measure(Constraints.fixedWidth(labels[index] + gap)) }
-        val width = labels.sum() + gap * (labels.size - 1) + 2 * margin
-        layout(maxOf(width, window), placeables.maxOf { it.height }) {
-            var x = margin - gap / 2
+        val row = libraryTabRow(
+            labels = tabs.map { it.maxIntrinsicWidth(constraints.maxHeight) },
+            window = constraints.minWidth,
+            margin = margin,
+            endMargin = LibraryTabEndMargin.roundToPx(),
+            target = LibraryTabTarget.roundToPx(),
+            gaps = LibraryTabMinGap.roundToPx()..LibraryTabGap.roundToPx(),
+        )
+        val placeables = tabs.mapIndexed { index, tab -> tab.measure(Constraints.fixedWidth(row.widths[index])) }
+        layout(maxOf(row.contentWidth, constraints.minWidth), placeables.maxOf { it.height }) {
+            var x = row.start
             placeables.forEach { tab ->
                 tab.placeRelative(x, 0)
                 x += tab.width
@@ -1078,19 +1082,35 @@ private fun LibraryBrowseTabs(
 }
 
 private val LibraryTabMargin = VesqenSpacing.lg
+private val LibraryTabEndMargin = VesqenSpacing.md
+private val LibraryTabTarget = 48.dp
 private val LibraryTabGap = 20.dp
-private val LibraryTabMinGap = 14.dp
+private val LibraryTabMinGap = 12.dp
+
+/** The tabs' widths, where the first one starts, and the width of the row with its margins. */
+internal data class LibraryTabRow(val widths: List<Int>, val start: Int, val contentWidth: Int)
 
 /**
- * The space between two tab labels. When all [labels] fit [available] at [min] apart or more, they
- * share the width left over, up to [normal]: six Chinese tabs missed a 360 dp window by 28 dp at the
- * usual gap, which cut only the last one (#498). Labels that do not fit keep [normal] and scroll.
+ * Lays out tabs that touch and never overlap: each is its label and one gap wide, and at least
+ * [target], with the label in its middle. The first label starts at [margin]. The gap is the widest of
+ * [gaps] that shows every label with [endMargin] after the last; six Chinese tabs missed a 360 dp window
+ * by 28 dp at the usual gap, which cut only the last one (#498). Labels that fit at none keep the widest
+ * gap and scroll.
  */
-internal fun libraryTabGap(labels: List<Int>, available: Int, min: Int, normal: Int): Int {
-    val gaps = labels.size - 1
-    if (gaps < 1) return normal
-    val share = (available - labels.sum()) / gaps
-    return if (share >= min) minOf(share, normal) else normal
+internal fun libraryTabRow(
+    labels: List<Int>,
+    window: Int,
+    margin: Int,
+    endMargin: Int,
+    target: Int,
+    gaps: IntRange,
+): LibraryTabRow {
+    fun row(gap: Int, end: Int): LibraryTabRow {
+        val widths = labels.map { maxOf(it + gap, target) }
+        val start = margin - (widths.first() - labels.first()) / 2
+        return LibraryTabRow(widths, start, start + widths.sum() - (widths.last() - labels.last()) / 2 + end)
+    }
+    return gaps.reversed().asSequence().map { row(it, endMargin) }.firstOrNull { it.contentWidth <= window } ?: row(gaps.last, margin)
 }
 
 /**

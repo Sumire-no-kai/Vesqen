@@ -2,6 +2,7 @@ package io.github.sumirenokai.vesqen.ui.screens
 
 import androidx.compose.ui.unit.LayoutDirection
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -85,27 +86,39 @@ class LibraryTabScrollTargetTest {
         assertEquals(0, rtlTarget(x = 414, width = 50, current = max))
     }
 
-    // #498: the six Chinese labels at 100% text, 240 px together.
+    // #498: the six Simplified Chinese labels at 100% text, 240 px together.
     private val chineseLabels = listOf(30, 30, 45, 45, 30, 60)
+    private val englishLabels = listOf(43, 52, 47, 53, 50, 58)
 
-    private fun gap(labels: List<Int>, window: Int) = libraryTabGap(labels, window - 2 * margin, min = 14, normal = 20)
+    private fun row(labels: List<Int>, window: Int) =
+        libraryTabRow(labels, window, margin, endMargin = 16, target = 48, gaps = 12..20)
 
     @Test
     fun labelsThatMissTheWindowByALittleMoveCloserUntilAllShow() {
-        // 240 + 5 * 20 + 48 = 388 was 28 past a 360 window; 14 apart they end 2 inside it.
-        assertEquals(14, gap(chineseLabels, window = 360))
-        assertEquals(16, gap(chineseLabels, window = 370))
+        // At the usual gap the row was 28 past a 360 window, which cut Playlists.
+        assertEquals(LibraryTabRow(listOf(48, 48, 59, 59, 48, 74), start = 15, contentWidth = 360), row(chineseLabels, window = 360))
+        assertEquals(listOf(48, 48, 57, 57, 48, 72), row(chineseLabels, window = 355).widths)
     }
 
     @Test
     fun aWiderWindowKeepsTheUsualGap() {
-        assertEquals(20, gap(chineseLabels, window = 388))
-        assertEquals(20, gap(chineseLabels, window = 800))
+        assertEquals(listOf(50, 50, 65, 65, 50, 80), row(chineseLabels, window = 380).widths)
+        assertEquals(row(chineseLabels, window = 380), row(chineseLabels, window = 800))
     }
 
     @Test
-    fun labelsThatCannotFitKeepTheUsualGapAndScroll() {
-        assertEquals(20, gap(chineseLabels, window = 357))
-        assertEquals(20, gap(listOf(43, 52, 47, 53, 50, 58), window = 360))
+    fun labelsThatCannotFitKeepTheUsualGapAndBothMarginsAndScroll() {
+        assertEquals(LibraryTabRow(listOf(50, 50, 65, 65, 50, 80), start = 14, contentWidth = 388), row(chineseLabels, window = 354))
+        assertEquals(LibraryTabRow(listOf(63, 72, 67, 73, 70, 78), start = 14, contentWidth = 451), row(englishLabels, window = 360))
+    }
+
+    @Test
+    fun everyTabIsAtLeast48WideAndTheFirstLabelKeepsItsMargin() {
+        val short = listOf(24, 18, 30, 45, 12, 60)
+        for (labels in listOf(chineseLabels, englishLabels, short)) for (window in 200..500) {
+            val row = row(labels, window)
+            assertTrue("$labels at $window: ${row.widths}", row.widths.all { it >= 48 })
+            assertEquals("The first label of $labels at $window", margin, row.start + (row.widths.first() - labels.first()) / 2)
+        }
     }
 }

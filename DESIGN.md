@@ -180,7 +180,7 @@ Flat paper by default. Grouping comes from one paper-raised card with a 1 dp hai
 
 ### Library
 
-- Text tabs (Songs, Albums, Artists, Folders, Genres, Playlists) keep their labels 20 dp apart and scroll horizontally. Where all six fit with 14 to 20 dp between them, as the Chinese labels do at 360 dp, they share the width and the row stays still (#498). Each touch target reaches halfway to its neighbours. The selected tab uses Medium weight, ink text and a 2 dp ink underline as wide as its label. Other tabs use muted ink.
+- Text tabs (Songs, Albums, Artists, Folders, Genres, Playlists) keep their labels 20 dp apart and scroll horizontally. Where all six fit with 12 to 20 dp between them and 16 dp after the last, as the Chinese labels do at 360 dp, they share the width and the row stays still (#498). Each touch target is at least 48 dp wide and meets its neighbours without overlapping, so two short labels stand up to 18 dp apart there. The selected tab uses Medium weight, ink text and a 2 dp ink underline as wide as its label. Other tabs use muted ink.
 - Header actions: search, sort, Favorites (heart) and a menu for adding folders and rescanning.
 - **Sort menu:** the current order gets a trailing check and a selected state; the A–Z index switch sits above the orders, set apart by a divider.
 - Search takes the title's row, so it costs the list no height (#497): an arrow that closes it, the field and the sort menu, with the tabs below. The field is a 48 dp pill: the search icon and the clear button sit on the centres of its ends. The clear button only empties the text and keeps the keyboard; the arrow and Back close the search and return to the scroll position from before it. In Favorites the field says that it searches Favorites.

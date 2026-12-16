@@ -4,31 +4,42 @@ import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.test.DeviceConfigurationOverride
+import androidx.compose.ui.test.Locales
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.text.intl.LocaleList
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import io.github.sumirenokai.vesqen.R
 import io.github.sumirenokai.vesqen.library.AudioTrack
@@ -51,27 +62,42 @@ class LibraryLayoutUiTest {
     private val projections = LibraryProjections()
     private var queued = emptyList<Long>()
 
-    private fun show(width: Dp = 360.dp, height: Dp = 720.dp, fontScale: Float = 1f) {
+    private fun show(
+        width: Dp = 360.dp,
+        height: Dp = 720.dp,
+        fontScale: Float = 1f,
+        language: String? = null,
+        direction: LayoutDirection = LayoutDirection.Ltr,
+    ) {
         compose.setContent {
-            val window = LocalWindowInfo.current.containerSize
-            val density = minOf(LocalDensity.current.density, window.width / width.value, window.height / height.value)
-            CompositionLocalProvider(LocalDensity provides Density(density, fontScale)) {
-                VesqenTheme {
-                    Box(Modifier.width(width).height(height)) {
-                        LibraryScreen(
-                            state = LibraryUiState(musicAccess = MusicAccess.GRANTED, tracks = tracks.value),
-                            playback = PlaybackSnapshot(),
-                            onRequestMusicAccess = {}, onOpenAppSettings = {}, onOpenNotificationSettings = {},
-                            onRescan = {}, onTrackSelected = {},
-                            onPlayQueue = { queue, _ -> queued = queue.map(AudioTrack::id) },
-                            motionPolicy = VesqenMotionPolicy(reduceMotion = true),
-                            projections = projections,
-                        )
-                    }
+            if (language == null) Content(width, height, fontScale, direction) else {
+                DeviceConfigurationOverride(DeviceConfigurationOverride.Locales(LocaleList(language))) {
+                    Content(width, height, fontScale, direction)
                 }
             }
         }
         settle()
+    }
+
+    @Composable
+    private fun Content(width: Dp, height: Dp, fontScale: Float, direction: LayoutDirection) {
+        val window = LocalWindowInfo.current.containerSize
+        val density = minOf(LocalDensity.current.density, window.width / width.value, window.height / height.value)
+        CompositionLocalProvider(LocalDensity provides Density(density, fontScale), LocalLayoutDirection provides direction) {
+            VesqenTheme {
+                Box(Modifier.width(width).height(height)) {
+                    LibraryScreen(
+                        state = LibraryUiState(musicAccess = MusicAccess.GRANTED, tracks = tracks.value),
+                        playback = PlaybackSnapshot(),
+                        onRequestMusicAccess = {}, onOpenAppSettings = {}, onOpenNotificationSettings = {},
+                        onRescan = {}, onTrackSelected = {},
+                        onPlayQueue = { queue, _ -> queued = queue.map(AudioTrack::id) },
+                        motionPolicy = VesqenMotionPolicy(reduceMotion = true),
+                        projections = projections,
+                    )
+                }
+            }
+        }
     }
 
     private fun settle() {
@@ -272,12 +298,52 @@ class LibraryLayoutUiTest {
         assertTrue("Edit order ends inside the window", edit.right <= 320.dp)
     }
 
-    /** #498: neighbouring tabs meet halfway between their labels, so neither takes the other's taps. */
-    @Test fun tabTargetsMeetWithoutOverlapping() {
+    /** #498: every tab has a 48 dp target of its own, and a tap near a shared edge picks the tab on its side. */
+    @Test fun everyTabKeepsItsOwn48DpTargetInChinese() = assertTabTargets(language = "zh-CN", allShown = true)
+
+    @Test fun everyTabKeepsItsOwn48DpTargetInARightToLeftLayout() =
+        assertTabTargets(language = "zh-CN", allShown = true, direction = LayoutDirection.Rtl)
+
+    @Test fun everyTabKeepsItsOwn48DpTargetWhereTheRowScrolls() = assertTabTargets(language = "en")
+
+    @Test fun everyTabKeepsItsOwn48DpTargetInANarrowWindowAtTwiceTheText() =
+        assertTabTargets(language = "zh-CN", width = 320.dp, fontScale = 2f)
+
+    private fun assertTabTargets(
+        language: String,
+        allShown: Boolean = false,
+        width: Dp = 360.dp,
+        fontScale: Float = 1f,
+        direction: LayoutDirection = LayoutDirection.Ltr,
+    ) {
         tracks.value = manyTracks()
-        show()
-        val tabs = LibraryBrowseMode.entries.map { bounds("vesqen.library.mode.${it.name.lowercase()}") }
-        tabs.zipWithNext { tab, next -> assertEquals(tab.right.value, next.left.value, .5f) }
-        tabs.forEach { assertTrue("A tab is ${it.right - it.left} wide", it.right - it.left >= 43.dp) }
+        show(width = width, fontScale = fontScale, language = language, direction = direction)
+        val tags = LibraryBrowseMode.entries.map { "vesqen.library.mode.${it.name.lowercase()}" }
+        val tabs = tags.map(::bounds)
+        tabs.forEachIndexed { index, tab -> assertTrue("${tags[index]} is ${tab.right - tab.left} wide", tab.right - tab.left >= 47.5.dp) }
+        tabs.zipWithNext { tab, next ->
+            if (direction == LayoutDirection.Ltr) assertEquals(tab.right.value, next.left.value, .5f)
+            else assertEquals(tab.left.value, next.right.value, .5f)
+        }
+        if (allShown) {
+            // A row that still scrolled would fade at its end and cut the last label.
+            tags.forEach { node(it).assertIsDisplayed() }
+            assertTrue("The row ends at ${tabs.last()}", tabs.last().right <= width && tabs.last().left >= 0.dp)
+        }
+        tags.forEachIndexed { index, tag ->
+            for (spot in listOf(Spot.START, Spot.MIDDLE, Spot.END)) {
+                // Away first, so the tap is what selects it.
+                node(tags[if (index == 0) 1 else 0]).performScrollTo().performClick()
+                node(tag).performScrollTo()
+                compose.waitForIdle()
+                node(tag).performTouchInput {
+                    click(Offset(when (spot) { Spot.START -> 1f; Spot.MIDDLE -> centerX; Spot.END -> right - 1f }, centerY))
+                }
+                compose.waitForIdle()
+                assertTrue("$tag tapped at $spot", compose.onAllNodes(hasTestTag(tag) and isSelected()).fetchSemanticsNodes().size == 1)
+            }
+        }
     }
+
+    private enum class Spot { START, MIDDLE, END }
 }
