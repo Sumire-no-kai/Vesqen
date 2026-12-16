@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AccountTree
@@ -57,8 +58,10 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import io.github.sumirenokai.vesqen.ui.theme.LocalVesqenColors
 import io.github.sumirenokai.vesqen.ui.theme.rememberVesqenMotionPolicy
@@ -83,6 +86,17 @@ private val CompactNavigationLabelOffset = (-6).dp
 // keep the label at that size instead of cutting off the mark, and a larger label lifts a little more.
 private const val CompactNavigationLabelMaxFontScale = 1.2f
 private val CompactNavigationLabelLift = 10.dp
+
+// The bar has room for the mark under one line of Instrument Sans: 0.97 em above the baseline, 0.25 em below.
+// Chinese and Japanese labels use the phone's own font, whose lines are about a fifth taller and would push
+// the mark out. By default Compose does not apply the line height to a single line; Tight holds taller fonts
+// to it and leaves shorter ones as they are.
+private val CompactNavigationLabelLineHeight = 1.22.em
+private val CompactNavigationLabelLineHeightStyle = LineHeightStyle(
+    alignment = LineHeightStyle.Alignment.Center,
+    trim = LineHeightStyle.Trim.Both,
+    mode = LineHeightStyle.Mode.Tight,
+)
 
 // The largest standard text size at which every label fits the rail's width on one line in all four
 // languages. Owner decision, 2026-12-16; may be adjusted later.
@@ -179,7 +193,11 @@ private fun DestinationShortBarItem(
             val fontScale = LocalDensity.current.fontScale
             val labelFontScale = minOf(fontScale, CompactNavigationLabelMaxFontScale)
             Column(
-                modifier = Modifier.offset(y = CompactNavigationLabelOffset - CompactNavigationLabelLift * (labelFontScale - 1f)),
+                modifier = Modifier
+                    .offset(y = CompactNavigationLabelOffset - CompactNavigationLabelLift * (labelFontScale - 1f))
+                    // The item leaves 20 dp below its icon, a little less than a 120 % label and its mark
+                    // need. The offset makes room for them, so the mark must not shrink to fit.
+                    .wrapContentHeight(align = Alignment.Top, unbounded = true),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(1.dp),
             ) {
@@ -188,7 +206,8 @@ private fun DestinationShortBarItem(
                     text = label,
                     style = MaterialTheme.typography.labelMedium.copy(
                         fontSize = (12 * labelScale).sp,
-                        lineHeight = (14 * labelScale).sp,
+                        lineHeight = CompactNavigationLabelLineHeight,
+                        lineHeightStyle = CompactNavigationLabelLineHeightStyle,
                         letterSpacing = 0.sp,
                         fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                     ),
