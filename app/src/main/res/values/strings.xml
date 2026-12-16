@@ -73,8 +73,6 @@
     <string name="settings_system_output">System output</string>
     <string name="settings_system_output_body">Plays through Android’s normal playback path. The system may mix and resample the audio, and the phone’s volume controls work as usual.</string>
     <string name="settings_strict_usb_output">Strict USB output</string>
-    <string name="settings_strict_usb_output_body">Uses Android’s official bit-perfect path on compatible USB DACs. Tracks that cannot play strictly but can continue are marked with the reason in Now and Chain.</string>
-    <string name="settings_strict_usb_output_body_direct">Uses Android’s official bit-perfect path where available, or sends PCM directly to the DAC. Lossy tracks and tracks that need conversion are marked. Playback pauses at a format the DAC does not support.</string>
     <string name="settings_strict_usb_output_summary">Plays to a USB DAC without system mixing or resampling. Pauses when no DAC is connected or the format is not supported.</string>
     <string name="settings_strict_usb_waiting">When playback starts, Vesqen checks whether this phone and the USB DAC support strict output.</string>
     <string name="settings_strict_usb_platform_unavailable">This phone runs Android %1$s (API %2$d), which has no official bit-perfect interface. Tap for details.</string>

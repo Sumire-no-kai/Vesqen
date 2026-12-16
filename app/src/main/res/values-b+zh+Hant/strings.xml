@@ -70,8 +70,6 @@
     <string name="settings_system_output">系統輸出</string>
     <string name="settings_system_output_body">依 Android 的一般方式播放。系統可能混音、重新取樣，手機音量照常可調。</string>
     <string name="settings_strict_usb_output">嚴格 USB 輸出</string>
-    <string name="settings_strict_usb_output_body">透過 Android 官方 bit-perfect 通路輸出至相容的 USB DAC。無法嚴格輸出但可以繼續播放的曲目，會在播放頁和鏈路頁註明原因。</string>
-    <string name="settings_strict_usb_output_body_direct">優先使用 Android 官方 bit-perfect 通路。若無法使用該通路，Vesqen 可將 PCM 直接送往 DAC。有損或需要轉換的曲目會註明。播放到 DAC 不支援的格式時暫停。</string>
     <string name="settings_strict_usb_output_summary">輸出至 USB DAC，不經系統混音和重新取樣。DAC 未連接或格式不受支援時暫停。</string>
     <string name="settings_strict_usb_waiting">開始播放時，Vesqen 會檢查這支手機和 USB DAC 能否嚴格輸出。</string>
     <string name="settings_strict_usb_platform_unavailable">這支手機執行 Android %1$s（API %2$d），系統沒有提供官方通道。輕觸查看原因。</string>

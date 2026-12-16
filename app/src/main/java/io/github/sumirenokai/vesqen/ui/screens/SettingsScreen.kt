@@ -294,9 +294,7 @@ internal fun strictUsbOutputBody(status: UsbOutputStatus): String {
                 support.apiLevel,
             )
         }
-        return stringResource(
-            if (status.directUsbAvailable) R.string.settings_strict_usb_output_body_direct else R.string.settings_strict_usb_output_body,
-        )
+        return stringResource(R.string.settings_strict_usb_output_summary)
     }
     val device = status.deviceName ?: stringResource(R.string.settings_usb_device_unknown)
     return when (status.phase) {

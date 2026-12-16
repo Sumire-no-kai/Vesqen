@@ -9,9 +9,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -116,6 +118,14 @@ class DirectUsbPresentationUiTest(private val language: String, private val larg
         compose.onNodeWithText(context.getString(R.string.usb_direct_info_path)).assertIsDisplayed()
         compose.onNodeWithText(context.getString(R.string.usb_direct_intro_body)).performScrollTo().assertIsDisplayed()
         compose.onNodeWithText(context.getString(android.R.string.ok)).assertIsDisplayed().performClick()
+    }
+
+    /** Now's output dialog describes the option it offers in the words of Settings (#496). */
+    @Test fun strictOutputThatIsOffIsDescribedLikeItsOptionInSettings() {
+        content {
+            Column { for (direct in listOf(false, true)) Text(strictUsbOutputBody(UsbOutputStatus(directUsbAvailable = direct))) }
+        }
+        compose.onAllNodesWithText(context.getString(R.string.settings_strict_usb_output_summary)).assertCountEquals(2)
     }
 
     @Test fun configuredAudioDoesNotDescribeAnOngoingTakeover() {
