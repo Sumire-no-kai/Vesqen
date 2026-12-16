@@ -89,7 +89,8 @@ fun MiniPlayer(
             .widthIn(max = MiniPlayerMaxWidth)
             .fillMaxWidth()
             .height(MiniPlayerHeight)
-            .shadow(6.dp, shape, ambientColor = colors.shadow, spotColor = colors.shadow)
+            // Low enough to stay in the 4 dp gap above the navigation; at 6 dp it darkened the bar's edge (#490).
+            .shadow(2.dp, shape, ambientColor = colors.shadow, spotColor = colors.shadow)
             .testTag("vesqen.mini-player"),
         shape = shape,
         color = MaterialTheme.colorScheme.surface,

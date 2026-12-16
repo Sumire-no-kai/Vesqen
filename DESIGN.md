@@ -78,7 +78,7 @@ components:
   mini-player:
     height: "64dp"
     rounded: "{rounded.mini-player}"
-    elevation: "6dp warm shadow, 1dp hairline"
+    elevation: "2dp warm shadow, 1dp hairline"
   compact-navigation:
     height: "56dp plus the system inset"
     backgroundColor: "{colors.paper-nav} / {colors.night-nav}"
@@ -157,7 +157,7 @@ Labels on filled Moss buttons: 6.0:1 (white on `moss-deep`), 11.4:1 (`night` on 
 
 ## Elevation and surfaces
 
-Flat paper by default. Grouping comes from one paper-raised card with a 1 dp hairline border; rows inside are separated by inset hairlines. Shadows appear only on surfaces that physically float: the mini-player (6 dp, warm), menus, dialogs and bottom sheets.
+Flat paper by default. Grouping comes from one paper-raised card with a 1 dp hairline border; rows inside are separated by inset hairlines. Shadows appear only on surfaces that physically float: the mini-player (2 dp, warm; it ends in the gap above the navigation, so the bar's edge stays clean, #490), menus, dialogs and bottom sheets.
 
 **The no-near-white-block rule.** Never place near-white fills inside a paper card or on paper to separate rows; use hairlines. A row's state shows in its label colour, not in a filled block.
 
