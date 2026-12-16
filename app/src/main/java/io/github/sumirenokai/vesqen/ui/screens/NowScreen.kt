@@ -20,6 +20,7 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.MarqueeSpacing
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
@@ -94,11 +95,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
@@ -117,6 +126,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.offset
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -1030,7 +1040,9 @@ private fun NowTrackIdentity(
             fadeIn(tween(motionPolicy.coverChangeMillis, easing = PaperEasing)) togetherWith
                 fadeOut(tween(motionPolicy.coverChangeMillis / 2))
         },
-        modifier = modifier.fillMaxWidth(),
+        // Wider than the column by the fade on each side, so a scrolling title fades in the page's
+        // margins and one that just fits keeps the whole width.
+        modifier = modifier.fillMaxWidth().extendSideways(TitleFade),
         label = "vesqen.now.identity-transition",
     ) { key ->
         val identity = shownPresentation(key, latest)
@@ -1050,7 +1062,8 @@ private fun NowTrackIdentity(
                 textAlign = TextAlign.Center,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .then(if (motionPolicy.reduceMotion) Modifier else Modifier.basicMarquee())
+                    .then(if (motionPolicy.reduceMotion) Modifier else Modifier.titleMarquee())
+                    .padding(horizontal = TitleFade)
                     .testTag("vesqen.now.title"),
             )
             val byline = listOf(identity.artist.ifBlank { stringResource(R.string.unknown_artist) }, identity.album)
@@ -1064,6 +1077,7 @@ private fun NowTrackIdentity(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(horizontal = TitleFade),
                 )
             }
             if (!isControllerReady) {
@@ -1072,11 +1086,56 @@ private fun NowTrackIdentity(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(horizontal = TitleFade),
                 )
             }
         }
     }
 }
+
+/** The fade at each end of the title's line, inside the page's 24 dp side margins. */
+private val TitleFade = VesqenSpacing.md
+
+/** From the end of a scrolling title to its next start. */
+private val TitleLoopGap = 40.dp
+
+/** How long a long title rests at its start, before the first loop and between loops. */
+private const val TITLE_REST_MILLIS = 2_500
+
+/** Lays the content out [extent] past each side of the space it is given. */
+private fun Modifier.extendSideways(extent: Dp): Modifier = layout { measurable, constraints ->
+    val extra = extent.roundToPx()
+    val placeable = measurable.measure(constraints.offset(horizontal = extra * 2))
+    layout(placeable.width - extra * 2, placeable.height) { placeable.place(-extra, 0) }
+}
+
+/**
+ * Scrolls a title that does not fit, whose own side padding is [TitleFade] (#491). At rest only that
+ * padding lies under the fade at the start, so the first character is drawn whole; glyphs fade as they
+ * leave at either end. Marquee's default gap, a third of the width, left a blank between the end and the
+ * next start, and its 1.2 s rest was too short to read the start. Each frame moves and redraws this
+ * layer only: nothing recomposes or is measured again.
+ */
+private fun Modifier.titleMarquee(): Modifier = this
+    // DstIn must clear this line only, not the page behind it.
+    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+    .drawWithCache {
+        val fade = Size(TitleFade.toPx(), size.height)
+        val end = Offset(size.width - fade.width, 0f)
+        val fadeIn = Brush.horizontalGradient(listOf(Color.Transparent, Color.Black), 0f, fade.width)
+        val fadeOut = Brush.horizontalGradient(listOf(Color.Black, Color.Transparent), end.x, size.width)
+        onDrawWithContent {
+            drawContent()
+            drawRect(fadeIn, size = fade, blendMode = BlendMode.DstIn)
+            drawRect(fadeOut, topLeft = end, size = fade, blendMode = BlendMode.DstIn)
+        }
+    }
+    .basicMarquee(
+        repeatDelayMillis = TITLE_REST_MILLIS,
+        initialDelayMillis = TITLE_REST_MILLIS,
+        // Marquee measures its gap from the padding's edges.
+        spacing = MarqueeSpacing(TitleLoopGap - TitleFade * 2),
+    )
 
 @Composable
 private fun NowTransport(
