@@ -46,6 +46,9 @@ import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.material.icons.outlined.CreateNewFolder
+import androidx.compose.material.icons.outlined.FolderOpen
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.SwapVert
@@ -75,24 +78,19 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.CreateNewFolder
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FolderOpen
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ButtonDefaults
@@ -1514,13 +1512,12 @@ private fun CollectionTrackList(
                 ) {
                     Text(scope)
                 }
-                DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                PaperMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                     listOf(false, true).forEach { choice ->
-                        DropdownMenuItem(
-                            text = { Text(stringResource(if (choice) R.string.folder_scope_continuous else R.string.folder_scope_single)) },
+                        PaperMenuItem(
+                            label = stringResource(if (choice) R.string.folder_scope_continuous else R.string.folder_scope_single),
                             onClick = { expanded = false; onFolderScopeChanged(choice) },
-                            trailingIcon = if (choice == continuous) { { Icon(Icons.Filled.Check, null) } } else null,
-                            modifier = Modifier.semantics { selected = choice == continuous },
+                            selected = choice == continuous,
                         )
                     }
                 }
@@ -1745,24 +1742,24 @@ private fun LibraryHeader(
                         enabled = sourceActionsEnabled,
                         modifier = Modifier.size(48.dp).testTag("vesqen.library.menu"),
                     ) { Icon(Icons.Filled.MoreVert, stringResource(R.string.library_actions)) }
-                    DropdownMenu(expanded = showLibraryMenu, onDismissRequest = { showLibraryMenu = false }) {
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.add_music_folder)) },
-                            leadingIcon = { Icon(Icons.Filled.CreateNewFolder, null) },
+                    PaperMenu(expanded = showLibraryMenu, onDismissRequest = { showLibraryMenu = false }) {
+                        PaperMenuItem(
+                            label = stringResource(R.string.add_music_folder),
+                            icon = Icons.Outlined.CreateNewFolder,
                             onClick = { showLibraryMenu = false; onAddLibraryFolder() },
                             modifier = Modifier.testTag("vesqen.library.add-folder"),
                         )
                         onManageSources?.let { manage ->
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.manage_music_sources)) },
-                                leadingIcon = { Icon(Icons.Filled.FolderOpen, null) },
+                            PaperMenuItem(
+                                label = stringResource(R.string.manage_music_sources),
+                                icon = Icons.Outlined.FolderOpen,
                                 onClick = { showLibraryMenu = false; manage() },
                                 modifier = Modifier.testTag("vesqen.library.manage-sources"),
                             )
                         }
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.rescan_library)) },
-                            leadingIcon = { Icon(Icons.Filled.Refresh, null) },
+                        PaperMenuItem(
+                            label = stringResource(R.string.rescan_library),
+                            icon = Icons.Outlined.Refresh,
                             onClick = { showLibraryMenu = false; onRescan() },
                             modifier = Modifier.testTag("vesqen.library.rescan"),
                         )

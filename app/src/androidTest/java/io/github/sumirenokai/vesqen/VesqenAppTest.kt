@@ -40,6 +40,7 @@ import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.hasContentDescription
@@ -2577,7 +2578,9 @@ class VesqenAppTest {
         openAdvancedChain()
         chainNode("vesqen.chain.control.settings").performScrollTo().performClick()
         composeRule.onNodeWithTag("vesqen.chain.control.units").performScrollTo().performClick()
-        composeRule.onNodeWithText(context.getString(R.string.chain_unit_display_raw)).performClick()
+        // #502: the menu marks the option in use, like the Library's sort menu.
+        composeRule.onNode(hasText(context.getString(R.string.chain_unit_display_auto)) and isSelected()).assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.chain_unit_display_raw)).assertIsNotSelected().performClick()
 
         composeRule.runOnIdle {
             assertEquals(ChainUnitDisplayMode.RAW, preferences.load().unitDisplayMode)
