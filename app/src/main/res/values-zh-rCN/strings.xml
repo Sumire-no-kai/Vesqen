@@ -537,8 +537,8 @@
     <string name="chain_idle_title">已暂停 · 以下数值来自上次播放</string>
     <string name="chain_not_played_title">已暂停 · 暂无播放数据</string>
     <string name="chain_data_out_of_date">数据已过期</string>
-    <string name="chain_dashboard_controls">仪表盘控制</string>
-    <string name="chain_customize">自定义</string>
+    <string name="chain_control_sampling">采样与单位</string>
+    <string name="chain_control_layout">指标与布局</string>
     <string name="chain_customize_title">自定义仪表盘</string>
     <string name="chain_customize_tab_metrics">指标</string>
     <string name="chain_customize_tab_layout">布局</string>
@@ -584,7 +584,6 @@
     <string name="chain_pinned_output_speaker">扬声器</string>
     <string name="chain_pinned_output_wired">有线</string>
     <string name="chain_pinned_output_bluetooth">蓝牙</string>
-    <string name="chain_pinned">已置顶</string>
     <string name="chain_pin">置顶指标</string>
     <string name="chain_reset_dashboard">重置仪表盘</string>
     <string name="chain_reset_title">重置仪表盘？</string>

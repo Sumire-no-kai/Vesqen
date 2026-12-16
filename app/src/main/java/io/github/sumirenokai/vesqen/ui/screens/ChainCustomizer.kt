@@ -876,12 +876,12 @@ private fun DragHandle(testTag: String) {
 }
 
 /** Where a lazy item sits in a paper card drawn across several items. */
-private enum class CardPart { Top, Middle, Bottom, Single }
+internal enum class CardPart { Top, Middle, Bottom, Single }
 
 /** The hairline under an item inside a card. */
-private enum class RowRule { None, Inset, Full }
+internal enum class RowRule { None, Inset, Full }
 
-private fun cardPart(first: Boolean, last: Boolean): CardPart = when {
+internal fun cardPart(first: Boolean, last: Boolean): CardPart = when {
     first && last -> CardPart.Single
     first -> CardPart.Top
     last -> CardPart.Bottom
@@ -894,7 +894,7 @@ private fun cardPart(first: Boolean, last: Boolean): CardPart = when {
  * the slice's corners (the concentric rule).
  */
 @Composable
-private fun Modifier.paperCardPart(part: CardPart, rule: RowRule): Modifier {
+internal fun Modifier.paperCardPart(part: CardPart, rule: RowRule): Modifier {
     val fill = MaterialTheme.colorScheme.surface
     val line = LocalVesqenColors.current.hairline
     val radius: Dp = VesqenRadii.surface

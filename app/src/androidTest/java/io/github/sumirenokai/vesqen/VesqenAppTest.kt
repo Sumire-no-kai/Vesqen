@@ -2841,11 +2841,13 @@ class VesqenAppTest {
             .performScrollTo().assertIsDisplayed().assertTextEquals(name)
         val results = mutableListOf<TextLayoutResult>()
         value.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(results) }
-        assertTrue("Decoder identifier must wrap using the full card width", results.single().lineCount <= maximumLines)
-        assertTrue("Decoder identifier must not be clipped", !results.single().hasVisualOverflow)
-        val card = composeRule.onNodeWithTag("vesqen.chain.metric.decoder.name").fetchSemanticsNode()
-        assertTrue("Identifier must not occupy the narrow numeric column",
-            value.fetchSemanticsNode().size.width > card.size.width * .8f)
+        assertTrue("Decoder identifier must wrap using the full row width", results.single().lineCount <= maximumLines)
+        assertTrue("Decoder identifier must not be clipped", results.single().showsWholeText())
+        // Too long to share its name's line, it starts where the name does, under it (#499).
+        val row = composeRule.onNodeWithTag("vesqen.chain.metric.decoder.name").fetchSemanticsNode()
+        val rowPadding = with(fixtureDensity) { 16.dp.toPx() }
+        assertEquals("Identifier must not occupy the narrow numeric column",
+            row.positionInRoot.x + rowPadding, value.fetchSemanticsNode().positionInRoot.x, 1f)
     }
 
     @Test
@@ -5504,7 +5506,7 @@ class VesqenAppTest {
             .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
         val layout = layouts.single()
         assertEquals("$tag must stay on one line", 1, layout.lineCount)
-        assertTrue("$tag must show the complete value", !layout.hasVisualOverflow)
+        assertTrue("$tag must show the complete value", layout.showsWholeText())
         assertTrue("$tag must align its reading with the left-aligned label", abs(layout.getLineLeft(0)) <= 1f)
     }
 

@@ -549,8 +549,8 @@
     <string name="chain_idle_title">Paused · Values from the last playback</string>
     <string name="chain_not_played_title">Paused · No playback data yet</string>
     <string name="chain_data_out_of_date">Out of date</string>
-    <string name="chain_dashboard_controls">Dashboard controls</string>
-    <string name="chain_customize">Customize</string>
+    <string name="chain_control_sampling">Sampling and units</string>
+    <string name="chain_control_layout">Metrics and layout</string>
     <string name="chain_customize_title">Customize dashboard</string>
     <string name="chain_customize_tab_metrics">Metrics</string>
     <string name="chain_customize_tab_layout">Layout</string>
@@ -596,7 +596,6 @@
     <string name="chain_pinned_output_speaker">Speaker</string>
     <string name="chain_pinned_output_wired">Wired</string>
     <string name="chain_pinned_output_bluetooth">Bluetooth</string>
-    <string name="chain_pinned">Pinned</string>
     <string name="chain_pin">Pin metric</string>
     <string name="chain_reset_dashboard">Reset dashboard</string>
     <string name="chain_reset_title">Reset dashboard?</string>
