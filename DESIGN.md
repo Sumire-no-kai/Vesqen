@@ -195,6 +195,7 @@ Flat paper by default. Grouping comes from one paper-raised card with a 1 dp hai
 - At most 560 dp wide; on wider windows it stays centred instead of stretching edge to edge.
 - Above 150 % text only the title shows; the artist is still read out by TalkBack.
 - In every language a line is no taller than one of Instrument Sans (1.22 em), so title and artist both fit up to 150 % although the system fonts behind Chinese and Japanese text have taller lines. Their baselines stay close to those of English lines.
+- When a track plays without strict output, a short notice in Amber takes the artist's place. Its negation comes early ("Not bit-perfect", 本曲未严格输出, 非 bit-perfect), so it still shows where a narrow window or large text cuts the line; Now and Chain keep the full sentence.
 - The title is one line and a title that does not fit ends in an ellipsis; it does not scroll. The full title is in Now, as in common Android players (Huawei Music, NetEase Cloud Music). Owner decision, 2026-10-29 (#143 Q13).
 - On a capsule narrower than 340 dp at 150 % text or more, Previous is left out so the title keeps room; Previous stays in Now. Owner decision, 2026-10-22 (#35).
 

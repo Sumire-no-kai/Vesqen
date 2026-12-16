@@ -39,6 +39,7 @@ import io.github.sumirenokai.vesqen.playback.UsbOutputStatus
 import io.github.sumirenokai.vesqen.ui.theme.VesqenTheme
 import java.util.Locale
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -57,6 +58,8 @@ class MiniPlayerTextUiTest {
     private data class Sample(val language: String, val title: String, val artist: String, val notStrict: Boolean = false)
 
     private var sample by mutableStateOf(Samples.first())
+    private var width by mutableStateOf(380.dp)
+    private var fontScale by mutableStateOf(1f)
 
     @Test fun bothLinesAreWholeAtDefaultText() = assertLinesAreWhole(fontScale = 1f)
 
@@ -68,15 +71,53 @@ class MiniPlayerTextUiTest {
 
     @Test fun onlyTheTitleShowsAt200PercentText() = assertLinesAreWhole(fontScale = 2f, titleOnly = true)
 
+    /**
+     * The notice says the track is not bit-perfect. Cut off before its negation it would say the opposite, so
+     * the negation shows on the narrowest window too, and the whole notice from 360 dp up.
+     */
+    @Test
+    fun theOutputNoticeNeverLosesItsNegation() {
+        showMiniPlayer()
+        for (notice in Samples.filter { it.notStrict }) for (window in listOf(320, 360, 411)) for (scale in listOf(1f, 1.3f, 1.5f)) {
+            // The capsule keeps 16 dp to each side of the window.
+            compose.runOnIdle { sample = notice; width = window.dp - 32.dp; fontScale = scale }
+            val layout = lines().last().second
+            val shown = layout.layoutInput.text.substring(0, layout.getLineEnd(0, visibleEnd = true))
+            val what = "${notice.language} at $window dp and ${(scale * 100).toInt()} % shows only \"$shown\""
+            assertTrue(what, Negations.getValue(notice.language).containsMatchIn(shown))
+            if (window >= 360) assertFalse(what, layout.isLineEllipsized(0))
+        }
+    }
+
     private fun assertLinesAreWhole(fontScale: Float, titleOnly: Boolean = false) {
+        this.fontScale = fontScale
+        showMiniPlayer()
+        Samples.forEach { current ->
+            compose.runOnIdle { sample = current }
+            compose.onNodeWithTag("vesqen.mini-player").assertHeightIsEqualTo(64.dp)
+            val lines = lines()
+            val secondLine = if (current.notStrict) notStrictText(current.language) else current.artist
+            assertEquals(
+                "The lines shown",
+                if (titleOnly) listOf(current.title) else listOf(current.title, secondLine),
+                lines.map { (_, layout) -> layout.layoutInput.text.text },
+            )
+            lines.forEach { (node, layout) -> assertLineIsWhole(current.language, node, layout) }
+            lines.zipWithNext { (title, _), (below, _) ->
+                assertTrue("$secondLine starts ${title.bottom - below.top} px above the end of the title", title.bottom <= below.top)
+            }
+        }
+    }
+
+    private fun showMiniPlayer() {
         compose.setContent {
-            key(sample) {
+            key(sample, width, fontScale) {
                 DeviceConfigurationOverride(
                     DeviceConfigurationOverride.Locales(LocaleList(sample.language)) then
                         DeviceConfigurationOverride.FontScale(fontScale),
                 ) {
                     VesqenTheme(darkTheme = false) {
-                        Box(Modifier.width(380.dp)) {
+                        Box(Modifier.width(width)) {
                             MiniPlayer(
                                 snapshot = PlaybackSnapshot(
                                     isControllerReady = true,
@@ -92,21 +133,6 @@ class MiniPlayerTextUiTest {
                         }
                     }
                 }
-            }
-        }
-        Samples.forEach { current ->
-            compose.runOnIdle { sample = current }
-            compose.onNodeWithTag("vesqen.mini-player").assertHeightIsEqualTo(64.dp)
-            val lines = lines()
-            val secondLine = if (current.notStrict) notStrictText(current.language) else current.artist
-            assertEquals(
-                "The lines shown",
-                if (titleOnly) listOf(current.title) else listOf(current.title, secondLine),
-                lines.map { (_, layout) -> layout.layoutInput.text.text },
-            )
-            lines.forEach { (node, layout) -> assertLineIsWhole(current.language, node, layout) }
-            lines.zipWithNext { (title, _), (below, _) ->
-                assertTrue("$secondLine starts ${title.bottom - below.top} px above the end of the title", title.bottom <= below.top)
             }
         }
     }
@@ -156,13 +182,19 @@ class MiniPlayerTextUiTest {
     private fun notStrictText(language: String): String {
         val configuration = Configuration(compose.activity.resources.configuration)
         configuration.setLocale(Locale.forLanguageTag(language))
-        return compose.activity.createConfigurationContext(configuration).getString(R.string.usb_track_not_strict)
+        return compose.activity.createConfigurationContext(configuration).getString(R.string.mini_player_track_not_strict)
     }
 
     private val SemanticsNode.top: Float get() = positionInRoot.y
     private val SemanticsNode.bottom: Float get() = positionInRoot.y + size.height
 
     private companion object {
+        val Negations = mapOf(
+            "en" to Regex("\\bnot\\b", RegexOption.IGNORE_CASE),
+            "zh-CN" to Regex("未"),
+            "zh-Hant" to Regex("未"),
+            "ja" to Regex("非"),
+        )
         val Samples = listOf(
             Sample("en", "Dawn Signal", "Mori"),
             Sample("zh-CN", "黎明的信号", "森林乐队"),

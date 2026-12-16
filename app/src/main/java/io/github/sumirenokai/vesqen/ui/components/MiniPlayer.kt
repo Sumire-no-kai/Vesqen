@@ -89,7 +89,7 @@ fun MiniPlayer(
     val title = snapshot.title.ifBlank { stringResource(R.string.unknown_title) }
     val artist = snapshot.artist.ifBlank { stringResource(R.string.unknown_artist) }
     val outputNotice = if (snapshot.declaration == OutputDeclaration.TRACK_NOT_STRICT) {
-        stringResource(R.string.usb_track_not_strict)
+        stringResource(R.string.mini_player_track_not_strict)
     } else null
     // B · Paper & Sound: a paper-raised capsule with an ink hairline edge and a soft warm shadow.
     // Every curve inside shares a centre with the capsule ends (32 dp in from either end): the round
