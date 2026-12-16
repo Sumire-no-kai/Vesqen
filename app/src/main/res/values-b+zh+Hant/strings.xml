@@ -322,6 +322,8 @@
     <string name="back">返回</string>
     <string name="search_local_music">搜尋本機音樂</string>
     <string name="clear_search">清除搜尋</string>
+    <string name="close_search">結束搜尋</string>
+    <string name="search_favorites">搜尋我的最愛</string>
     <string name="no_search_results">沒有符合的音樂</string>
     <string name="no_search_results_body">請嘗試其他標題、藝人或專輯。</string>
     <string name="library_load_failed_body">請重新掃描。音樂庫裡的內容沒有被改動。</string>

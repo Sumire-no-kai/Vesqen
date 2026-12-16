@@ -329,6 +329,8 @@
     <string name="back">Back</string>
     <string name="search_local_music">Search local music</string>
     <string name="clear_search">Clear search</string>
+    <string name="close_search">Close search</string>
+    <string name="search_favorites">Search favorites</string>
     <string name="no_search_results">No matching music</string>
     <string name="no_search_results_body">Try another title, artist or album.</string>
     <string name="library_load_failed_body">Try scanning again. Nothing in your library was changed.</string>
