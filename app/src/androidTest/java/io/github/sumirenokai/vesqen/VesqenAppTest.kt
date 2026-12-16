@@ -362,7 +362,7 @@ class VesqenAppTest {
         composeRule.runOnIdle { assertTrue(modes.isEmpty()) }
         composeRule.onNodeWithTag("vesqen.premium.strict-intro.open").performClick()
         composeRule.onNodeWithTag("vesqen.premium.status")
-            .assertTextEquals(context.getString(R.string.premium_status_not_charging))
+            .assertTextEquals(context.getString(R.string.settings_premium_not_charging), context.getString(R.string.premium_status_not_charging))
         composeRule.runOnIdle {
             assertEquals(listOf(UsbOutputMode.STRICT_BIT_PERFECT), modes)
             assertTrue(premium.strictIntroductionShown.value)
@@ -491,7 +491,7 @@ class VesqenAppTest {
         composeRule.onNodeWithTag("vesqen.output.open-premium").performClick()
         composeRule.onNodeWithTag("vesqen.output.failure-dialog").assertDoesNotExist()
         composeRule.onNodeWithTag("vesqen.premium.status")
-            .assertTextEquals(context.getString(R.string.premium_status_trial_ended))
+            .assertTextEquals(context.getString(R.string.settings_premium_trial_ended), context.getString(R.string.premium_status_trial_ended))
     }
 
     @Test

@@ -45,12 +45,13 @@ import io.github.sumirenokai.vesqen.premium.LicenseState
 import io.github.sumirenokai.vesqen.premium.PremiumAccess
 import io.github.sumirenokai.vesqen.premium.PremiumState
 import io.github.sumirenokai.vesqen.ui.components.PaperCard
+import io.github.sumirenokai.vesqen.ui.components.PaperDivider
 import io.github.sumirenokai.vesqen.ui.components.ScrollableDialogBody
 import io.github.sumirenokai.vesqen.ui.theme.VesqenSpacing
 
 /**
- * #119: what is free, what Pro features include, and where the trial stands. Purchase and
- * activation entries join this page with the channel work (#120, #46).
+ * #119: where the trial stands, what Pro features include, what is always free and, last, the terms
+ * (#503). Purchase and activation entries join this page with the channel work (#120, #46).
  */
 @Composable
 fun PremiumScreen(
@@ -73,24 +74,31 @@ fun PremiumScreen(
             contentPadding = PaddingValues(bottom = VesqenSpacing.xl),
         ) {
             item { SettingsDetailHeader(stringResource(R.string.settings_premium), "vesqen.premium.back", onBack) }
+            item { PremiumStatusCard(state) }
             item {
-                Column(
-                    modifier = Modifier.padding(horizontal = VesqenSpacing.lg),
-                    verticalArrangement = Arrangement.spacedBy(VesqenSpacing.sm),
-                ) {
-                    Text(
-                        text = premiumStatusSentence(state),
-                        style = MaterialTheme.typography.bodyLarge,
-                        modifier = Modifier.testTag("vesqen.premium.status"),
-                    )
-                    PremiumNote(stringResource(R.string.premium_free_features))
-                    PremiumNote(stringResource(R.string.premium_paid_features))
-                    PremiumNote(
-                        stringResource(
-                            if (state == PremiumState.NotCharging) R.string.premium_terms_not_charging else R.string.premium_terms,
-                        ),
-                    )
+                SettingsGroup(stringResource(R.string.premium_included_title), Modifier.testTag("vesqen.premium.included")) {
+                    PremiumFeatureRow(stringResource(R.string.settings_strict_usb_output))
+                    PaperDivider()
+                    PremiumFeatureRow(stringResource(R.string.premium_later_features), stringResource(R.string.premium_later_features_body))
                 }
+            }
+            item {
+                SettingsGroup(stringResource(R.string.premium_free_title), Modifier.testTag("vesqen.premium.free")) {
+                    PremiumFeatureRow(stringResource(R.string.premium_free_features))
+                }
+            }
+            // How the trial and the purchase work; with Pro features unlocked there is nothing left to say.
+            if (state != PremiumState.Unlocked) item {
+                Text(
+                    text = stringResource(
+                        if (state == PremiumState.NotCharging) R.string.premium_terms_not_charging else R.string.premium_terms,
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .padding(start = VesqenSpacing.lg + VesqenSpacing.xxs, end = VesqenSpacing.lg, top = VesqenSpacing.md)
+                        .testTag("vesqen.premium.terms"),
+                )
             }
             if (licenseAccess != null && (licenseAccess.canRedeem || activation is LicenseState.Active ||
                     activation == LicenseState.Revoked || activation == LicenseState.OtherInstallation)
@@ -99,7 +107,37 @@ fun PremiumScreen(
     }
 }
 
-/** The short value beside "Pro features" in Settings. */
+/** #503: where the trial stands, in the words of the Settings row, and what that means now. */
+@Composable
+private fun PremiumStatusCard(state: PremiumState) {
+    PaperCard(Modifier.padding(horizontal = VesqenSpacing.lg, vertical = VesqenSpacing.xs)) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .semantics(mergeDescendants = true) { heading() }
+                .testTag("vesqen.premium.status")
+                .padding(VesqenSpacing.md),
+            verticalArrangement = Arrangement.spacedBy(VesqenSpacing.xxs),
+        ) {
+            Text(premiumSettingsValue(state), style = MaterialTheme.typography.headlineMedium)
+            PremiumNote(premiumStatusSentence(state))
+        }
+    }
+}
+
+@Composable
+private fun PremiumFeatureRow(title: String, description: String? = null) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .semantics(mergeDescendants = true) {}
+            .heightIn(min = 56.dp)
+            .padding(horizontal = VesqenSpacing.md, vertical = VesqenSpacing.sm),
+        contentAlignment = Alignment.CenterStart,
+    ) { SettingsRowText(title, description) }
+}
+
+/** The short value beside "Pro features" in Settings, also the title of the page's status card. */
 @Composable
 internal fun premiumSettingsValue(state: PremiumState): String = when (state) {
     PremiumState.NotCharging -> stringResource(R.string.settings_premium_not_charging)
@@ -110,13 +148,15 @@ internal fun premiumSettingsValue(state: PremiumState): String = when (state) {
 }
 
 @Composable
-private fun premiumStatusSentence(state: PremiumState): String = when (state) {
-    PremiumState.NotCharging -> stringResource(R.string.premium_status_not_charging)
-    PremiumState.TrialNotStarted -> stringResource(R.string.premium_status_not_started)
-    is PremiumState.Trial -> pluralStringResource(R.plurals.premium_status_days_left, state.daysLeft, state.daysLeft)
-    PremiumState.TrialEnded -> stringResource(R.string.premium_status_trial_ended)
-    PremiumState.Unlocked -> stringResource(R.string.premium_status_unlocked)
-}
+private fun premiumStatusSentence(state: PremiumState): String = stringResource(
+    when (state) {
+        PremiumState.NotCharging -> R.string.premium_status_not_charging
+        PremiumState.TrialNotStarted -> R.string.premium_status_not_started
+        is PremiumState.Trial -> R.string.premium_status_trial
+        PremiumState.TrialEnded -> R.string.premium_status_trial_ended
+        PremiumState.Unlocked -> R.string.premium_status_all_available
+    },
+)
 
 /** Shown once, the first time strict USB output is turned on (#119). */
 @Composable
