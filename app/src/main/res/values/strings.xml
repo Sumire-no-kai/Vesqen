@@ -530,6 +530,7 @@
     <string name="chain_advanced_explanation">Measurements describe the observed playback path. “Measured” identifies how a value was collected; it is not bit-perfect verification.</string>
     <string name="chain_current_path">Current playback path</string>
     <string name="chain_last_path">Last playback path</string>
+    <string name="chain_path">Playback path</string>
     <string name="chain_sampling_starting">Starting observation</string>
     <string name="chain_sampling_starting_short">Collecting…</string>
     <string name="chain_sampling_starting_body">The first values will appear after the current playback session reports them.</string>
@@ -545,8 +546,9 @@
     </plurals>
     <string name="chain_live_title">Observation is live</string>
     <string name="chain_live_body">Values update only while this Chain screen is visible.</string>
-    <string name="chain_idle_title">Nothing is playing</string>
-    <string name="chain_idle_body">Some values are from the last playback. Play a track to see the live path.</string>
+    <string name="chain_idle_title">Paused · Values from the last playback</string>
+    <string name="chain_not_played_title">Paused · No playback data yet</string>
+    <string name="chain_data_out_of_date">Out of date</string>
     <string name="chain_dashboard_controls">Dashboard controls</string>
     <string name="chain_customize">Customize</string>
     <string name="chain_customize_title">Customize dashboard</string>
@@ -1009,6 +1011,7 @@
     <string name="chain_segment_app">Vesqen’s part</string>
     <string name="chain_segment_system">The system’s part</string>
     <string name="chain_segment_waiting">Waiting for data</string>
+    <string name="chain_segment_idle">Judged during playback</string>
     <string name="chain_segment_unchanged_lossless">Audio unchanged and lossless, except for a 20 ms fade-in after starting, seeking or changing format.</string>
     <string name="chain_segment_unchanged_lossy">No further changes to the audio, except for a 20 ms fade-in after starting, seeking or changing format.</string>
     <string name="chain_segment_unchanged">Audio unchanged, except for a 20 ms fade-in after starting, seeking or changing format.</string>

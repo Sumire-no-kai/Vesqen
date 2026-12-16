@@ -178,6 +178,7 @@ import io.github.sumirenokai.vesqen.ui.screens.ChainScreen
 import io.github.sumirenokai.vesqen.ui.screens.ChainSummaryMetricIds
 import io.github.sumirenokai.vesqen.ui.theme.VesqenMotionPolicy
 import io.github.sumirenokai.vesqen.ui.screens.ChainNowPlaying
+import io.github.sumirenokai.vesqen.ui.screens.ChainPageState
 import io.github.sumirenokai.vesqen.ui.theme.VesqenSpacing
 import io.github.sumirenokai.vesqen.ui.theme.VesqenTheme
 import io.github.sumirenokai.vesqen.verification.OutputVerificationRegistryState
@@ -1910,7 +1911,8 @@ class VesqenAppTest {
     @Test
     fun the_chain_labels_a_paused_track_as_paused() {
         var playback by mutableStateOf(PlaybackSnapshot(isControllerReady = true, isPlaying = true, title = "Dawn Signal"))
-        composeRule.setContent { VesqenTheme { ChainNowPlaying(playback) } }
+        // Before the first readings the line above the title says only whether the track plays (#492).
+        composeRule.setContent { VesqenTheme { ChainNowPlaying(playback, ChainPageState.SAMPLING) } }
 
         composeRule.onNodeWithText(context.getString(R.string.chain_current_playing)).assertIsDisplayed()
         composeRule.runOnIdle { playback = playback.copy(isPlaying = false, showsPauseAction = false) }
@@ -2399,7 +2401,7 @@ class VesqenAppTest {
     fun chain_labels_kept_values_as_the_last_playback_until_playback_starts() {
         // Paused, stopped by strict output or restored from the queue: the telemetry session stays open
         // for the current item while its values come from the last time it played.
-        val telemetry = FakePlaybackTelemetry(chainTelemetrySnapshot())
+        val telemetry = FakePlaybackTelemetry(playedTelemetrySnapshot())
         val playing = activePlaybackState()
         val currentState = mutableStateOf(
             playing.copy(playback = playing.playback.copy(isPlaying = false, showsPauseAction = false)),
@@ -2420,7 +2422,7 @@ class VesqenAppTest {
         chainSummaryText(R.string.chain_last_path).assertIsDisplayed()
         // Kept values are not judged as the current path.
         composeRule.onNodeWithTag("vesqen.chain.segment.app")
-            .assertTextContains(context.getString(R.string.chain_segment_waiting), substring = true)
+            .assertTextContains(context.getString(R.string.chain_segment_idle), substring = true)
 
         // No scrolling until the heading check, so the path stays composed.
         composeRule.runOnIdle { currentState.value = playing }
@@ -2430,7 +2432,7 @@ class VesqenAppTest {
                 .isNotEmpty()
         }
         composeRule.onAllNodesWithText(context.getString(R.string.chain_last_path)).assertCountEquals(0)
-        // Back at the top the notice slot is composed again, so its absence means something.
+        // Back at the top the line above the title is composed again, so its absence means something.
         composeRule.onNodeWithTag("vesqen.chain.summary-list").performScrollToIndex(0)
         composeRule.onAllNodesWithTag("vesqen.chain.idle").assertCountEquals(0)
     }
@@ -5755,6 +5757,22 @@ class VesqenAppTest {
                         observedAtEpochMs = epochMs,
                         observedAtElapsedRealtimeMs = elapsedMs,
                     ),
+                ),
+            ),
+        )
+    }
+
+    /** [chainTelemetrySnapshot] of a session that has played: its decoder is known, not only its file. */
+    private fun playedTelemetrySnapshot(): TelemetrySnapshot = chainTelemetrySnapshot().let { snapshot ->
+        snapshot.copy(
+            metrics = snapshot.metrics + TelemetryMetric(
+                id = TelemetryMetricCatalog.DECODER_NAME,
+                section = TelemetrySection.DECODER,
+                evidence = TelemetryEvidence.Measured(
+                    reading = TelemetryReading.Text("c2.android.flac.decoder"),
+                    source = TelemetryDataSource(TelemetrySourceId("test.telemetry")),
+                    observedAtEpochMs = snapshot.capturedAtEpochMs,
+                    observedAtElapsedRealtimeMs = snapshot.capturedAtElapsedRealtimeMs,
                 ),
             ),
         )

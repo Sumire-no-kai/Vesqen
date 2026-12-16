@@ -176,15 +176,16 @@ class ChainSummaryTest {
     fun the_last_playback_is_not_judged_and_pinned_metrics_wait_for_playback() {
         show(FakeAppSegmentTelemetry.snapshot(), playback = playing.copy(isPlaying = false, showsPauseAction = false))
 
-        segment(AppSegment).assertTextContains(string(R.string.chain_segment_waiting), substring = true)
-        processing().assertTextContains(string(R.string.chain_segment_waiting), substring = true)
+        segment(AppSegment).assertTextContains(string(R.string.chain_segment_idle), substring = true)
+        processing().assertTextContains(string(R.string.chain_segment_idle), substring = true)
         scrollTo("vesqen.chain.pinned")
         ChainPinnedReading.entries.forEach { reading ->
             pinned("value", reading).assertTextEquals("—")
-            pinned("detail", reading).assertTextEquals("")
-            pinned("evidence", reading).assertTextEquals("")
+            pinned("evidence", reading).assert(noText)
         }
-        // Only the notice says that nothing is playing; the cards do not repeat it.
+        // The encoding sent to Android gave its row a detail line while playing; the line stays, blank.
+        pinned("detail", ChainPinnedReading.HANDOFF).assert(noText)
+        // Only the line above the track says that nothing is playing; the cards do not repeat it.
         composeRule.onAllNodes(hasText(string(R.string.chain_idle_title)) and hasAnyAncestor(hasTestTag("vesqen.chain.pinned")))
             .assertCountEquals(0)
     }
@@ -412,7 +413,8 @@ class ChainSummaryTest {
         segment(SystemSegment).assertTextContains(string(R.string.chain_segment_bluetooth), substring = true)
         composeRule.onAllNodesWithText(string(R.string.chain_segment_bluetooth_reconnect), substring = true).assertCountEquals(0)
         scrollTo("vesqen.chain.pinned")
-        pinned("detail", ChainPinnedReading.OUTPUT).assertTextEquals("")
+        // Neither card of the row has a detail, so the row has no line for one.
+        pinned("detail", ChainPinnedReading.OUTPUT).assertDoesNotExist()
     }
 
     @Test
@@ -539,6 +541,8 @@ class ChainSummaryTest {
 
     private fun pinned(part: String, reading: ChainPinnedReading): SemanticsNodeInteraction =
         composeRule.onNodeWithTag("vesqen.chain.pinned-$part.${reading.tag}", useUnmergedTree = true)
+
+    private val noText = SemanticsMatcher.keyNotDefined(SemanticsProperties.Text)
 
     private fun reading(value: TelemetryReading): String = formatTelemetryReading(context, value)
 

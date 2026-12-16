@@ -38,7 +38,6 @@ import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.FiberManualRecord
 import androidx.compose.material.icons.filled.Functions
-import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.PushPin
@@ -130,14 +129,11 @@ import io.github.sumirenokai.vesqen.ui.chain.ChainUnitDisplayMode
 import io.github.sumirenokai.vesqen.ui.chain.DiagnosticExportFeedback
 import io.github.sumirenokai.vesqen.ui.chain.chainMetricDisplayValue
 import io.github.sumirenokai.vesqen.ui.chain.chartSummary
-import io.github.sumirenokai.vesqen.ui.chain.describesLastPlayback
 import io.github.sumirenokai.vesqen.ui.chain.effectiveTelemetryIntervalMs
 import io.github.sumirenokai.vesqen.ui.chain.elapsedChartFraction
 import io.github.sumirenokai.vesqen.ui.chain.formatTelemetryReading
 import io.github.sumirenokai.vesqen.ui.chain.formatSeconds
-import io.github.sumirenokai.vesqen.ui.chain.isTelemetrySnapshotStale
 import io.github.sumirenokai.vesqen.ui.chain.localizedTelemetryText
-import io.github.sumirenokai.vesqen.ui.chain.missingMetricCount
 import io.github.sumirenokai.vesqen.ui.chain.telemetryAgeLabel
 import io.github.sumirenokai.vesqen.ui.chain.telemetryConfidenceLabel
 import io.github.sumirenokai.vesqen.ui.chain.telemetryEvidenceAge
@@ -559,97 +555,45 @@ internal fun rememberedTelemetryReading(reading: TelemetryReading?, unitDisplayM
     }
 }
 
+/** Sampling, interrupted and out-of-date readings get a notice; every other state fits the line above the track. */
+internal fun chainNeedsNotice(observation: ChainObservationState, state: ChainPageState): Boolean =
+    observation is ChainObservationState.Failed || state == ChainPageState.SAMPLING || state == ChainPageState.OUT_OF_DATE
+
+/** What is wrong with the readings, or that the first ones are on their way; see [chainNeedsNotice]. */
 @Composable
-internal fun ChainObservationNotice(
-    state: ChainObservationState,
-    nowElapsedRealtimeMs: Long,
-    refreshInterval: TelemetryRefreshInterval,
-    powerMode: TelemetryPowerMode,
-    /** The metrics the page shows; the partial notice counts only these. */
-    shownMetricIds: Set<TelemetryMetricId>,
-    lastPlayback: Boolean,
-    onRetry: () -> Unit,
-    compact: Boolean = false,
-) {
-    val snapshot = state.lastSnapshot()
-    val isStale = snapshot?.let {
-        isTelemetrySnapshotStale(it, nowElapsedRealtimeMs, refreshInterval, powerMode)
-    } == true
-    val unavailableCount = snapshot?.let { missingMetricCount(it, shownMetricIds) } ?: 0
+internal fun ChainObservationNotice(observation: ChainObservationState, state: ChainPageState, onRetry: () -> Unit) {
+    val failed = observation is ChainObservationState.Failed
     val content = when {
-        state is ChainObservationState.Failed -> ChainNoticeContent(
+        failed -> ChainNoticeContent(
             icon = Icons.Filled.ErrorOutline,
             title = stringResource(R.string.chain_sampling_failed),
             body = stringResource(
-                if (snapshot == null) R.string.chain_sampling_failed_body else R.string.chain_sampling_failed_preserved,
+                if (observation.lastSnapshot() == null) R.string.chain_sampling_failed_body else R.string.chain_sampling_failed_preserved,
             ),
             tag = "vesqen.chain.failure",
             showRetry = true,
         )
-        state is ChainObservationState.Waiting -> ChainNoticeContent(
+        state == ChainPageState.SAMPLING -> ChainNoticeContent(
             icon = Icons.Filled.Schedule,
             title = stringResource(R.string.chain_sampling_starting),
             body = stringResource(R.string.chain_sampling_starting_body),
             tag = "vesqen.chain.loading",
             showProgress = true,
         )
-        // Before the stale and partial notices: with nothing playing, missing values are expected
-        // and the rest belong to the last playback.
-        lastPlayback -> ChainNoticeContent(
-            icon = Icons.Filled.History,
-            title = stringResource(R.string.chain_idle_title),
-            body = stringResource(R.string.chain_idle_body),
-            tag = "vesqen.chain.idle",
-        )
-        isStale -> ChainNoticeContent(
+        else -> ChainNoticeContent(
             icon = Icons.Filled.Schedule,
             title = stringResource(R.string.chain_snapshot_stale),
             body = stringResource(R.string.chain_snapshot_stale_body),
             tag = "vesqen.chain.stale",
             showRetry = true,
         )
-        unavailableCount > 0 -> ChainNoticeContent(
-            icon = Icons.AutoMirrored.Filled.HelpOutline,
-            title = stringResource(R.string.chain_partial_title),
-            body = pluralStringResource(
-                R.plurals.chain_partial_body,
-                unavailableCount,
-                unavailableCount,
-            ),
-            tag = "vesqen.chain.partial",
-            unavailableCount = unavailableCount,
-        )
-        else -> ChainNoticeContent(
-            icon = Icons.Filled.Sensors,
-            title = stringResource(R.string.chain_live_title),
-            body = stringResource(R.string.chain_live_body),
-            tag = "vesqen.chain.live",
-        )
-    }
-    if (compact && state is ChainObservationState.Content && !isStale) {
-        Row(Modifier.fillMaxWidth().heightIn(min = 32.dp).testTag(content.tag)
-            .semantics { contentDescription = content.body }, verticalAlignment = Alignment.CenterVertically) {
-            ChainLiveDot(live = content.tag == "vesqen.chain.live")
-            Spacer(Modifier.width(8.dp))
-            Text(content.title + if (content.unavailableCount > 0) " (${content.unavailableCount})" else "",
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        return
     }
     Surface(
         modifier = Modifier.fillMaxWidth().testTag(content.tag),
         shape = RoundedCornerShape(VesqenRadii.control),
-        color = if (state is ChainObservationState.Failed) {
-            MaterialTheme.colorScheme.errorContainer
-        } else {
-            MaterialTheme.colorScheme.surface
-        },
-        border = if (state is ChainObservationState.Failed) null else BorderStroke(1.dp, LocalVesqenColors.current.hairline),
-        contentColor = if (state is ChainObservationState.Failed) {
-            MaterialTheme.colorScheme.onErrorContainer
-        } else {
-            MaterialTheme.colorScheme.onSurface
-        },
+        color = if (failed) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surface,
+        border = if (failed) null else BorderStroke(1.dp, LocalVesqenColors.current.hairline),
+        contentColor = if (failed) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurface,
     ) {
         Column(
             modifier = Modifier.padding(VesqenSpacing.md),
@@ -663,11 +607,7 @@ internal fun ChainObservationNotice(
                     Text(
                         content.body,
                         style = MaterialTheme.typography.bodyMedium,
-                        color = if (state is ChainObservationState.Failed) {
-                            MaterialTheme.colorScheme.onErrorContainer
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
+                        color = if (failed) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
                 if (content.showRetry) {
@@ -691,8 +631,6 @@ private data class ChainNoticeContent(
     val tag: String,
     val showRetry: Boolean = false,
     val showProgress: Boolean = false,
-    /** Shown after the title in the compact notice; only the partial notice is about missing metrics. */
-    val unavailableCount: Int = 0,
 )
 
 @Composable
@@ -714,7 +652,9 @@ private fun ChainAdvancedLayout(
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val lastPlayback = describesLastPlayback(observationState.lastSnapshot(), playback)
+    val state = chainPageState(
+        observationState, playback, nowElapsedRealtimeMs, preferences.refreshInterval, preferences.powerMode,
+    )
     BoxWithConstraints(modifier = modifier.fillMaxSize().testTag("vesqen.chain.advanced")) {
         if (maxWidth >= 840.dp) {
             Row(
@@ -727,20 +667,13 @@ private fun ChainAdvancedLayout(
                     verticalArrangement = Arrangement.spacedBy(VesqenSpacing.md),
                 ) {
                     item { ChainDeclarationCard(playback, onUseSystemOutput = null) }
-                    item {
-                        ChainObservationNotice(
-                            state = observationState,
-                            nowElapsedRealtimeMs = nowElapsedRealtimeMs,
-                            refreshInterval = preferences.refreshInterval,
-                            powerMode = preferences.powerMode,
-                            shownMetricIds = preferences.selectedMetricIds.toSet(),
-                            lastPlayback = lastPlayback,
-                            onRetry = onRetry,
-                        )
+                    if (chainNeedsNotice(observationState, state)) {
+                        item { ChainObservationNotice(observationState, state, onRetry) }
                     }
                 }
                 ChainMetricsGrid(
                     playback = playback,
+                    state = state,
                     observationState = observationState,
                     nowElapsedRealtimeMs = nowElapsedRealtimeMs,
                     history = history,
@@ -764,6 +697,7 @@ private fun ChainAdvancedLayout(
             val columns = if (maxWidth >= 600.dp) GridCells.Fixed(2) else GridCells.Fixed(1)
             ChainMetricsGrid(
                 playback = playback,
+                state = state,
                 observationState = observationState,
                 nowElapsedRealtimeMs = nowElapsedRealtimeMs,
                 history = history,
@@ -789,6 +723,7 @@ private fun ChainAdvancedLayout(
 @Composable
 private fun ChainMetricsGrid(
     playback: PlaybackSnapshot,
+    state: ChainPageState,
     observationState: ChainObservationState,
     nowElapsedRealtimeMs: Long,
     history: ChainMetricHistoryBuffer,
@@ -808,7 +743,6 @@ private fun ChainMetricsGrid(
     modifier: Modifier = Modifier,
 ) {
     val snapshot = observationState.lastSnapshot()
-    val lastPlayback = describesLastPlayback(snapshot, playback)
     val metricMap = remember(snapshot?.metrics) { snapshot?.metrics.orEmpty().associateBy { it.id } }
     val expectedCadenceMs = effectiveTelemetryIntervalMs(
         preferences.refreshInterval,
@@ -835,19 +769,10 @@ private fun ChainMetricsGrid(
         horizontalArrangement = Arrangement.spacedBy(VesqenSpacing.md),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        item(key = "current-source", span = { GridItemSpan(maxLineSpan) }) { ChainNowPlaying(playback) }
-        if (showObservationNotice) {
-            item(key = "observation-notice", span = { GridItemSpan(maxLineSpan) }) {
-                ChainObservationNotice(
-                    state = observationState,
-                    nowElapsedRealtimeMs = nowElapsedRealtimeMs,
-                    refreshInterval = preferences.refreshInterval,
-                    powerMode = preferences.powerMode,
-                    shownMetricIds = preferences.selectedMetricIds.toSet(),
-                    lastPlayback = lastPlayback,
-                    onRetry = onRetry,
-                    compact = true,
-                )
+        item(key = "current-source", span = { GridItemSpan(maxLineSpan) }) {
+            Column(verticalArrangement = Arrangement.spacedBy(VesqenSpacing.sm)) {
+                ChainNowPlaying(playback, state, snapshot, preferences.selectedMetricIds.toSet())
+                if (showObservationNotice && chainNeedsNotice(observationState, state)) ChainObservationNotice(observationState, state, onRetry)
             }
         }
         item(span = { GridItemSpan(maxLineSpan) }) {

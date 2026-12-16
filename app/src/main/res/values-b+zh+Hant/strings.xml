@@ -519,6 +519,7 @@
     <string name="chain_advanced_explanation">這些指標描述觀測到的播放路徑。「實測」只說明數值的採集方式，不代表已通過 bit-perfect 驗證。</string>
     <string name="chain_current_path">目前的播放路徑</string>
     <string name="chain_last_path">上次播放的路徑</string>
+    <string name="chain_path">播放路徑</string>
     <string name="chain_sampling_starting">正在開始觀測</string>
     <string name="chain_sampling_starting_short">正在採集…</string>
     <string name="chain_sampling_starting_body">目前的播放工作階段回報數值後，第一批結果會顯示在這裡。</string>
@@ -533,8 +534,9 @@
     </plurals>
     <string name="chain_live_title">正在即時觀測</string>
     <string name="chain_live_body">只有在這個鏈路頁面可見時，數值才會持續更新。</string>
-    <string name="chain_idle_title">目前沒有播放</string>
-    <string name="chain_idle_body">部分數值來自上一次播放。播放後，這裡會顯示即時的播放路徑。</string>
+    <string name="chain_idle_title">已暫停 · 以下數值來自上次播放</string>
+    <string name="chain_not_played_title">已暫停 · 尚無播放資料</string>
+    <string name="chain_data_out_of_date">資料已過期</string>
     <string name="chain_dashboard_controls">儀表板控制項</string>
     <string name="chain_customize">自訂</string>
     <string name="chain_customize_title">自訂儀表板</string>
@@ -983,6 +985,7 @@
     <string name="chain_segment_app">Vesqen 這一段</string>
     <string name="chain_segment_system">系統這一段</string>
     <string name="chain_segment_waiting">等待資料</string>
+    <string name="chain_segment_idle">播放時給出結論</string>
     <string name="chain_segment_unchanged_lossless">除開始播放、定位或切換格式後的前 20 毫秒淡入外，未改動音訊，無損。</string>
     <string name="chain_segment_unchanged_lossy">除開始播放、定位或切換格式後的前 20 毫秒淡入外，未進一步改動音訊。</string>
     <string name="chain_segment_unchanged">除開始播放、定位或切換格式後的前 20 毫秒淡入外，未改動音訊。</string>
