@@ -159,6 +159,8 @@ Labels on filled Moss buttons: 6.0:1 (white on `moss-deep`), 11.4:1 (`night` on 
 
 Flat paper by default. Grouping comes from one paper-raised card with a 1 dp hairline border; rows inside are separated by inset hairlines. Shadows appear only on surfaces that physically float: the mini-player (2 dp, warm; it ends in the gap above the navigation, so the bar's edge stays clean, #490), menus, dialogs and bottom sheets.
 
+**Menus** (#502) are raised paper with a 1 dp hairline, 12 dp corners and a 2 dp shadow: the hairline draws the edge in both themes, so the shadow stays low. Items use regular body text and 20 dp outlined icons; the chosen one of several orders or modes is semibold with a trailing check and a selected state, so it never depends on colour. In one menu either every item has an icon or none has, so the labels share an edge. `PaperMenu` applies this to Now's More menu and the Library's sort menu.
+
 **The no-near-white-block rule.** Never place near-white fills inside a paper card or on paper to separate rows; use hairlines. A row's state shows in its label colour, not in a filled block.
 
 **The concentric rule.** A rounded shape inside another one shares its corner centres: inner radius = outer radius minus the inset. A control or press state flush with an edge takes the container's own corners, and a press state is clipped to the shape it belongs to, never drawn as a square box around it. Once the inset reaches the outer radius the rule no longer applies, as with a chip 18 dp inside a 16 dp card. Cards use the tokens (16 dp surface, 12 dp control); no in-between radii. Owner request, 2026-10-18.

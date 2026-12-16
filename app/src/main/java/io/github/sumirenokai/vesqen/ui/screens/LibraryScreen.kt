@@ -117,6 +117,8 @@ import io.github.sumirenokai.vesqen.ui.components.ScrollableDialogBody
 import io.github.sumirenokai.vesqen.ui.components.scrollEdgeFade
 import io.github.sumirenokai.vesqen.ui.components.LibraryAlphabetIndex
 import io.github.sumirenokai.vesqen.ui.components.LibraryTrackList
+import io.github.sumirenokai.vesqen.ui.components.PaperMenu
+import io.github.sumirenokai.vesqen.ui.components.PaperMenuItem
 import io.github.sumirenokai.vesqen.ui.components.SheetWithoutNavigationBand
 import io.github.sumirenokai.vesqen.ui.components.rememberTwinPathsPainter
 import io.github.sumirenokai.vesqen.ui.components.hairlineBelow
@@ -1055,38 +1057,31 @@ private fun LibrarySortButton(
                 contentDescription = stringResource(R.string.sort_library),
             )
         }
-        DropdownMenu(
-            expanded = showSortMenu,
-            onDismissRequest = { showSortMenu = false },
-        ) {
+        PaperMenu(expanded = showSortMenu, onDismissRequest = { showSortMenu = false }) {
             if (customOrderAvailable) {
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.custom_track_order)) },
+                PaperMenuItem(
+                    label = stringResource(R.string.custom_track_order),
                     onClick = { onCustomOrder(); showSortMenu = false },
-                    trailingIcon = if (customOrderActive) { { Icon(Icons.Filled.Check, null) } } else null,
-                    modifier = Modifier.semantics { selected = customOrderActive },
+                    selected = customOrderActive,
                 )
             }
             // The index switch is a display option, so a line sets it apart from the orders. The
             // current order gets a trailing check, which leaves every label on the same edge (#35).
             if (showAlphabetOption) {
-                DropdownMenuItem(
-                    text = { Text(stringResource(if (alphabetEnabled) R.string.hide_alphabet_index else R.string.show_alphabet_index)) },
+                PaperMenuItem(
+                    label = stringResource(if (alphabetEnabled) R.string.hide_alphabet_index else R.string.show_alphabet_index),
                     onClick = { onToggleAlphabet(); showSortMenu = false },
                 )
-                if (!manualOnly) HorizontalDivider()
+                if (!manualOnly) HorizontalDivider(color = LocalVesqenColors.current.hairline)
             }
             LibrarySortOrder.entries.filter { !manualOnly }.forEach { order ->
-                DropdownMenuItem(
-                    text = { Text(stringResource(order.labelResource())) },
+                PaperMenuItem(
+                    label = stringResource(order.labelResource()),
                     onClick = {
                         onSortOrderChanged(order)
                         showSortMenu = false
                     },
-                    trailingIcon = if (order == sortOrder && !customOrderActive) {
-                        { Icon(Icons.Filled.Check, contentDescription = null) }
-                    } else null,
-                    modifier = Modifier.semantics { selected = order == sortOrder && !customOrderActive },
+                    selected = order == sortOrder && !customOrderActive,
                 )
             }
         }
