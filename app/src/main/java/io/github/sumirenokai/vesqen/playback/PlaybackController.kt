@@ -1142,8 +1142,8 @@ internal fun PlaybackSnapshot.withPlayerPosition(
 )
 
 /**
- * Stamps when the playback and its sound began, carrying both over from [previous] while they last
- * (#492). The times are when this controller learnt of the change, never earlier than the change, so a
+ * Stamps when the entry, its playback and its sound began, carrying each over from [previous] while it
+ * lasts (#492). The times are when this controller learnt of the change, never earlier than the change, so a
  * reading taken after them was taken while the entry played. A reconnected controller cannot know what
  * happened in between and stamps anew.
  */
@@ -1161,7 +1161,16 @@ internal fun PlaybackSnapshot.withPlaybackTimes(previous: PlaybackSnapshot, nowE
         sameEntry && previous.soundingSinceElapsedRealtimeMs != null -> previous.soundingSinceElapsedRealtimeMs
         else -> nowElapsedRealtimeMs
     }
-    return copy(playbackStartedAtElapsedRealtimeMs = startedAt, soundingSinceElapsedRealtimeMs = soundingSince)
+    val entrySince = when {
+        trackId == null -> null
+        sameEntry && previous.entrySinceElapsedRealtimeMs != null -> previous.entrySinceElapsedRealtimeMs
+        else -> nowElapsedRealtimeMs
+    }
+    return copy(
+        playbackStartedAtElapsedRealtimeMs = startedAt,
+        soundingSinceElapsedRealtimeMs = soundingSince,
+        entrySinceElapsedRealtimeMs = entrySince,
+    )
 }
 
 /** A disconnected controller cannot continue to prove a service-owned strict output claim. */

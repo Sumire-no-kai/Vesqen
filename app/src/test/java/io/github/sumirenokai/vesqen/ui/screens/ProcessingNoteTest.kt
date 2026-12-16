@@ -27,7 +27,10 @@ class ProcessingNoteTest {
         listOf(listOf(measured, estimated), listOf(measured, missing), listOf(measured, null)).forEach { flags ->
             assertEquals(R.string.chain_evidence_varies, note(flags, ChainPageState.CURRENT))
             assertEquals(R.string.chain_evidence_varies, note(flags, ChainPageState.OUT_OF_DATE))
-            listOf(ChainPageState.LAST_PLAYBACK, ChainPageState.RESUMING, ChainPageState.STARTING, ChainPageState.INTERRUPTED).forEach {
+            listOf(
+                ChainPageState.LAST_PLAYBACK, ChainPageState.RESUMING, ChainPageState.STARTING, ChainPageState.INTERRUPTED,
+                ChainPageState.CHANGING, ChainPageState.CHANGING_UNPLAYED,
+            ).forEach {
                 assertNull("nothing is judged while paused or waiting", note(flags, it))
             }
         }
@@ -37,7 +40,10 @@ class ProcessingNoteTest {
     fun `flags that are all missing never differ and say unavailable only where the summary does not`() {
         listOf(listOf(missing, missing), listOf(null, null), listOf(missing, null)).forEach { flags ->
             assertNull("the verdict names the missing data", note(flags, ChainPageState.CURRENT))
-            listOf(ChainPageState.SAMPLING, ChainPageState.RESUMING, ChainPageState.STARTING, ChainPageState.INTERRUPTED).forEach {
+            listOf(
+                ChainPageState.SAMPLING, ChainPageState.RESUMING, ChainPageState.STARTING, ChainPageState.INTERRUPTED,
+                ChainPageState.CHANGING, ChainPageState.CHANGING_UNPLAYED,
+            ).forEach {
                 assertNull("the summary waits for data", note(flags, it))
             }
             listOf(ChainPageState.OUT_OF_DATE, ChainPageState.LAST_PLAYBACK, ChainPageState.NOT_PLAYED).forEach {

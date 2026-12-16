@@ -219,11 +219,8 @@ fun ChainScreen(
         preferencesRepository.save(normalized)
     }
 
-    LaunchedEffect(snapshot.trackId) {
-        history.clear()
-        observationState = ChainObservationState.Waiting
-    }
-
+    // A track change clears nothing here: the last sample says it is of another track
+    // (ChainPageState.CHANGING), and the chart history starts over with the first sample of the new one.
     LaunchedEffect(preferences.historyLength) {
         history.updateRetentionDuration(preferences.historyLength.milliseconds)
     }
@@ -550,11 +547,14 @@ internal fun rememberedTelemetryReading(reading: TelemetryReading?, unitDisplayM
     }
 }
 
-/** First readings, a broken-off observation and out-of-date readings get a notice; every other state fits the line above the track. */
+/**
+ * A broken-off observation and out-of-date readings get a notice, as they offer a retry. Every other
+ * state fits the line above the track, so nothing is pushed down or pulled up when it comes and goes.
+ */
 internal fun chainNeedsNotice(observation: ChainObservationState, state: ChainPageState): Boolean =
-    observation is ChainObservationState.Failed || state == ChainPageState.SAMPLING || state == ChainPageState.OUT_OF_DATE
+    observation is ChainObservationState.Failed || state == ChainPageState.OUT_OF_DATE
 
-/** What is wrong with the readings, or that the first ones are on their way; see [chainNeedsNotice]. */
+/** What is wrong with the readings; see [chainNeedsNotice]. */
 @Composable
 internal fun ChainObservationNotice(observation: ChainObservationState, state: ChainPageState, onRetry: () -> Unit) {
     val failed = observation is ChainObservationState.Failed
@@ -563,24 +563,20 @@ internal fun ChainObservationNotice(observation: ChainObservationState, state: C
             icon = Icons.Filled.ErrorOutline,
             title = stringResource(R.string.chain_sampling_failed),
             body = stringResource(
-                if (observation.lastSnapshot() == null) R.string.chain_sampling_failed_body else R.string.chain_sampling_failed_preserved,
+                // The readings of another track are not shown, so nothing is there to call preserved.
+                if (observation.lastSnapshot() == null || state.otherTrack) {
+                    R.string.chain_sampling_failed_body
+                } else {
+                    R.string.chain_sampling_failed_preserved
+                },
             ),
             tag = "vesqen.chain.failure",
-            showRetry = true,
-        )
-        state == ChainPageState.SAMPLING -> ChainNoticeContent(
-            icon = Icons.Filled.Schedule,
-            title = stringResource(R.string.chain_sampling_starting),
-            body = stringResource(R.string.chain_sampling_starting_body),
-            tag = "vesqen.chain.loading",
-            showProgress = true,
         )
         else -> ChainNoticeContent(
             icon = Icons.Filled.Schedule,
             title = stringResource(R.string.chain_snapshot_stale),
             body = stringResource(R.string.chain_snapshot_stale_body),
             tag = "vesqen.chain.stale",
-            showRetry = true,
         )
     }
     Surface(
@@ -605,16 +601,13 @@ internal fun ChainObservationNotice(observation: ChainObservationState, state: C
                         color = if (failed) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                if (content.showRetry) {
-                    IconButton(
-                        onClick = onRetry,
-                        modifier = Modifier.size(48.dp).testTag("vesqen.chain.retry"),
-                    ) {
-                        Icon(Icons.Filled.Refresh, stringResource(R.string.retry))
-                    }
+                IconButton(
+                    onClick = onRetry,
+                    modifier = Modifier.size(48.dp).testTag("vesqen.chain.retry"),
+                ) {
+                    Icon(Icons.Filled.Refresh, stringResource(R.string.retry))
                 }
             }
-            if (content.showProgress) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
         }
     }
 }
@@ -624,8 +617,6 @@ private data class ChainNoticeContent(
     val title: String,
     val body: String,
     val tag: String,
-    val showRetry: Boolean = false,
-    val showProgress: Boolean = false,
 )
 
 @Composable
@@ -766,8 +757,9 @@ private fun ChainMetricsList(
     ) {
         item(key = "current-source") {
             Column(Modifier.padding(bottom = VesqenSpacing.sm), verticalArrangement = Arrangement.spacedBy(VesqenSpacing.sm)) {
-                ChainNowPlaying(playback, state, snapshot, preferences.selectedMetricIds.toSet())
-                if (showObservationNotice && chainNeedsNotice(observationState, state)) ChainObservationNotice(observationState, state, onRetry)
+                val notice = chainNeedsNotice(observationState, state)
+                ChainNowPlaying(playback, state, notice, snapshot, preferences.selectedMetricIds.toSet())
+                if (showObservationNotice && notice) ChainObservationNotice(observationState, state, onRetry)
             }
         }
         item(key = "controls") {
@@ -795,6 +787,7 @@ private fun ChainMetricsList(
                             metricId = id,
                             evidence = metricMap[id]?.evidence,
                             kept = state.kept,
+                            ofOtherTrack = state.otherTrack,
                             viewMode = preferences.viewMode,
                             unitDisplayMode = preferences.unitDisplayMode,
                             nowElapsedRealtimeMs = nowElapsedRealtimeMs,
@@ -829,7 +822,8 @@ private fun ChainMetricsList(
             Column(Modifier.padding(top = VesqenSpacing.md)) {
                 ChainRecentEventsPanel(
                     events = snapshot?.recentEvents.orEmpty(),
-                    currentPlaybackSessionId = snapshot?.playbackSessionId,
+                    // While the track changes, the last sample's session is already the one before.
+                    currentPlaybackSessionId = snapshot?.playbackSessionId?.takeUnless { state.otherTrack },
                     nowElapsedRealtimeMs = nowElapsedRealtimeMs,
                 )
             }
@@ -1540,6 +1534,8 @@ private fun ChainMetricRow(
     evidence: TelemetryEvidence?,
     /** The value was not read during this playback; see [ChainPageState.kept]. */
     kept: Boolean,
+    /** The readings are another track's: they only keep the row's room, see [ChainPageState.CHANGING]. */
+    ofOtherTrack: Boolean,
     viewMode: ChainMetricViewMode,
     unitDisplayMode: ChainUnitDisplayMode,
     nowElapsedRealtimeMs: Long,
@@ -1576,80 +1572,88 @@ private fun ChainMetricRow(
             .padding(horizontal = VesqenSpacing.md, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
+        // Unscaled numbers are the long ones; they always get a line of their own.
+        val stacked = largeText || (numeric && unitDisplayMode == ChainUnitDisplayMode.RAW)
+        val valueStyle = when {
+            reading == null -> MaterialTheme.typography.bodyMedium
+            // A decoder's or device's name is long: in large text the smaller style keeps a common one
+            // on one line.
+            largeText && !numeric -> VesqenDataStyle
+            // #35: tabular digits keep the width steady; monospace spread "96  kHz" apart.
+            else -> MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum")
+        }
         ChainReadingLine(
-            // Unscaled numbers are the long ones; they always get a line of their own.
-            stacked = largeText || (numeric && unitDisplayMode == ChainUnitDisplayMode.RAW),
+            stacked = stacked,
             steady = numeric,
             label = { Text(label, style = MaterialTheme.typography.bodyMedium) },
             value = {
                 Text(
                     text = value,
-                    // #35: tabular digits keep the width steady; monospace spread "96  kHz" apart.
-                    style = when {
-                        reading == null -> MaterialTheme.typography.bodyMedium
-                        // A decoder's or device's name is long: in large text the smaller style
-                        // keeps a common one on one line.
-                        largeText && !numeric -> VesqenDataStyle
-                        else -> MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum")
-                    },
+                    style = valueStyle,
                     // Full ink is for this playback's values. The summary shows "—" instead of kept
                     // ones; here they stay readable, in grey until they are read again (#492).
                     color = if (reading != null && !kept) MaterialTheme.colorScheme.onSurface else muted,
-                    modifier = Modifier.testTag("vesqen.chain.metric-value.${metricId.value}"),
+                    modifier = Modifier.testTag("vesqen.chain.metric-value.${metricId.value}")
+                        .then(if (ofOtherTrack) Modifier.heldAs("—", valueStyle, muted, atEnd = !stacked) else Modifier),
                 )
             },
             marker = { FirstLineBox(MaterialTheme.typography.bodyMedium) { ExpandMarker(expanded) } },
         )
-        val showProvenance = viewMode != ChainMetricViewMode.COMPACT
-        if (evidence != null) {
-            // A missing value is named once, above; this line says why (#493).
-            val claim = if (evidence is TelemetryEvidence.Unavailable) {
-                telemetryEvidenceMethod(context, evidence)
+        Column(Modifier.heldBlank(ofOtherTrack), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            val showProvenance = viewMode != ChainMetricViewMode.COMPACT
+            if (evidence == null) {
+                // Not read yet: the line its evidence will take, so the first reading moves no row.
+                Text(stringResource(R.string.chain_sampling_starting_short), Modifier.heldBlank(true), style = evidenceStyle())
             } else {
-                telemetryConfidenceLabel(context, evidence)
+                // A missing value is named once, above; this line says why (#493).
+                val claim = if (evidence is TelemetryEvidence.Unavailable) {
+                    telemetryEvidenceMethod(context, evidence)
+                } else {
+                    telemetryConfidenceLabel(context, evidence)
+                }
+                val provenance = if (showProvenance && !expanded) {
+                    listOfNotNull(evidence.source?.let { telemetryEvidenceSource(context, evidence) }, telemetryEvidenceWindow(context, evidence))
+                } else {
+                    emptyList()
+                }
+                ChainEvidenceLine(evidence.confidence, (listOfNotNull(claim) + provenance).joinToString(" · "))
+                if (expanded) evidenceDetails(context, evidence, nowElapsedRealtimeMs).forEach {
+                    Text(it, style = evidenceStyle(), color = muted)
+                }
             }
-            val provenance = if (showProvenance && !expanded) {
-                listOfNotNull(evidence.source?.let { telemetryEvidenceSource(context, evidence) }, telemetryEvidenceWindow(context, evidence))
-            } else {
-                emptyList()
-            }
-            ChainEvidenceLine(evidence.confidence, (listOfNotNull(claim) + provenance).joinToString(" · "))
-            if (expanded) evidenceDetails(context, evidence, nowElapsedRealtimeMs).forEach {
-                Text(it, style = evidenceStyle(), color = muted)
-            }
-        }
-        if (showProvenance || expanded) (reading as? TelemetryReading.UsbInventory)?.let { ChainUsbInventoryDetails(it.value) }
-        if (chartDescription != null) {
-            ChainMetricChart(
-                points = history,
-                description = listOfNotNull(
-                    chartDescription,
-                    chartEvidenceSummary?.accessibilityDescription,
-                ).joinToString(" "),
-                color = MaterialTheme.colorScheme.primary,
-                expectedCadenceMs = expectedCadenceMs,
-                modifier = Modifier.testTag("vesqen.chain.chart.${metricId.value}"),
-            )
-            Text(
-                text = stringResource(
-                    R.string.chain_chart_span,
-                    telemetryHistorySpan(context, history),
-                ),
-                style = evidenceStyle(),
-                color = muted,
-            )
-            chartEvidenceSummary?.let { summary ->
-                ChainChartEvidenceSummary(
-                    summary = summary,
-                    modifier = Modifier.testTag("vesqen.chain.chart-evidence.${metricId.value}"),
+            if (showProvenance || expanded) (reading as? TelemetryReading.UsbInventory)?.let { ChainUsbInventoryDetails(it.value) }
+            if (chartDescription != null) {
+                ChainMetricChart(
+                    points = history,
+                    description = listOfNotNull(
+                        chartDescription,
+                        chartEvidenceSummary?.accessibilityDescription,
+                    ).joinToString(" "),
+                    color = MaterialTheme.colorScheme.primary,
+                    expectedCadenceMs = expectedCadenceMs,
+                    modifier = Modifier.testTag("vesqen.chain.chart.${metricId.value}"),
+                )
+                Text(
+                    text = stringResource(
+                        R.string.chain_chart_span,
+                        telemetryHistorySpan(context, history),
+                    ),
+                    style = evidenceStyle(),
+                    color = muted,
+                )
+                chartEvidenceSummary?.let { summary ->
+                    ChainChartEvidenceSummary(
+                        summary = summary,
+                        modifier = Modifier.testTag("vesqen.chain.chart-evidence.${metricId.value}"),
+                    )
+                }
+            } else if (viewMode == ChainMetricViewMode.CHART && chartableUnit != null) {
+                Text(
+                    text = stringResource(R.string.chain_chart_collecting),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = muted,
                 )
             }
-        } else if (viewMode == ChainMetricViewMode.CHART && chartableUnit != null) {
-            Text(
-                text = stringResource(R.string.chain_chart_collecting),
-                style = MaterialTheme.typography.bodySmall,
-                color = muted,
-            )
         }
     }
 }

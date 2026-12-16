@@ -11,6 +11,8 @@ import io.github.sumirenokai.vesqen.ui.chain.ChainObservationState
 import io.github.sumirenokai.vesqen.ui.chain.FakeAppSegmentTelemetry
 import io.github.sumirenokai.vesqen.ui.chain.FakeAppSegmentTelemetry.CapturedAtMs
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** #492: the page has one state, and only readings taken just now, during playback, count as current. */
@@ -109,10 +111,61 @@ class ChainPageStateTest {
         assertEquals(ChainPageState.INTERRUPTED, state(ChainObservationState.Content(session), PlaybackSnapshot(trackId = 1)))
     }
 
+    @Test
+    fun `after a track change no state is of the track before until the player is read again`() {
+        val next = playing.copy(trackId = 2, entrySinceElapsedRealtimeMs = CapturedAtMs + 10).startedAt(CapturedAtMs + 10)
+        val buffering = next.copy(isPlaying = false, showsPauseAction = true, soundingSinceElapsedRealtimeMs = null)
+        val content = ChainObservationState.Content(session)
+        assertEquals(ChainPageState.CHANGING, state(content, next))
+        assertEquals(ChainPageState.CHANGING, state(content, buffering))
+        // However long the first reading takes, the old ones never turn into this track's out-of-date ones.
+        assertEquals(ChainPageState.CHANGING, state(content, next, now = CapturedAtMs + 60_000))
+        assertEquals(ChainPageState.CURRENT, state(ChainObservationState.Content(session.takenAt(CapturedAtMs + 10)), next))
+        assertEquals("readings of the new track do age", ChainPageState.OUT_OF_DATE, state(ChainObservationState.Content(session.takenAt(CapturedAtMs + 10)), next, now = CapturedAtMs + 60_000))
+    }
+
+    @Test
+    fun `a capture that spans the change or the resume still holds the facts from before it`() {
+        val spanning = ChainObservationState.Content(
+            session.copy(capturedAtElapsedRealtimeMs = CapturedAtMs + 40, playerCapturedAtElapsedRealtimeMs = CapturedAtMs),
+        )
+        val since = CapturedAtMs + 20
+        assertEquals(ChainPageState.CHANGING, state(spanning, playing.copy(trackId = 2, entrySinceElapsedRealtimeMs = since).startedAt(since)))
+        assertEquals(ChainPageState.RESUMING, state(spanning, playing.startedAt(since)))
+    }
+
+    @Test
+    fun `a skip while paused keeps the layout of what the page showed`() {
+        val next = paused.copy(trackId = 2, entrySinceElapsedRealtimeMs = CapturedAtMs + 10)
+        assertEquals(ChainPageState.CHANGING, state(ChainObservationState.Content(session), next))
+        assertEquals(ChainPageState.CHANGING_UNPLAYED, state(ChainObservationState.Content(restored), next))
+        assertEquals(ChainPageState.NOT_PLAYED, state(ChainObservationState.Content(restored.takenAt(CapturedAtMs + 10)), next))
+    }
+
+    /** The observation has ended, so no reading of the new track will come without a retry. */
+    @Test
+    fun `a failed observation keeps its notice across a track change, without the old readings`() {
+        val next = playing.copy(trackId = 2, entrySinceElapsedRealtimeMs = CapturedAtMs + 10).startedAt(CapturedAtMs + 10)
+        val failed = ChainObservationState.Failed(session)
+        val state = state(failed, next)
+        assertEquals(ChainPageState.CHANGING, state)
+        assertTrue(chainNeedsNotice(failed, state))
+    }
+
+    @Test
+    fun `only states that need a retry put a notice on the page`() {
+        ChainPageState.entries.forEach { state ->
+            assertEquals(state.name, state == ChainPageState.OUT_OF_DATE, chainNeedsNotice(ChainObservationState.Content(session), state))
+        }
+        assertFalse("the first readings", chainNeedsNotice(ChainObservationState.Waiting, ChainPageState.SAMPLING))
+        assertTrue(chainNeedsNotice(ChainObservationState.Failed(null), ChainPageState.SAMPLING))
+    }
+
     private fun PlaybackSnapshot.startedAt(elapsedRealtimeMs: Long?) =
         copy(playbackStartedAtElapsedRealtimeMs = elapsedRealtimeMs, soundingSinceElapsedRealtimeMs = elapsedRealtimeMs)
 
-    private fun TelemetrySnapshot.takenAt(elapsedRealtimeMs: Long) = copy(capturedAtElapsedRealtimeMs = elapsedRealtimeMs)
+    private fun TelemetrySnapshot.takenAt(elapsedRealtimeMs: Long) =
+        copy(capturedAtElapsedRealtimeMs = elapsedRealtimeMs, playerCapturedAtElapsedRealtimeMs = elapsedRealtimeMs)
 
     private fun state(
         observation: ChainObservationState,

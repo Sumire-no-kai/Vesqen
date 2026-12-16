@@ -1911,8 +1911,8 @@ class VesqenAppTest {
     @Test
     fun the_chain_labels_a_paused_track_as_paused() {
         var playback by mutableStateOf(PlaybackSnapshot(isControllerReady = true, isPlaying = true, title = "Dawn Signal"))
-        // Before the first readings the line above the title says only whether the track plays (#492).
-        composeRule.setContent { VesqenTheme { ChainNowPlaying(playback, ChainPageState.SAMPLING) } }
+        // Beside a notice the line above the title says only whether the track plays (#492).
+        composeRule.setContent { VesqenTheme { ChainNowPlaying(playback, ChainPageState.OUT_OF_DATE, notice = true) } }
 
         composeRule.onNodeWithText(context.getString(R.string.chain_current_playing)).assertIsDisplayed()
         composeRule.runOnIdle { playback = playback.copy(isPlaying = false, showsPauseAction = false) }

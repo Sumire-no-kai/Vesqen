@@ -155,6 +155,8 @@ data class PlaybackSnapshot(
     val playbackStartedAtElapsedRealtimeMs: Long? = null,
     /** Monotonic time the sound last came on, as after buffering too; null while there is none. */
     val soundingSinceElapsedRealtimeMs: Long? = null,
+    /** Monotonic time the current entry became current; readings from before it are another entry's. */
+    val entrySinceElapsedRealtimeMs: Long? = null,
 ) {
     init {
         require(isControllerReady || !canSetUsbOutputMode) {

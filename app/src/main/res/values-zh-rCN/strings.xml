@@ -520,9 +520,7 @@
     <string name="chain_current_path">当前播放路径</string>
     <string name="chain_last_path">上次播放的路径</string>
     <string name="chain_path">播放路径</string>
-    <string name="chain_sampling_starting">正在开始观测</string>
     <string name="chain_sampling_starting_short">正在采集…</string>
-    <string name="chain_sampling_starting_body">当前播放会话报告数值后，首批结果会显示在这里。</string>
     <string name="chain_sampling_failed">观测已中断</string>
     <string name="chain_sampling_failed_body">暂无遥测快照。请在播放过程中重试。</string>
     <string name="chain_sampling_failed_preserved">最后一次快照已保留并标记为过期。请重试以恢复观测。</string>

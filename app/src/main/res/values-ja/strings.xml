@@ -520,9 +520,7 @@
     <string name="chain_current_path">現在の再生経路</string>
     <string name="chain_last_path">前回の再生経路</string>
     <string name="chain_path">再生経路</string>
-    <string name="chain_sampling_starting">観測を開始中</string>
     <string name="chain_sampling_starting_short">収集中…</string>
-    <string name="chain_sampling_starting_body">現在の再生セッションからデータを取得すると、ここに値が表示されます。</string>
     <string name="chain_sampling_failed">観測が中断されました</string>
     <string name="chain_sampling_failed_body">テレメトリのスナップショットはまだありません。再生中にもう一度試してください。</string>
     <string name="chain_sampling_failed_preserved">最後に取得したスナップショットを、古いデータであることを示して表示しています。再試行すると観測を再開します。</string>

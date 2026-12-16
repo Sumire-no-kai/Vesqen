@@ -28,6 +28,7 @@ import io.github.sumirenokai.vesqen.telemetry.TelemetryEvidence
 import io.github.sumirenokai.vesqen.telemetry.TelemetryMetricCatalog as Metrics
 import io.github.sumirenokai.vesqen.telemetry.TelemetryPowerMode
 import io.github.sumirenokai.vesqen.telemetry.TelemetryRefreshInterval
+import io.github.sumirenokai.vesqen.telemetry.TelemetrySnapshot
 import io.github.sumirenokai.vesqen.telemetry.TelemetryUnavailableReason
 import io.github.sumirenokai.vesqen.ui.chain.ChainObservationState
 import io.github.sumirenokai.vesqen.ui.chain.ChainUnitDisplayMode
@@ -116,7 +117,7 @@ class ChainPageStateUiTest {
             scrollToTop()
         }
 
-        composeRule.runOnIdle { observation = ChainObservationState.Content(session.copy(capturedAtElapsedRealtimeMs = CapturedAtMs + 60)) }
+        composeRule.runOnIdle { observation = ChainObservationState.Content(session.takenAt(CapturedAtMs + 60)) }
 
         composeRule.onNodeWithTag("vesqen.chain.live").assertExists()
         composeRule.onNodeWithText(cadence()).assertExists()
@@ -138,7 +139,7 @@ class ChainPageStateUiTest {
             assertEquals(placesWhilePaused, places())
         }
 
-        composeRule.runOnIdle { observation = ChainObservationState.Content(session.copy(capturedAtElapsedRealtimeMs = CapturedAtMs + 60)) }
+        composeRule.runOnIdle { observation = ChainObservationState.Content(session.takenAt(CapturedAtMs + 60)) }
         composeRule.onNodeWithTag("vesqen.chain.live").assertExists()
         assertEquals("the title stays", placesWhilePaused.getValue("vesqen.chain.current-source"), places().getValue("vesqen.chain.current-source"))
     }
@@ -236,23 +237,42 @@ class ChainPageStateUiTest {
     }
 
     @Test
-    fun sampling_says_collecting_and_shows_no_values() {
+    fun a_page_that_opens_says_collecting_above_the_track_and_its_first_readings_move_nothing() {
         observation = ChainObservationState.Waiting
         show()
 
-        composeRule.onNodeWithTag("vesqen.chain.loading").assertExists()
-        scrollTo("vesqen.chain.pinned")
-        composeRule.onAllNodesWithText(cadence()).assertCountEquals(0)
-        composeRule.onNodeWithTag("vesqen.chain.pinned-evidence.source", useUnmergedTree = true)
-            .assertTextContains(string(R.string.chain_sampling_starting_short))
+        composeRule.onNodeWithTag("vesqen.chain.awaiting").assertTextContains(string(R.string.chain_sampling_starting_short))
+        assertNothingLive()
+        val placesWhileWaiting = places()
+        ChainPinnedReading.entries.forEach { composeRule.onNodeWithTag("vesqen.chain.pinned-value.${it.tag}", useUnmergedTree = true).assertTextEquals("—") }
         scrollTo("vesqen.chain.path")
         composeRule.onNodeWithText(string(R.string.chain_path)).assertExists()
+
+        composeRule.runOnIdle { observation = ChainObservationState.Content(session) }
+
+        assertEquals(placesWhileWaiting, places())
+        composeRule.onNodeWithTag("vesqen.chain.live").assertExists()
+    }
+
+    @Test
+    fun a_failed_observation_keeps_its_retry_across_a_track_change_and_drops_the_old_readings() {
+        observation = ChainObservationState.Failed(session)
+        show()
+        composeRule.onNodeWithText(string(R.string.chain_sampling_failed_preserved)).assertExists()
+
+        composeRule.runOnIdle { playback = playing.copy(trackId = 2, entrySinceElapsedRealtimeMs = CapturedAtMs + 50).soundingSince(CapturedAtMs + 50) }
+
+        composeRule.onNodeWithText(string(R.string.chain_sampling_failed_body)).assertExists()
+        composeRule.onNodeWithTag("vesqen.chain.retry").assertExists()
+        assertNothingLive()
+        scrollTo("vesqen.chain.pinned")
+        ChainPinnedReading.entries.forEach { composeRule.onNodeWithTag("vesqen.chain.pinned-value.${it.tag}", useUnmergedTree = true).assertTextEquals("—") }
     }
 
     private fun assertNothingLive() {
         composeRule.onAllNodesWithTag("vesqen.chain.live").assertCountEquals(0)
         composeRule.onAllNodesWithTag("vesqen.chain.partial").assertCountEquals(0)
-        composeRule.onAllNodesWithTag("vesqen.chain.loading").assertCountEquals(0)
+        composeRule.onAllNodesWithTag("vesqen.chain.stale").assertCountEquals(0)
         composeRule.onAllNodesWithText(cadence()).assertCountEquals(0)
         composeRule.onAllNodesWithText(string(R.string.chain_current_path)).assertCountEquals(0)
     }
@@ -268,6 +288,9 @@ class ChainPageStateUiTest {
     private fun scrollToTop() {
         composeRule.onNodeWithTag("vesqen.chain.summary-list").performScrollToIndex(0)
     }
+
+    private fun TelemetrySnapshot.takenAt(elapsedRealtimeMs: Long) =
+        copy(capturedAtElapsedRealtimeMs = elapsedRealtimeMs, playerCapturedAtElapsedRealtimeMs = elapsedRealtimeMs)
 
     private fun PlaybackSnapshot.soundingSince(elapsedRealtimeMs: Long?) =
         copy(playbackStartedAtElapsedRealtimeMs = elapsedRealtimeMs, soundingSinceElapsedRealtimeMs = elapsedRealtimeMs)

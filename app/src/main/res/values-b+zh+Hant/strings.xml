@@ -520,9 +520,7 @@
     <string name="chain_current_path">目前的播放路徑</string>
     <string name="chain_last_path">上次播放的路徑</string>
     <string name="chain_path">播放路徑</string>
-    <string name="chain_sampling_starting">正在開始觀測</string>
     <string name="chain_sampling_starting_short">正在採集…</string>
-    <string name="chain_sampling_starting_body">目前的播放工作階段回報數值後，第一批結果會顯示在這裡。</string>
     <string name="chain_sampling_failed">觀測已中斷</string>
     <string name="chain_sampling_failed_body">目前還沒有遙測快照。請在播放時重試。</string>
     <string name="chain_sampling_failed_preserved">最後一次快照已保留並標為過期。請重試以恢復觀測。</string>

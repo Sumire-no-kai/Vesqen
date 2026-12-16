@@ -73,9 +73,12 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.text
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
@@ -275,15 +278,30 @@ internal enum class ChainPageState {
 
     /** Play was pressed, but the readings are still those of [NOT_PLAYED]. */
     STARTING,
+
+    /**
+     * The track has changed and the readings are still the one before's. They give the page its
+     * layout, so nothing moves until the first reading, and no value of them is shown.
+     */
+    CHANGING,
+
+    /** [CHANGING] while paused, after a track that had not played: the cards were as in [NOT_PLAYED]. */
+    CHANGING_UNPLAYED,
     ;
 
     val paused: Boolean get() = this == LAST_PLAYBACK || this == NOT_PLAYED
 
     /** The readings were not taken during this playback, so no value of them may pass for its own. */
-    val kept: Boolean get() = paused || this == RESUMING || this == STARTING
+    val kept: Boolean get() = paused || this == RESUMING || this == STARTING || otherTrack
 
-    /** No playback of this session has left a reading. */
-    val unplayed: Boolean get() = this == NOT_PLAYED || this == STARTING
+    /** No playback of this session has left a reading, so the cards are the label and "—". */
+    val unplayed: Boolean get() = this == NOT_PLAYED || this == STARTING || this == CHANGING_UNPLAYED
+
+    /** The readings are the track's before this one. */
+    val otherTrack: Boolean get() = this == CHANGING || this == CHANGING_UNPLAYED
+
+    /** Over in about one refresh interval, so what the page withholds meanwhile keeps its room. */
+    val passing: Boolean get() = this == INTERRUPTED || otherTrack
 }
 
 /** Facts only a playback leaves behind. A restored queue knows its file's format, but none of these. */
@@ -306,8 +324,11 @@ internal fun chainPageState(
     val played = snapshot.metrics.any { it.id in PlaybackEvidenceIds && it.evidence.reading != null }
     // A sample taken while paused stays young enough for a moment after Play, and a page that opens may
     // first get a replay of one, so its age alone does not tell which playback it belongs to.
-    fun takenSince(elapsedRealtimeMs: Long?) = elapsedRealtimeMs != null && snapshot.capturedAtElapsedRealtimeMs >= elapsedRealtimeMs
+    fun takenSince(elapsedRealtimeMs: Long?) =
+        elapsedRealtimeMs != null && snapshot.playerCapturedAtElapsedRealtimeMs >= elapsedRealtimeMs
     return when {
+        playback.entrySinceElapsedRealtimeMs != null && !takenSince(playback.entrySinceElapsedRealtimeMs) ->
+            if (played || playback.showsPauseAction) ChainPageState.CHANGING else ChainPageState.CHANGING_UNPLAYED
         describesLastPlayback(snapshot, playback) && !playback.showsPauseAction ->
             if (played) ChainPageState.LAST_PLAYBACK else ChainPageState.NOT_PLAYED
         observation is ChainObservationState.Failed ||
@@ -361,8 +382,9 @@ internal fun ChainSummaryScreen(
             // list that is not scrolled, out of sight.
             item(key = "current-source") {
                 Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
-                    if (chainNeedsNotice(observationState, state)) ChainObservationNotice(observationState, state, onRetry)
-                    ChainNowPlaying(playback, state, telemetry, remember(metrics) { chainSummaryShownMetricIds(metrics) })
+                    val notice = chainNeedsNotice(observationState, state)
+                    if (notice) ChainObservationNotice(observationState, state, onRetry)
+                    ChainNowPlaying(playback, state, notice, telemetry, remember(metrics) { chainSummaryShownMetricIds(metrics) })
                 }
             }
             item(key = "output-status") { ChainDeclarationCard(playback, onUseSystemOutput) }
@@ -405,12 +427,14 @@ internal fun ChainSummaryScreen(
 /**
  * Current track, shared by the summary and the advanced dashboard. The line above its title is the
  * page's one statement about playback and the readings (#492), and it stays in place when playback
- * pauses or resumes. A page that needs a notice ([chainNeedsNotice]) says only whether the track plays.
+ * pauses, resumes or moves to another track. Beside a [notice] ([chainNeedsNotice]) it says only
+ * whether the track plays.
  */
 @Composable
 internal fun ChainNowPlaying(
     playback: PlaybackSnapshot,
     state: ChainPageState,
+    notice: Boolean,
     snapshot: TelemetrySnapshot? = null,
     /** The metrics the page shows; the partial state counts only these. */
     shownMetricIds: Set<TelemetryMetricId> = emptySet(),
@@ -439,11 +463,19 @@ internal fun ChainNowPlaying(
             // In the same place, so resuming never moves the page: a notice would push it down.
             ChainPageState.INTERRUPTED, ChainPageState.RESUMING, ChainPageState.STARTING ->
                 ChainStatusLine(stringResource(R.string.chain_sampling_starting_short), tag = "vesqen.chain.awaiting")
-            ChainPageState.SAMPLING, ChainPageState.OUT_OF_DATE -> Text(
-                text = stringResource(if (playback.showsPauseAction) R.string.chain_current_playing else R.string.paused),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            ChainPageState.SAMPLING, ChainPageState.CHANGING, ChainPageState.CHANGING_UNPLAYED, ChainPageState.OUT_OF_DATE ->
+                if (notice) {
+                    Text(
+                        text = stringResource(if (playback.showsPauseAction) R.string.chain_current_playing else R.string.paused),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else {
+                    ChainStatusLine(
+                        stringResource(if (playback.showsPauseAction) R.string.chain_sampling_starting_short else R.string.paused),
+                        tag = "vesqen.chain.awaiting",
+                    )
+                }
         }
         Text(
             text = playback.title.ifBlank { stringResource(R.string.unknown_title) },
@@ -577,6 +609,7 @@ private fun ChainPath(
             ChainSegmentLabel(
                 title = stringResource(R.string.chain_segment_app),
                 body = appSegmentVerdict(assessment, state),
+                held = state.passing,
                 tag = "vesqen.chain.segment.app",
                 hairline = hairline,
             )
@@ -587,9 +620,11 @@ private fun ChainPath(
                     ChainSegmentLabel(
                         title = stringResource(R.string.chain_segment_system),
                         body = systemSegmentText(assessment, metrics),
+                        held = state.passing,
                         tag = "vesqen.chain.segment.system",
                         hairline = hairline,
-                        footer = if (assessment != null && outputRoute(metrics)?.kind == OutputRouteKind.BLUETOOTH &&
+                        // The permission is the phone's, not the track's, so its button outlasts a track change.
+                        footer = if ((assessment != null || state.passing && playback.showsPauseAction) && outputRoute(metrics)?.kind == OutputRouteKind.BLUETOOTH &&
                             bluetoothCodecNeedsPermission(codec)
                         ) {
                             { BluetoothCodecPermissionButton() }
@@ -634,11 +669,12 @@ private val StationInset = 8.dp
 /** Wide enough for the longest short label in every language, and it grows with the text. */
 private val FactLabelWidth = 96.sp
 
-/** A segment heading on the rail: no node, just the line passing beside it. */
+/** A segment heading on the rail: no node, just the line passing beside it. [held] as for [ChainClaim]. */
 @Composable
 private fun ChainSegmentLabel(
     title: String,
     body: String?,
+    held: Boolean,
     tag: String,
     hairline: Color,
     footer: (@Composable () -> Unit)? = null,
@@ -655,10 +691,23 @@ private fun ChainSegmentLabel(
         Spacer(Modifier.width(RailWidth))
         Column(Modifier.weight(1f).padding(bottom = VesqenSpacing.sm), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(text = title, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            body?.let { Text(text = it, style = MaterialTheme.typography.bodyMedium) }
+            ChainClaim(body, held, MaterialTheme.typography.bodyMedium)
             footer?.invoke()
         }
     }
+}
+
+/**
+ * A line the page may state only about current readings. While [held], the line stated before keeps its
+ * room, with [text] in it or nothing, so the path does not move for the moment it has to wait.
+ */
+@Composable
+private fun ChainClaim(text: String?, held: Boolean, style: TextStyle, color: Color = MaterialTheme.colorScheme.onSurface) {
+    // Not state: it only remembers what this place last laid out.
+    val stated = remember { arrayOfNulls<String>(1) }
+    if (!held) stated[0] = text
+    val laidOut = (if (held) stated[0] else null) ?: text ?: return
+    Text(laidOut, if (laidOut == text) Modifier else Modifier.heldAs(text.orEmpty(), style, color), color = color, style = style)
 }
 
 /**
@@ -742,7 +791,7 @@ private fun ChainStationRow(
                             text = stringResource(it),
                             style = evidenceStyle(),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.testTag("vesqen.chain.station-evidence.${station.tag}"),
+                            modifier = Modifier.testTag("vesqen.chain.station-evidence.${station.tag}").heldBlank(state.otherTrack),
                         )
                     }
                 }
@@ -754,9 +803,9 @@ private fun ChainStationRow(
                 ChainProcessingFact(assessment, state, metrics, unitDisplayMode, sharedConfidence, nowElapsedRealtimeMs, expanded)
             } else {
                 facts.forEach { id ->
-                    ChainFact(id, metrics[id]?.evidence, unitDisplayMode, sharedConfidence, nowElapsedRealtimeMs, expanded)
+                    ChainFact(id, metrics[id]?.evidence, state.otherTrack, unitDisplayMode, sharedConfidence, nowElapsedRealtimeMs, expanded)
                 }
-                if (station == ChainStation.SOURCE) DsdConversionNote(metrics)
+                if (station == ChainStation.SOURCE) DsdConversionNote(metrics, Modifier.heldBlank(state.otherTrack))
             }
         }
     }
@@ -822,7 +871,7 @@ private fun pathFactLabel(id: TelemetryMetricId): Int = when (id) {
  * processing station counts the conversion as a change. Shown only while the conversion is measured.
  */
 @Composable
-private fun DsdConversionNote(metrics: Map<TelemetryMetricId, TelemetryMetric>) {
+private fun DsdConversionNote(metrics: Map<TelemetryMetricId, TelemetryMetric>, modifier: Modifier = Modifier) {
     val converted = (metrics[Metrics.PROCESSING_DSD_CONVERSION_ACTIVE]?.evidence?.reading as? TelemetryReading.Flag)?.value
     if (converted != true) return
     val rate = (metrics[Metrics.SOURCE_SAMPLE_RATE]?.evidence?.reading as? TelemetryReading.Integer)?.value
@@ -830,18 +879,19 @@ private fun DsdConversionNote(metrics: Map<TelemetryMetricId, TelemetryMetric>) 
         text = stringResource(R.string.chain_dsd_converted, dsdRateLabel(rate)),
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.testTag("vesqen.chain.source.dsd-converted"),
+        modifier = modifier.testTag("vesqen.chain.source.dsd-converted"),
     )
 }
 
 /**
  * One fact: its short label beside its value, or above it when the text is large. A missing value
- * says "Unavailable" once, with the reason under it.
+ * says "Unavailable" once, with the reason under it. A value [ofOtherTrack] only keeps its room.
  */
 @Composable
 private fun ChainFact(
     id: TelemetryMetricId,
     evidence: TelemetryEvidence?,
+    ofOtherTrack: Boolean,
     unitDisplayMode: ChainUnitDisplayMode,
     sharedConfidence: Int?,
     nowElapsedRealtimeMs: Long,
@@ -849,6 +899,7 @@ private fun ChainFact(
 ) {
     val context = LocalContext.current
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val valueStyle = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum")
     ChainFactLayout(
         modifier = Modifier.fillMaxWidth().testTag("vesqen.chain.core.${id.value}"),
         label = { Text(stringResource(pathFactLabel(id)), style = MaterialTheme.typography.bodySmall, color = muted) },
@@ -859,13 +910,14 @@ private fun ChainFact(
                 } else {
                     rememberedTelemetryReading(evidence.reading, unitDisplayMode)
                 },
-                style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
+                style = valueStyle,
                 color = if (evidence?.reading == null) muted else MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.testTag("vesqen.chain.core-value.${id.value}"),
+                modifier = Modifier.testTag("vesqen.chain.core-value.${id.value}")
+                    .then(if (ofOtherTrack) Modifier.heldAs("—", valueStyle, muted) else Modifier),
             )
         },
         below = {
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Column(Modifier.heldBlank(ofOtherTrack), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 evidenceNote(context, evidence, sharedConfidence)?.let {
                     Text(it, Modifier.testTag("vesqen.chain.core-evidence.${id.value}"), style = evidenceStyle(), color = muted)
                 }
@@ -941,11 +993,10 @@ private fun ChainProcessingFact(
         checks.all { it.status == AppSegmentStatus.UNCHANGED } -> stringResource(R.string.chain_processing_none)
         else -> stringResource(R.string.chain_segment_unknown, segmentReasonText(checks))
     }
-    Text(summary, style = MaterialTheme.typography.bodyMedium)
-    processingNote(ProcessingFlags.map { metrics[it.second]?.evidence }, sharedConfidence, state)?.let {
-        Text(stringResource(it), style = evidenceStyle(), color = muted)
-    }
-    if (expanded) {
+    ChainClaim(summary, state.passing, MaterialTheme.typography.bodyMedium)
+    val note = processingNote(ProcessingFlags.map { metrics[it.second]?.evidence }, sharedConfidence, state)
+    ChainClaim(note?.let { stringResource(it) }, state.passing, evidenceStyle(), muted)
+    if (expanded) Column(Modifier.heldBlank(state.otherTrack), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         ProcessingFlags.map { it.second }.groupBy { id ->
             metrics[id]?.evidence?.let { evidence ->
                 listOfNotNull(evidenceNote(context, evidence, sharedConfidence)) + evidenceDetails(context, evidence, nowElapsedRealtimeMs)
@@ -1133,7 +1184,12 @@ private fun ChainPinnedMetrics(
             Column(verticalArrangement = Arrangement.spacedBy(VesqenSpacing.sm)) {
                 ChainPinnedReading.entries.chunked(columns).forEach { row ->
                     val contents = row.map { pinnedContent(context, it, metrics, playback.usbOutputStatus, unitDisplayMode) }
-                    val detailLine = !state.unplayed && contents.any { it.detail != null }
+                    // Before the first reading the row keeps room for the details it nearly always has.
+                    val detailLine = if (state == ChainPageState.SAMPLING) {
+                        ChainPinnedReading.SOURCE in row || ChainPinnedReading.HANDOFF in row
+                    } else {
+                        !state.unplayed && contents.any { it.detail != null }
+                    }
                     Row(horizontalArrangement = Arrangement.spacedBy(VesqenSpacing.sm)) {
                         row.zip(contents) { reading, content ->
                             ChainPinnedCard(reading, content, state, detailLine, Modifier.weight(1f))
@@ -1324,11 +1380,11 @@ private fun ChainPinnedCard(
                 style = MaterialTheme.typography.bodySmall,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.testTag("vesqen.chain.pinned-detail.${reading.tag}").heldBlank(state.kept),
+                modifier = Modifier.testTag("vesqen.chain.pinned-detail.${reading.tag}").heldBlank(state.kept || state == ChainPageState.SAMPLING),
             )
             if (!state.unplayed) Text(
                 text = when {
-                    read.isEmpty() || state == ChainPageState.SAMPLING -> stringResource(R.string.chain_sampling_starting_short)
+                    read.isEmpty() -> stringResource(R.string.chain_sampling_starting_short)
                     // The weakest fact shown decides; one the card leaves out (an MP3 has no bit depth) does not.
                     else -> telemetryConfidenceLabel(
                         context,
@@ -1339,7 +1395,7 @@ private fun ChainPinnedCard(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.testTag("vesqen.chain.pinned-evidence.${reading.tag}").heldBlank(state.kept),
+                modifier = Modifier.testTag("vesqen.chain.pinned-evidence.${reading.tag}").heldBlank(state.kept || state == ChainPageState.SAMPLING),
             )
         }
     }
@@ -1349,7 +1405,21 @@ private fun ChainPinnedCard(
  * Neither draws nor announces the line, but leaves it laid out. An empty string would not hold the
  * height: Chinese and Japanese text stands about 3 dp taller than an empty line of the same style.
  */
-private fun Modifier.heldBlank(blank: Boolean): Modifier = if (blank) drawWithContent {}.clearAndSetSemantics {} else this
+internal fun Modifier.heldBlank(blank: Boolean): Modifier = if (blank) drawWithContent {}.clearAndSetSemantics {} else this
+
+/**
+ * Leaves the text laid out but draws and announces [placeholder] instead, at the end of its line when
+ * [atEnd]. Drawn rather than set as text, because another text would change the size and move the page.
+ */
+@Composable
+internal fun Modifier.heldAs(placeholder: String, style: TextStyle, color: Color, atEnd: Boolean = false): Modifier {
+    val measurer = rememberTextMeasurer(cacheSize = 1)
+    val drawn = remember(measurer, placeholder, style, color) { measurer.measure(placeholder, style.copy(color = color), softWrap = false) }
+    return clearAndSetSemantics { text = AnnotatedString(placeholder) }.drawWithContent {
+        val right = atEnd != (layoutDirection == LayoutDirection.Rtl)
+        drawText(drawn, topLeft = Offset(if (right) size.width - drawn.size.width else 0f, 0f))
+    }
+}
 
 /**
  * B §5: confidence and age at 12 sp. The theme's labelSmall is the eyebrow style, whose wide

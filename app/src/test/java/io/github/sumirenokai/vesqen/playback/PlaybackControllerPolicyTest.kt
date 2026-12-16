@@ -148,6 +148,22 @@ class PlaybackControllerPolicyTest {
         assertEquals(40L, playing.copy(queueEntryId = "c").withPlaybackTimes(playing, 40).playbackStartedAtElapsedRealtimeMs)
     }
 
+    /** Pausing, resuming and buffering stay within an entry; only another entry starts its time anew (#492). */
+    @Test
+    fun `an entry keeps its time until another one becomes current, playing or paused`() {
+        val paused = PlaybackSnapshot(isControllerReady = true, trackId = 1, queueEntryId = "a")
+        var last = PlaybackSnapshot()
+        fun since(next: PlaybackSnapshot, at: Long) = next.withPlaybackTimes(last, at).also { last = it }.entrySinceElapsedRealtimeMs
+
+        assertEquals(10L, since(paused, 10))
+        assertEquals(10L, since(paused.copy(isPlaying = true, showsPauseAction = true), 20))
+        assertEquals(10L, since(paused, 30))
+        assertEquals("a skip while paused", 40L, since(paused.copy(trackId = 2, queueEntryId = "b"), 40))
+        assertEquals("the same track, queued twice", 50L, since(paused.copy(trackId = 2, queueEntryId = "c"), 50))
+        assertNull("an empty queue", since(PlaybackSnapshot(isControllerReady = true), 60))
+        assertEquals(70L, since(paused, 70))
+    }
+
     @Test
     fun `controller disconnect revokes active strict output declaration`() {
         val active = UsbOutputStatus(
