@@ -66,7 +66,6 @@
     <string name="destination_chain">鏈路</string>
     <string name="destination_settings">設定</string>
     <string name="settings_playback_output">播放輸出</string>
-    <string name="settings_audio_proof">音訊證據</string>
     <string name="settings_application">應用程式資訊</string>
     <string name="settings_system_output">系統輸出</string>
     <string name="settings_system_output_body">依 Android 的一般方式播放。系統可能混音、重新取樣，手機音量照常可調。</string>
@@ -174,7 +173,7 @@
     <string name="settings_device_report">匯出裝置報告</string>
     <string name="settings_library">音樂庫</string>
     <string name="settings_full_scan">掃描整個儲存空間</string>
-    <string name="settings_full_scan_body">在手機儲存空間、記憶卡和 USB 隨身碟中尋找音樂，不需要逐一加入資料夾。</string>
+    <string name="settings_full_scan_body">在手機、記憶卡和 USB 隨身碟中尋找音樂。</string>
     <string name="settings_full_scan_scanning">正在掃描整個儲存空間…</string>
     <string name="settings_full_scan_permission_off">所有檔案存取權已關閉。重新允許之前，掃描找到的曲目不會顯示。</string>
     <string name="settings_full_scan_storage_permission_off">儲存空間存取權限已關閉。重新允許之前，掃描找到的曲目不會顯示。</string>
@@ -192,7 +191,7 @@
     <string name="full_scan_turn_off">關閉</string>
     <string name="full_scan_settings_unavailable">無法開啟系統設定。</string>
     <string name="settings_artist_split">藝人拆分</string>
-    <string name="settings_artist_split_body">「藝人」頁會將多位藝人合寫的標籤分開顯示。音樂檔案中的標籤不會變更。</string>
+    <string name="settings_artist_split_body">在「藝人」頁分開列出合寫的藝人，不變更音樂檔案。</string>
     <string name="settings_artist_separators">分隔符號</string>
     <string name="settings_artist_separators_body">以空格分隔。含字母的分隔符號（例如 feat.）僅在前後均有空格時拆分。</string>
     <string name="settings_artist_kept_names">不拆分的名稱</string>
@@ -448,7 +447,7 @@
     <string name="playback_problem_notification_unplayable">Android 無法解碼或輸出這首曲目，播放已暫停。</string>
     <string name="playback_problem_channel">播放問題</string>
     <string name="settings_skip_unplayable_title">自動略過無法解碼的曲目</string>
-    <string name="settings_skip_unplayable_body">Android 無法解碼或輸出某首曲目時，跳到下一首能播放的曲目。關閉時，播放會在該曲目處暫停並說明原因。</string>
+    <string name="settings_skip_unplayable_body">無法解碼或輸出時跳到下一首可播放的曲目。關閉時暫停並說明原因。</string>
     <string name="settings_audio_output">音訊輸出</string>
     <string name="settings_dsd_gain_group">DSD 增益</string>
     <string name="settings_dsd_gain">增加增益</string>

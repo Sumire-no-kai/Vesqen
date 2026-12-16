@@ -1170,7 +1170,7 @@ class VesqenAppTest {
         composeRule.onNodeWithTag("vesqen.nav.settings").performClick()
         listOf(
             "vesqen.settings.section.playback-output",
-            "vesqen.settings.section.audio-proof",
+            "vesqen.settings.playback-chain",
             "vesqen.settings.section.updates",
             "vesqen.settings.section.application",
             "vesqen.settings.privacy-policy",

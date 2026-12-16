@@ -66,7 +66,6 @@
     <string name="destination_chain">経路</string>
     <string name="destination_settings">設定</string>
     <string name="settings_playback_output">再生出力</string>
-    <string name="settings_audio_proof">オーディオの検証</string>
     <string name="settings_application">アプリ</string>
     <string name="settings_system_output">システム出力</string>
     <string name="settings_system_output_body">Android の通常の再生経路を使います。システム側でミキシングやリサンプリングが行われることがあり、端末の音量も通常どおり調節できます。</string>
@@ -174,7 +173,7 @@
     <string name="settings_device_report">デバイスレポートを書き出す</string>
     <string name="settings_library">ライブラリ</string>
     <string name="settings_full_scan">ストレージ全体をスキャン</string>
-    <string name="settings_full_scan_body">スマートフォンのストレージ、メモリーカード、USB ドライブから音楽を探します。フォルダを一つずつ追加する必要はありません。</string>
+    <string name="settings_full_scan_body">スマートフォン、メモリーカード、USB ドライブから音楽を探します。</string>
     <string name="settings_full_scan_scanning">ストレージ全体をスキャン中…</string>
     <string name="settings_full_scan_permission_off">すべてのファイルへのアクセスがオフになっています。再び許可するまで、このスキャンで見つかった曲は表示されません。</string>
     <string name="settings_full_scan_storage_permission_off">ストレージへのアクセスがオフになっています。再び許可するまで、このスキャンで見つかった曲は表示されません。</string>
@@ -192,7 +191,7 @@
     <string name="full_scan_turn_off">オフにする</string>
     <string name="full_scan_settings_unavailable">システム設定を開けませんでした。</string>
     <string name="settings_artist_split">アーティストの分割</string>
-    <string name="settings_artist_split_body">「アーティスト」ページで、複数のアーティストをまとめて記載したタグを分けて表示します。音楽ファイルのタグは変更しません。</string>
+    <string name="settings_artist_split_body">「アーティスト」ページで、連名のアーティストを分けて表示します。音楽ファイルは変更しません。</string>
     <string name="settings_artist_separators">区切り文字</string>
     <string name="settings_artist_separators_body">スペースで区切って入力します。英字を含む区切り文字（feat. など）は、前後にスペースがある場合にのみ分割します。</string>
     <string name="settings_artist_kept_names">分割しない名前</string>
@@ -448,7 +447,7 @@
     <string name="playback_problem_notification_unplayable">Android がこの曲をデコードまたは出力できなかったため、再生を一時停止しました。</string>
     <string name="playback_problem_channel">再生の問題</string>
     <string name="settings_skip_unplayable_title">デコードできない曲を自動でスキップ</string>
-    <string name="settings_skip_unplayable_body">Android が曲をデコードまたは出力できないときは、再生できる次の曲に進みます。オフのときは、その曲で一時停止して理由を表示します。</string>
+    <string name="settings_skip_unplayable_body">デコードや出力に失敗すると次の再生可能な曲に進みます。オフのときは一時停止して理由を示します。</string>
     <string name="settings_audio_output">オーディオ出力</string>
     <string name="settings_dsd_gain_group">DSD ゲイン</string>
     <string name="settings_dsd_gain">ゲインを加える</string>

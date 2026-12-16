@@ -75,8 +75,7 @@ import io.github.sumirenokai.vesqen.verification.OutputVerificationRegistryState
 
 /**
  * B · Paper & Sound settings (#35): sans group titles over paper-raised cards with hairline rows,
- * without slogans, per-group subtitles or icon tiles. The group order follows PRD F14; Library (#168)
- * follows Audio proof.
+ * without slogans, per-group subtitles or icon tiles. The group order follows PRD F14.
  */
 @Composable
 fun SettingsScreen(
@@ -130,20 +129,15 @@ fun SettingsScreen(
                         PaperDivider()
                         SettingsPremiumRow(premiumAccess, onOpenPremium)
                     }
-                    SettingsSkipUnplayableRow()
-                }
-            }
-            item {
-                SettingsGroup(
-                    title = stringResource(R.string.settings_audio_proof),
-                    modifier = Modifier.testTag("vesqen.settings.section.audio-proof"),
-                ) {
+                    PaperDivider()
+                    // #495: the evidence for this output; a group of its own held only this row.
                     SettingsRow(
                         title = stringResource(R.string.settings_playback_chain),
                         description = stringResource(R.string.settings_playback_chain_body),
                         onClick = onOpenPlaybackChain,
                         modifier = Modifier.testTag("vesqen.settings.playback-chain"),
                     )
+                    SettingsSkipUnplayableRow()
                 }
             }
             item {
