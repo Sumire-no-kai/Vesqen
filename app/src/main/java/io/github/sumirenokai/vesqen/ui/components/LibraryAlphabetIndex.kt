@@ -80,11 +80,12 @@ internal fun LibraryAlphabetIndex(sections: Map<String, Int>, listState: LazyLis
     var touched by remember { mutableStateOf(false) }
     BoxWithConstraints(modifier.fillMaxHeight(), contentAlignment = Alignment.Center) {
         if (maxHeight < 420.dp || density.fontScale > 1.2f || touchExploration) {
-            // A 48 dp button leaves no room for the default 12 dp side padding around "A-Z".
+            // 48 dp wide up to 130 % text. Above that it widens, so "A-Z" never comes closer to the edge of
+            // the screen than the letters of the strip do.
             TextButton(
                 onClick = { showPicker = true },
-                modifier = Modifier.size(48.dp).semantics { contentDescription = jumpLabel },
-                contentPadding = PaddingValues(0.dp),
+                modifier = Modifier.widthIn(min = 48.dp).height(48.dp).semantics { contentDescription = jumpLabel },
+                contentPadding = PaddingValues(horizontal = VesqenSpacing.xs),
             ) { Text("A-Z", maxLines = 1, softWrap = false) }
         } else {
             // #35: a slim strip along the edge, like the system contacts index. Drags are
