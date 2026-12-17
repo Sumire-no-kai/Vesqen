@@ -4,8 +4,9 @@ import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import io.github.sumirenokai.vesqen.R
+import io.github.sumirenokai.vesqen.library.formatKilohertz
+import io.github.sumirenokai.vesqen.library.kilohertz
 import io.github.sumirenokai.vesqen.playback.UsbOutputStatus
-import java.math.BigDecimal
 
 /** A string resource and its arguments, chosen without a Context so the choice can be tested. */
 internal data class StringSpec(@StringRes val id: Int, val args: List<Any> = emptyList())
@@ -101,9 +102,6 @@ internal fun directUsbStateSpec(status: UsbOutputStatus): StringSpec? = when (st
     else -> null
 }
 
-/** "44.1 kHz", "48 kHz": the rate as written on a DAC, without trailing zeros. */
-internal fun formatKilohertz(rateHz: Int): String = "${kilohertz(rateHz)} kHz"
-
 private fun IntProgression.offers(rate: Int): Boolean = rate in first..last && (rate - first) % step == 0
 
 private fun IntProgression.formatRates(separator: String): String = when {
@@ -113,8 +111,6 @@ private fun IntProgression.formatRates(separator: String): String = when {
     // Show the interval without expanding an arbitrarily large clock range.
     else -> listOf(formatKilohertz(first), formatKilohertz(first + step), "…", formatKilohertz(last)).joinToString(separator)
 }
-
-private fun kilohertz(rateHz: Int): String = BigDecimal(rateHz).movePointLeft(3).stripTrailingZeros().toPlainString()
 
 /** The format Vesqen's own output sends, such as "48 kHz / 24-bit", or null before a plan exists. */
 @Composable

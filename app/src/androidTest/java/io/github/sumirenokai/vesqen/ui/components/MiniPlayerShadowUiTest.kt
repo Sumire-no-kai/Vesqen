@@ -50,7 +50,8 @@ class MiniPlayerShadowUiTest {
         val pixels = image.toPixelMap()
         val dp = image.height / 160f
         fun light(belowCapsule: Float) = pixels[image.width / 2, ((100 + belowCapsule) * dp).toInt()].luminance()
-        val plain = light(50f)
+        // Past the shadow, and above the gesture bar, where some phones paint a band of their own into the window.
+        val plain = light(30f)
         // Just under the line at the top of the bar, 4 dp below the capsule.
         val darkening = (plain - light(5.5f)) / plain
         assertTrue("The shadow darkens the top of the navigation by ${(darkening * 100).toInt()} %", darkening < .08f)

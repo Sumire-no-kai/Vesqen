@@ -1,6 +1,7 @@
 package io.github.sumirenokai.vesqen.playback
 
 import android.os.Bundle
+import io.github.sumirenokai.vesqen.library.formatKilohertz
 import java.util.concurrent.CopyOnWriteArraySet
 
 internal const val OFFICIAL_USB_ACTIVE = "strict_usb.active"
@@ -66,7 +67,7 @@ data class AudioFormatSummary(
     }
 
     val displayName: String
-        get() = "${sampleRateHz / 1_000f} kHz · $encoding · $channelCount ch"
+        get() = "${formatKilohertz(sampleRateHz)} · $encoding · $channelCount ch"
 }
 
 /** Stable public USB identity. Serial numbers and usbfs paths are deliberately excluded. */

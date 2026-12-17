@@ -52,6 +52,7 @@ import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.sumirenokai.vesqen.R
+import io.github.sumirenokai.vesqen.library.formatKilohertz
 import io.github.sumirenokai.vesqen.ui.theme.rememberVesqenMotionPolicy
 import io.github.sumirenokai.vesqen.library.AudioTrack
 import io.github.sumirenokai.vesqen.library.TrackFullInfo
@@ -325,7 +326,7 @@ private fun TrackFacts(track: AudioTrack, lyrics: TrackLyrics?) {
     val audio = buildList {
         track.codec.takeIf(String::isNotBlank)?.let { add(stringResource(R.string.detail_format) to it) }
         track.sampleRateHz?.takeIf { it > 0 }?.let {
-            add(stringResource(R.string.detail_sample_rate) to stringResource(R.string.sample_rate_value, it / 1_000f))
+            add(stringResource(R.string.detail_sample_rate) to formatKilohertz(it))
         }
         track.bitDepth?.takeIf { it > 0 }?.let {
             add(stringResource(R.string.detail_bit_depth) to stringResource(R.string.bit_depth_value, it))

@@ -8,9 +8,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Text
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -18,15 +20,17 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
-import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertContentDescriptionEquals
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -36,6 +40,7 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.sumirenokai.vesqen.R
@@ -59,8 +64,8 @@ class LibraryAlphabetIndexTest {
     }
 
     /** Tall enough, at the default font size and without touch exploration, for the strip. */
-    private fun setIndex() = compose.setContent {
-        VesqenTheme(darkTheme = false) {
+    private fun setIndex(fontScale: Float = 1f) = compose.setContent {
+        CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) { VesqenTheme(darkTheme = false) {
             listState = rememberLazyListState()
             Row(Modifier.size(360.dp, 640.dp)) {
                 LazyColumn(Modifier.weight(1f), state = listState) {
@@ -68,7 +73,7 @@ class LibraryAlphabetIndexTest {
                 }
                 LibraryAlphabetIndex(sections = mapOf("A" to 0, "M" to 50), listState = listState)
             }
-        }
+        } }
     }
 
     @Test
@@ -127,5 +132,15 @@ class LibraryAlphabetIndexTest {
         compose.waitForIdle()
         assertEquals(50, listState.firstVisibleItemIndex)
         compose.onNodeWithText(jump).assertDoesNotExist()
+    }
+
+    /** The button had a fixed width, so at 200 % text "A-Z" ended 2 dp from the edge of the screen. */
+    @Test
+    fun theButtonKeepsItsTextClearOfTheEdgeAtLargeText() {
+        setIndex(fontScale = 2f)
+        val button = compose.onNodeWithContentDescription(jump).getUnclippedBoundsInRoot()
+        val text = compose.onNodeWithText("A-Z", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        assertTrue("The button is ${button.right - button.left} wide", button.right - button.left >= 47.5.dp)
+        assertTrue("$text leaves room in $button", button.right - text.right >= 7.5.dp && text.left - button.left >= 7.5.dp)
     }
 }

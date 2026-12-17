@@ -23,6 +23,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.sumirenokai.vesqen.library.LibraryScanProgress
@@ -1926,6 +1927,16 @@ private fun LibraryHeader(
     }
 }
 
+/** One line at default text; at large text it wraps, balanced, so the last line never holds one character. */
+@Composable
+private fun NoticeTitle(title: String, modifier: Modifier = Modifier) {
+    Text(
+        text = title,
+        style = MaterialTheme.typography.bodyMedium.copy(lineBreak = LineBreak.Heading),
+        modifier = modifier.padding(vertical = VesqenSpacing.xs),
+    )
+}
+
 @Composable
 private fun DeviceMusicAccessNotice(
     denied: Boolean,
@@ -1962,13 +1973,7 @@ private fun DeviceMusicAccessNotice(
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Spacer(Modifier.width(VesqenSpacing.xs))
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.bodyMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
+                NoticeTitle(title, Modifier.weight(1f))
                 TextButton(
                     onClick = if (denied) onOpenAppSettings else onRequestMusicAccess,
                     modifier = Modifier
@@ -2559,13 +2564,7 @@ private fun NotificationNotice(onOpenNotificationSettings: () -> Unit) {
                     modifier = Modifier.size(20.dp),
                 )
                 Spacer(Modifier.width(VesqenSpacing.xs))
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.bodyMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
+                NoticeTitle(title, Modifier.weight(1f))
                 TextButton(
                     onClick = onOpenNotificationSettings,
                     modifier = Modifier

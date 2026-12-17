@@ -1,5 +1,6 @@
 package io.github.sumirenokai.vesqen.ui.screens
 
+import android.content.res.Configuration
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.height
@@ -12,6 +13,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.DeviceConfigurationOverride
 import androidx.compose.ui.test.Locales
 import androidx.compose.ui.test.assertContentDescriptionEquals
@@ -21,9 +23,11 @@ import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -34,8 +38,10 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.intl.LocaleList
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
@@ -49,7 +55,9 @@ import io.github.sumirenokai.vesqen.ui.LibraryUiState
 import io.github.sumirenokai.vesqen.ui.MusicAccess
 import io.github.sumirenokai.vesqen.ui.theme.VesqenMotionPolicy
 import io.github.sumirenokai.vesqen.ui.theme.VesqenTheme
+import java.util.Locale
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -60,7 +68,10 @@ class LibraryLayoutUiTest {
 
     private val tracks = mutableStateOf(emptyList<AudioTrack>())
     private val projections = LibraryProjections()
+    private var musicAccess = MusicAccess.GRANTED
+    private var notificationsAllowed = true
     private var queued = emptyList<Long>()
+    private var playback = PlaybackSnapshot()
 
     private fun show(
         width: Dp = 360.dp,
@@ -87,8 +98,8 @@ class LibraryLayoutUiTest {
             VesqenTheme {
                 Box(Modifier.width(width).height(height)) {
                     LibraryScreen(
-                        state = LibraryUiState(musicAccess = MusicAccess.GRANTED, tracks = tracks.value),
-                        playback = PlaybackSnapshot(),
+                        state = LibraryUiState(musicAccess = musicAccess, notificationsAllowed = notificationsAllowed, tracks = tracks.value),
+                        playback = playback,
                         onRequestMusicAccess = {}, onOpenAppSettings = {}, onOpenNotificationSettings = {},
                         onRescan = {}, onTrackSelected = {},
                         onPlayQueue = { queue, _ -> queued = queue.map(AudioTrack::id) },
@@ -342,6 +353,39 @@ class LibraryLayoutUiTest {
                 compose.waitForIdle()
                 assertTrue("$tag tapped at $spot", compose.onAllNodes(hasTestTag(tag) and isSelected()).fetchSemanticsNodes().size == 1)
             }
+        }
+    }
+
+    /** At 200 % text the notice about device music lost its last character in Chinese. */
+    @Test fun theNoticesAreWholeAtTwiceTheTextInChinese() = assertNoticesAreWhole("zh-CN")
+
+    @Test fun theNoticesAreWholeAtTwiceTheTextInJapanese() = assertNoticesAreWhole("ja")
+
+    @Test fun theNoticesAreWholeAtTwiceTheTextInEnglish() = assertNoticesAreWhole("en")
+
+    private fun assertNoticesAreWhole(language: String) {
+        tracks.value = manyTracks()
+        musicAccess = MusicAccess.NEEDS_PERMISSION
+        notificationsAllowed = false
+        playback = PlaybackSnapshot(isControllerReady = true, trackId = 1, title = "Track 001")
+        show(height = 800.dp, fontScale = 2f, language = language)
+        val localized = compose.activity.createConfigurationContext(
+            Configuration(compose.activity.resources.configuration).apply { setLocale(Locale.forLanguageTag(language)) },
+        )
+        for ((notice, text) in listOf(
+            "vesqen.library.music-access-notice" to R.string.device_music_access_compact,
+            "vesqen.library.notifications-notice" to R.string.notifications_disabled_compact,
+        )) {
+            val title = localized.getString(text)
+            val layouts = mutableListOf<TextLayoutResult>()
+            compose.onNode(hasText(title) and hasAnyAncestor(hasTestTag(notice)), useUnmergedTree = true).assertIsDisplayed()
+                .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+            val layout = layouts.single()
+            val last = layout.lineCount - 1
+            assertFalse("$title ends in an ellipsis", layout.isLineEllipsized(last))
+            assertEquals("$title is drawn to its end", title.length, layout.getLineEnd(last, visibleEnd = true))
+            assertFalse("$title is cut off", layout.didOverflowHeight)
+            if (last > 0) assertTrue("The last line of $title holds one character", title.length - layout.getLineStart(last) > 1)
         }
     }
 

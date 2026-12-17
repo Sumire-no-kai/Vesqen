@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.sumirenokai.vesqen.R
+import io.github.sumirenokai.vesqen.library.formatKilohertz
 import io.github.sumirenokai.vesqen.playback.DsdConversion
 import io.github.sumirenokai.vesqen.playback.DsdConversionSettings
 import io.github.sumirenokai.vesqen.playback.DsdOutputRateMode
