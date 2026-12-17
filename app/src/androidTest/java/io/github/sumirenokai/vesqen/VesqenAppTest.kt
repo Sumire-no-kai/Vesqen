@@ -776,10 +776,11 @@ class VesqenAppTest {
         val searchBounds = composeRule.onNodeWithTag("vesqen.library.search")
             .fetchSemanticsNode()
             .boundsInRoot
+        // The field takes the title's row (#497), so it comes before the notices.
         assertTrue(
             "Compact library controls must retain vertical separation",
-            musicAccessBounds.bottom <= notificationsBounds.top &&
-                notificationsBounds.bottom <= searchBounds.top,
+            searchBounds.bottom <= musicAccessBounds.top &&
+                musicAccessBounds.bottom <= notificationsBounds.top,
         )
 
         composeRule.onNodeWithTag("vesqen.permission.request").performClick()
@@ -868,8 +869,8 @@ class VesqenAppTest {
         )
         assertTrue(
             "Large-font library controls must stay in reading order without overlap",
-            musicAccessBounds.bottom <= notificationsBounds.top &&
-                notificationsBounds.bottom <= searchBounds.top,
+            searchBounds.bottom <= musicAccessBounds.top &&
+                musicAccessBounds.bottom <= notificationsBounds.top,
         )
     }
 
@@ -1102,20 +1103,28 @@ class VesqenAppTest {
      */
     @Test
     fun library_tabs_bring_the_chosen_tab_into_view_with_its_margin() {
-        render(grantedState(tracks = sampleTracks), containerWidth = 360.dp, containerHeight = 720.dp)
+        // 320 dp: the six labels need to scroll in every language (#498).
+        render(grantedState(tracks = sampleTracks), containerWidth = 320.dp, containerHeight = 720.dp)
         fun tab(name: String) = composeRule.onNodeWithTag("vesqen.library.mode.$name")
 
         tab("playlists").performSemanticsAction(SemanticsActions.OnClick)
         tab("playlists").assertIsSelected()
-        val playlists = tab("playlists").getUnclippedBoundsInRoot()
-        assertEquals("Playlists keeps the 24 dp margin on the right", (360.dp - 24.dp).value, playlists.right.value, .5f)
+        val playlists = libraryTabLabelBounds("playlists")
+        assertEquals("Playlists keeps the 24 dp margin on the right", (320.dp - 24.dp).value, playlists.right.value, 1f)
 
         // A tap on the part of Songs still showing, as a person would make it.
         tab("songs").performSemanticsAction(SemanticsActions.OnClick)
         tab("songs").assertIsSelected()
-        val songs = tab("songs").getUnclippedBoundsInRoot()
-        assertEquals("Songs keeps the 24 dp margin on the left", 24f, songs.left.value, .5f)
+        val songs = libraryTabLabelBounds("songs")
+        assertEquals("Songs keeps the 24 dp margin on the left", 24f, songs.left.value, 1f)
     }
+
+    /** The label inside a tab; the tab itself reaches half the gap past it on both sides (#498). */
+    private fun libraryTabLabelBounds(name: String) = composeRule.onNode(
+        hasAnyAncestor(hasTestTag("vesqen.library.mode.$name")) and
+            SemanticsMatcher.keyIsDefined(SemanticsProperties.Text),
+        useUnmergedTree = true,
+    ).getUnclippedBoundsInRoot()
 
     /**
      * #416 L-7: the scroll counts from the start edge, which is the right one in a right-to-left
@@ -1125,7 +1134,7 @@ class VesqenAppTest {
     @Test
     fun library_tabs_bring_the_chosen_tab_into_view_with_its_margin_right_to_left() {
         render(
-            grantedState(tracks = sampleTracks), containerWidth = 360.dp, containerHeight = 720.dp,
+            grantedState(tracks = sampleTracks), containerWidth = 320.dp, containerHeight = 720.dp,
             layoutDirection = LayoutDirection.Rtl,
         )
         fun tab(name: String) = composeRule.onNodeWithTag("vesqen.library.mode.$name")
@@ -1133,21 +1142,21 @@ class VesqenAppTest {
         tab("songs").assertIsSelected()
         assertEquals(
             "Songs opens at the start, 24 dp from the right",
-            (360.dp - 24.dp).value, tab("songs").getUnclippedBoundsInRoot().right.value, .5f,
+            (320.dp - 24.dp).value, libraryTabLabelBounds("songs").right.value, 1f,
         )
 
         tab("playlists").performSemanticsAction(SemanticsActions.OnClick)
         tab("playlists").assertIsSelected()
         assertEquals(
             "Playlists keeps the 24 dp margin on the left",
-            24f, tab("playlists").getUnclippedBoundsInRoot().left.value, .5f,
+            24f, libraryTabLabelBounds("playlists").left.value, 1f,
         )
 
         tab("songs").performSemanticsAction(SemanticsActions.OnClick)
         tab("songs").assertIsSelected()
         assertEquals(
             "Songs keeps the 24 dp margin on the right",
-            (360.dp - 24.dp).value, tab("songs").getUnclippedBoundsInRoot().right.value, .5f,
+            (320.dp - 24.dp).value, libraryTabLabelBounds("songs").right.value, 1f,
         )
     }
 
@@ -5109,6 +5118,7 @@ class VesqenAppTest {
     fun the_queue_title_stays_whole_beside_or_above_clear_queue() {
         var width by mutableStateOf(272.dp)
         var fontScale by mutableStateOf(2f)
+        var songCount by mutableStateOf(0)
         lateinit var shownDensity: Density
         composeRule.setContent {
             val density = LocalDensity.current
@@ -5117,7 +5127,9 @@ class VesqenAppTest {
             shownDensity = Density(minOf(density.density, windowWidth / width.value), fontScale)
             CompositionLocalProvider(LocalDensity provides shownDensity) {
                 VesqenTheme {
-                    Box(Modifier.width(width)) { QueueSheetHeader(clearEnabled = true, onClearQueue = {}, onClose = {}) }
+                    Box(Modifier.width(width)) {
+                        QueueSheetHeader(songCount = songCount, clearEnabled = true, onClearQueue = {}, onClose = {})
+                    }
                 }
             }
         }
@@ -5138,7 +5150,16 @@ class VesqenAppTest {
             val case = "$sheetWidth at $scale"
             assertSingleCompleteLine(context.getString(R.string.queue))
             assertSingleCompleteLine(context.getString(R.string.clear_queue))
-            assertFooterActionsDoNotOverlap("vesqen.queue.title", "vesqen.queue.clear", "vesqen.queue.close")
+            // #500: the count joins the title's line only in the width left over, and never wraps.
+            listOf(0, 1, 12, 123_456).forEach { count ->
+                songCount = count
+                composeRule.waitForIdle()
+                assertSingleCompleteLine(context.resources.getQuantityString(R.plurals.library_song_total, count, count))
+                assertFooterActionsDoNotOverlap("vesqen.queue.title", "vesqen.queue.count", "vesqen.queue.clear", "vesqen.queue.close")
+                if (sheetWidth >= 363.dp && scale == 1f) {
+                    assertTrue("$case: $count songs share the title's line", bounds("vesqen.queue.count").top < bounds("vesqen.queue.title").bottom)
+                }
+            }
             val minimumPx = with(shownDensity) { 48.dp.toPx() } - 0.5f
             listOf("vesqen.queue.clear", "vesqen.queue.close").forEach { tag ->
                 assertTrue("$case: $tag is under 48 dp", bounds(tag).height >= minimumPx && bounds(tag).width >= minimumPx)

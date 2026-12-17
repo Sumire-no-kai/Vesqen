@@ -54,6 +54,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.FirstBaseline
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -108,18 +109,13 @@ fun QueueSheet(
                 .padding(bottom = VesqenSpacing.md),
         ) {
             QueueSheetHeader(
+                songCount = snapshot.queue.size,
                 clearEnabled = snapshot.isControllerReady && snapshot.queue.isNotEmpty(),
                 onClearQueue = {
                     onClearQueue()
                     onDismiss()
                 },
                 onClose = onDismiss,
-            )
-            // On its own line, so the buttons beside the title never squeeze the count into two (#35).
-            Text(
-                text = pluralStringResource(R.plurals.library_song_total, snapshot.queue.size, snapshot.queue.size),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             if (!snapshot.isControllerReady) {
                 Text(
@@ -346,18 +342,25 @@ internal fun queueRowKeys(queue: List<PlaybackQueueItem>): List<String> {
 }
 
 /**
- * The title, Clear queue and Close: one line while the title fits whole beside both buttons.
- * Otherwise Clear queue takes the line below, its label under the title, so large text or a narrow
- * window never breaks the title mid-word (#165 X4), as the count got its own line (#35).
+ * The title, the song count, Clear queue and Close: one line while all of them fit it whole.
+ * Clear queue takes the line below, its label under the title, once the title no longer fits beside
+ * both buttons, so large text or a narrow window never breaks the title mid-word (#165 X4). The count
+ * stays beside the title only in the width that is left (#500) and otherwise gets its own line (#35).
  */
 @Composable
-internal fun QueueSheetHeader(clearEnabled: Boolean, onClearQueue: () -> Unit, onClose: () -> Unit) {
+internal fun QueueSheetHeader(songCount: Int, clearEnabled: Boolean, onClearQueue: () -> Unit, onClose: () -> Unit) {
     val clearLabelInset = ButtonDefaults.TextButtonContentPadding.calculateStartPadding(LocalLayoutDirection.current)
     val content: @Composable () -> Unit = {
         Text(
             text = stringResource(R.string.queue),
             style = MaterialTheme.typography.headlineSmall,
             modifier = Modifier.semantics { heading() }.testTag("vesqen.queue.title"),
+        )
+        Text(
+            text = pluralStringResource(R.plurals.library_song_total, songCount, songCount),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.testTag("vesqen.queue.count"),
         )
         TextButton(
             onClick = onClearQueue,
@@ -371,24 +374,38 @@ internal fun QueueSheetHeader(clearEnabled: Boolean, onClearQueue: () -> Unit, o
         }
     }
     Layout(content) { measurables, constraints ->
-        val (title, clear, close) = measurables
+        val (title, count, clear, close) = measurables
         val width = constraints.maxWidth
-        val oneLine = title.maxIntrinsicWidth(constraints.maxHeight) + clear.maxIntrinsicWidth(constraints.maxHeight) +
+        val titleWidth = title.maxIntrinsicWidth(constraints.maxHeight)
+        val clearBeside = titleWidth + clear.maxIntrinsicWidth(constraints.maxHeight) +
             close.maxIntrinsicWidth(constraints.maxHeight) <= width
         val closePlaceable = close.measure(Constraints(maxWidth = width))
         val clearPlaceable = clear.measure(Constraints(maxWidth = width))
-        val besideTitle = closePlaceable.width + if (oneLine) clearPlaceable.width else 0
-        val titlePlaceable = title.measure(Constraints(maxWidth = (width - besideTitle).coerceAtLeast(0)))
-        val firstLine = maxOf(titlePlaceable.height, closePlaceable.height, if (oneLine) clearPlaceable.height else 0)
-        layout(width, firstLine + if (oneLine) 0 else clearPlaceable.height) {
+        val buttons = closePlaceable.width + if (clearBeside) clearPlaceable.width else 0
+        val countPlaceable = count.measure(Constraints(maxWidth = width))
+        val countGap = VesqenSpacing.xs.roundToPx()
+        val countBeside = titleWidth + countGap + count.maxIntrinsicWidth(constraints.maxHeight) + buttons <= width
+        val titlePlaceable = title.measure(Constraints(maxWidth = (width - buttons).coerceAtLeast(0)))
+        val firstLine = maxOf(titlePlaceable.height, closePlaceable.height, if (clearBeside) clearPlaceable.height else 0)
+        val clearLine = if (clearBeside) 0 else clearPlaceable.height
+        layout(width, firstLine + clearLine + if (countBeside) 0 else countPlaceable.height) {
             fun centered(height: Int) = (firstLine - height) / 2
-            titlePlaceable.placeRelative(0, centered(titlePlaceable.height))
-            closePlaceable.placeRelative(width - closePlaceable.width, centered(closePlaceable.height))
-            if (oneLine) {
-                clearPlaceable.placeRelative(width - closePlaceable.width - clearPlaceable.width, centered(clearPlaceable.height))
+            val titleTop = centered(titlePlaceable.height)
+            titlePlaceable.placeRelative(0, titleTop)
+            if (countBeside) {
+                countPlaceable.placeRelative(
+                    titlePlaceable.width + countGap,
+                    titleTop + titlePlaceable[FirstBaseline] - countPlaceable[FirstBaseline],
+                )
             } else {
-                clearPlaceable.placeRelative(-clearLabelInset.roundToPx(), firstLine)
+                countPlaceable.placeRelative(0, firstLine + clearLine)
             }
+            // Placed in the order they are read, which Tab follows.
+            if (clearBeside) {
+                clearPlaceable.placeRelative(width - closePlaceable.width - clearPlaceable.width, centered(clearPlaceable.height))
+            }
+            closePlaceable.placeRelative(width - closePlaceable.width, centered(closePlaceable.height))
+            if (!clearBeside) clearPlaceable.placeRelative(-clearLabelInset.roundToPx(), firstLine)
         }
     }
 }

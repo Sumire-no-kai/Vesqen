@@ -2,6 +2,7 @@ package io.github.sumirenokai.vesqen.ui.screens
 
 import androidx.compose.ui.unit.LayoutDirection
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -55,33 +56,69 @@ class LibraryTabScrollTargetTest {
         assertEquals(0, libraryTabScrollTarget(400, 464, margin, current = 0, viewport = 600, max = 0))
     }
 
-    // The row inside its margin is 440 px wide. Placement reports each tab's left edge, so in a
-    // right-to-left layout Songs, the first tab, sits at 390 and Playlists, the last, at 0.
-    private val rowWidth = 440
+    // The row is 488 px wide with its margins. Placement reports each tab's left edge, so in a
+    // right-to-left layout Songs, the first tab, sits at 414 and Playlists, the last, at 24.
+    private val rowWidth = 488
 
     @Test
     fun aTabStartsAtItsPlacementInALeftToRightLayout() {
-        assertEquals(24, libraryTabStart(x = 0, width = 50, rowWidth, margin, LayoutDirection.Ltr))
-        assertEquals(400, libraryTabStart(x = 376, width = 64, rowWidth, margin, LayoutDirection.Ltr))
+        assertEquals(24, libraryTabStart(x = 24, width = 50, rowWidth, LayoutDirection.Ltr))
+        assertEquals(400, libraryTabStart(x = 400, width = 64, rowWidth, LayoutDirection.Ltr))
     }
 
     @Test
     fun aTabStartsFromTheRightEdgeInARightToLeftLayout() {
         // The scroll counts from the start edge; taking the left edge as the start put Songs at 414.
-        assertEquals(24, libraryTabStart(x = 390, width = 50, rowWidth, margin, LayoutDirection.Rtl))
-        assertEquals(400, libraryTabStart(x = 0, width = 64, rowWidth, margin, LayoutDirection.Rtl))
+        assertEquals(24, libraryTabStart(x = 414, width = 50, rowWidth, LayoutDirection.Rtl))
+        assertEquals(400, libraryTabStart(x = 24, width = 64, rowWidth, LayoutDirection.Rtl))
     }
 
     @Test
     fun theChosenTabScrollsTheSameWayInARightToLeftLayout() {
         fun rtlTarget(x: Int, width: Int, current: Int): Int {
-            val start = libraryTabStart(x, width, rowWidth, margin, LayoutDirection.Rtl)
+            val start = libraryTabStart(x, width, rowWidth, LayoutDirection.Rtl)
             return target(start, start + width, current)
         }
         // Songs, selected when the Library opens, keeps the row at its start instead of sending it
         // to the end; Playlists then takes the row to the end, and Songs brings it back.
-        assertEquals(0, rtlTarget(x = 390, width = 50, current = 0))
-        assertEquals(max, rtlTarget(x = 0, width = 64, current = 0))
-        assertEquals(0, rtlTarget(x = 390, width = 50, current = max))
+        assertEquals(0, rtlTarget(x = 414, width = 50, current = 0))
+        assertEquals(max, rtlTarget(x = 24, width = 64, current = 0))
+        assertEquals(0, rtlTarget(x = 414, width = 50, current = max))
+    }
+
+    // #498: the six Simplified Chinese labels at 100% text, 240 px together.
+    private val chineseLabels = listOf(30, 30, 45, 45, 30, 60)
+    private val englishLabels = listOf(43, 52, 47, 53, 50, 58)
+
+    private fun row(labels: List<Int>, window: Int) =
+        libraryTabRow(labels, window, margin, endMargin = 16, target = 48, gaps = 12..20)
+
+    @Test
+    fun labelsThatMissTheWindowByALittleMoveCloserUntilAllShow() {
+        // At the usual gap the row was 28 past a 360 window, which cut Playlists.
+        assertEquals(LibraryTabRow(listOf(48, 48, 59, 59, 48, 74), start = 15, contentWidth = 360), row(chineseLabels, window = 360))
+        assertEquals(listOf(48, 48, 57, 57, 48, 72), row(chineseLabels, window = 355).widths)
+    }
+
+    @Test
+    fun aWiderWindowKeepsTheUsualGap() {
+        assertEquals(listOf(50, 50, 65, 65, 50, 80), row(chineseLabels, window = 380).widths)
+        assertEquals(row(chineseLabels, window = 380), row(chineseLabels, window = 800))
+    }
+
+    @Test
+    fun labelsThatCannotFitKeepTheUsualGapAndBothMarginsAndScroll() {
+        assertEquals(LibraryTabRow(listOf(50, 50, 65, 65, 50, 80), start = 14, contentWidth = 388), row(chineseLabels, window = 354))
+        assertEquals(LibraryTabRow(listOf(63, 72, 67, 73, 70, 78), start = 14, contentWidth = 451), row(englishLabels, window = 360))
+    }
+
+    @Test
+    fun everyTabIsAtLeast48WideAndTheFirstLabelKeepsItsMargin() {
+        val short = listOf(24, 18, 30, 45, 12, 60)
+        for (labels in listOf(chineseLabels, englishLabels, short)) for (window in 200..500) {
+            val row = row(labels, window)
+            assertTrue("$labels at $window: ${row.widths}", row.widths.all { it >= 48 })
+            assertEquals("The first label of $labels at $window", margin, row.start + (row.widths.first() - labels.first()) / 2)
+        }
     }
 }

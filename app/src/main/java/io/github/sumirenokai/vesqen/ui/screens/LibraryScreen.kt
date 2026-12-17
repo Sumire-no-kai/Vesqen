@@ -59,6 +59,7 @@ import io.github.sumirenokai.vesqen.ui.theme.LocalVesqenColors
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -136,6 +137,7 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
@@ -147,7 +149,9 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import io.github.sumirenokai.vesqen.R
@@ -182,6 +186,20 @@ import io.github.sumirenokai.vesqen.ui.theme.serif
 
 private val LibraryHierarchyEasing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
 
+/**
+ * Where a list keeps its scroll position. Search results have their own, so closing the search
+ * returns to the place from before it (#497); it is dropped then, and the next search starts at the top.
+ */
+private fun listKey(list: String, searching: Boolean): String = if (searching) "$list:search" else list
+
+private const val RootTracksList = "tracks:root"
+private const val FavoriteTracksList = "tracks:favorites"
+
+private fun collectionsList(mode: LibraryBrowseMode): String = "collections:${mode.name}"
+
+private val SearchListKeys = (listOf(RootTracksList, FavoriteTracksList) + LibraryBrowseMode.entries.map(::collectionsList))
+    .map { listKey(it, searching = true) }
+
 // B · Paper & Sound shelf: 124 dp covers; a dozen recent albums is enough to browse sideways.
 private val AlbumShelfCover = 124.dp
 
@@ -201,14 +219,21 @@ private sealed interface LibraryContentView {
     }
 }
 
+/**
+ * What the Library's top row holds. An open album is a page of its own, so its back button takes the
+ * place of the title and the tabs (#489); a search puts its field where the title was (#497).
+ */
+private enum class LibraryTopRow(val depth: Int) { ROOT(0), FAVORITES(1), ALBUM(1), SEARCH(0) }
+
+private fun libraryFade(motionPolicy: VesqenMotionPolicy): ContentTransform =
+    fadeIn(tween(motionPolicy.stateChangeMillis)) togetherWith fadeOut(tween(motionPolicy.stateChangeMillis))
+
 private fun libraryHierarchyTransition(
     forward: Boolean,
     motionPolicy: VesqenMotionPolicy,
 ): ContentTransform {
-    val durationMillis = if (motionPolicy.reduceMotion) motionPolicy.stateChangeMillis else 180
-    if (motionPolicy.reduceMotion) {
-        return fadeIn(tween(durationMillis)) togetherWith fadeOut(tween(durationMillis))
-    }
+    if (motionPolicy.reduceMotion) return libraryFade(motionPolicy)
+    val durationMillis = motionPolicy.stateChangeMillis
     val direction = if (forward) 1 else -1
     return (
         fadeIn(tween(durationMillis, easing = LibraryHierarchyEasing)) +
@@ -267,9 +292,13 @@ fun LibraryScreen(
     val listStateHolder = rememberSaveableStateHolder()
     var query by rememberSaveable { mutableStateOf("") }
     var continueFolders by rememberSaveable { mutableStateOf(false) }
-    // The search field opens from the title bar; a typed query keeps it open.
+    // The search field opens from the title bar and takes its place; a typed query keeps it open.
     var searchOpen by rememberSaveable { mutableStateOf(false) }
     val showSearch = searchOpen || query.isNotEmpty()
+    val closeSearch = {
+        query = ""
+        searchOpen = false
+    }
     // The details sheet shows the Library's current copy of its track. A copy kept from when it
     // opened went stale once a play count or favorite changed, and Play then found no list entry
     // equal to it and did nothing (#136 R28).
@@ -326,6 +355,10 @@ fun LibraryScreen(
     // The list on screen may still be the last mode's or the last query's until the new one is ready.
     val shownMode = projection.input.browseMode
     val shownQuery = projection.input.query
+    val searching = shownQuery.isNotBlank()
+    LaunchedEffect(searching) {
+        if (!searching) SearchListKeys.forEach(listStateHolder::removeState)
+    }
     val favoriteVisibleTracks = projection.favoriteVisibleTracks
     val rootVisibleTracks = projection.rootVisibleTracks
     val visibleTracks = if (favoritesOnly) favoriteVisibleTracks else rootVisibleTracks
@@ -362,10 +395,7 @@ fun LibraryScreen(
             when {
                 orderTarget != null -> orderTarget = null
                 selectedCollection != null -> selectedCollectionKey = null
-                showSearch -> {
-                    query = ""
-                    searchOpen = false
-                }
+                showSearch -> closeSearch()
                 else -> {
                     favoritesOnly = false
                     query = ""
@@ -402,69 +432,92 @@ fun LibraryScreen(
         else -> null
     }
 
+    val browsing = state.tracks.isNotEmpty() && orderTarget == null
+    val topRow = when {
+        browsing && showSearch -> LibraryTopRow.SEARCH
+        openAlbum != null -> LibraryTopRow.ALBUM
+        favoritesOnly -> LibraryTopRow.FAVORITES
+        else -> LibraryTopRow.ROOT
+    }
+    // Rows that come and go above the list slide it along instead of making it jump.
+    val rowMillis = appliedMotionPolicy.stateChangeMillis
+    var rowEnter = fadeIn(tween(rowMillis))
+    var rowExit = fadeOut(tween(rowMillis))
+    if (!appliedMotionPolicy.reduceMotion) {
+        rowEnter += expandVertically(tween(rowMillis, easing = LibraryHierarchyEasing))
+        rowExit += shrinkVertically(tween(rowMillis, easing = LibraryHierarchyEasing))
+    }
+
     Column(modifier = modifier.fillMaxSize()) {
         AnimatedContent(
-            targetState = favoritesOnly,
-            transitionSpec = { libraryHierarchyTransition(targetState, appliedMotionPolicy) },
+            targetState = topRow,
+            transitionSpec = {
+                if (initialState == LibraryTopRow.SEARCH || targetState == LibraryTopRow.SEARCH) {
+                    libraryFade(appliedMotionPolicy)
+                } else {
+                    libraryHierarchyTransition(targetState.depth > initialState.depth, appliedMotionPolicy)
+                }
+            },
             label = "vesqen.library-header-hierarchy",
-        ) { showingFavorites ->
-            val browsing = state.tracks.isNotEmpty() && orderTarget == null
-            LibraryHeader(
-                favoritesOnly = showingFavorites,
-                navigationEnabled = !orderSaving,
-                searchOpen = showSearch,
-                onToggleSearch = if (browsing) {
-                    {
-                        if (showSearch) query = ""
-                        searchOpen = !showSearch
-                    }
-                } else {
-                    null
-                },
-                sortButton = if (browsing) {
-                    {
-                        LibrarySortButton(
-                            sortOrder = sortOrder,
-                            onSortOrderChanged = {
-                                if (favoritesOnly) { favoriteSortName = it.name; favoriteCustomOrder = false }
-                                else sortOrderName = it.name
-                            },
-                            customOrderAvailable = isFavoriteList || isPlaylist,
-                            customOrderActive = (isFavoriteList && favoriteCustomOrder) || isPlaylist,
-                            manualOnly = isPlaylist,
-                            onCustomOrder = { favoriteCustomOrder = true },
-                            showAlphabetOption = !favoritesOnly && browseMode == LibraryBrowseMode.SONGS && selectedCollection == null,
-                            alphabetEnabled = alphabetEnabled,
-                            onToggleAlphabet = {
-                                alphabetEnabled = !alphabetEnabled
-                                preferences.edit().putBoolean("alphabet-index", alphabetEnabled).apply()
-                            },
-                        )
-                    }
-                } else {
-                    null
-                },
-                onOpenFavorites = {
-                    favoritesOnly = true
-                    browseModeName = LibraryBrowseMode.SONGS.name
-                    selectedCollectionKey = null
-                    query = ""
-                    searchOpen = false
-                },
-                onBack = {
-                    if (orderTarget != null) {
-                        orderTarget = null
-                    } else {
-                        favoritesOnly = false
-                        query = ""
-                        searchOpen = false
-                    }
-                },
-                onAddLibraryFolder = onAddLibraryFolder,
-                onManageSources = if (folderSources.isEmpty() && storageRow == null) null else ({ showSourceManager = true }),
-                onRescan = onRescan,
-                sourceActionsEnabled = !state.isLoading && orderTarget == null,
-            )
+        ) { shownRow ->
+            val sortButton: (@Composable () -> Unit)? = if (browsing) {
+                {
+                    LibrarySortButton(
+                        sortOrder = sortOrder,
+                        onSortOrderChanged = {
+                            if (favoritesOnly) { favoriteSortName = it.name; favoriteCustomOrder = false }
+                            else sortOrderName = it.name
+                        },
+                        customOrderAvailable = isFavoriteList || isPlaylist,
+                        customOrderActive = (isFavoriteList && favoriteCustomOrder) || isPlaylist,
+                        manualOnly = isPlaylist,
+                        onCustomOrder = { favoriteCustomOrder = true },
+                        showAlphabetOption = !favoritesOnly && browseMode == LibraryBrowseMode.SONGS && selectedCollection == null,
+                        alphabetEnabled = alphabetEnabled,
+                        onToggleAlphabet = {
+                            alphabetEnabled = !alphabetEnabled
+                            preferences.edit().putBoolean("alphabet-index", alphabetEnabled).apply()
+                        },
+                    )
+                }
+            } else {
+                null
+            }
+            when (shownRow) {
+                LibraryTopRow.SEARCH -> LibrarySearchBar(
+                    query = query,
+                    // A keyboard may still commit what it was composing while the closed field fades out.
+                    onQueryChange = { if (showSearch) query = it },
+                    favoritesOnly = favoritesOnly,
+                    onClose = closeSearch,
+                    sortButton = sortButton,
+                )
+                LibraryTopRow.ALBUM -> AlbumBackRow(onBack = { selectedCollectionKey = null })
+                LibraryTopRow.ROOT, LibraryTopRow.FAVORITES -> LibraryHeader(
+                    favoritesOnly = shownRow == LibraryTopRow.FAVORITES,
+                    navigationEnabled = !orderSaving,
+                    onOpenSearch = if (browsing) ({ searchOpen = true }) else null,
+                    sortButton = sortButton,
+                    onOpenFavorites = {
+                        favoritesOnly = true
+                        browseModeName = LibraryBrowseMode.SONGS.name
+                        selectedCollectionKey = null
+                        closeSearch()
+                    },
+                    onBack = {
+                        if (orderTarget != null) {
+                            orderTarget = null
+                        } else {
+                            favoritesOnly = false
+                            closeSearch()
+                        }
+                    },
+                    onAddLibraryFolder = onAddLibraryFolder,
+                    onManageSources = if (folderSources.isEmpty() && storageRow == null) null else ({ showSourceManager = true }),
+                    onRescan = onRescan,
+                    sourceActionsEnabled = !state.isLoading && orderTarget == null,
+                )
+            }
         }
         var showUnmatchedRecords by rememberSaveable { mutableStateOf(false) }
         // Once every record is handled the sheet goes; a later record waits for the line again (#191 D10).
@@ -530,37 +583,43 @@ fun LibraryScreen(
                 onDiscard = onDiscardUnmatchedRecord,
             )
         }
-        if (state.tracks.isNotEmpty() && orderTarget == null) {
-            if (showSearch) {
-                LibrarySearchField(query = query, onQueryChange = { query = it }, requestFocus = query.isEmpty())
+        if (browsing && !favoritesOnly) {
+            AnimatedVisibility(visible = topRow != LibraryTopRow.ALBUM, enter = rowEnter, exit = rowExit) {
+                LibraryBrowseTabs(
+                    browseMode = browseMode,
+                    reduceMotion = appliedMotionPolicy.reduceMotion,
+                    onBrowseModeChanged = { mode ->
+                        browseModeName = mode.name
+                        selectedCollectionKey = null
+                    },
+                )
             }
-            LibraryBrowseTabs(
-                browseMode = browseMode,
-                favoritesOnly = favoritesOnly,
-                trackCount = filteredTracks.size,
-                reduceMotion = appliedMotionPolicy.reduceMotion,
-                onBrowseModeChanged = { mode ->
-                    favoritesOnly = false
-                    browseModeName = mode.name
-                    selectedCollectionKey = null
-                },
-            )
         }
         // #35: an empty or one-song list has no order to edit, so it shows no dimmed button.
         val orderableCount = (selectedCollection?.tracks ?: visibleTracks).size
-        if ((isFavoriteList || isPlaylist) && (orderTarget != null || orderableCount > 1)) {
+        val editOrderButton: @Composable () -> Unit = {
+            TextButton(
+                onClick = {
+                    orderSaveFailed = false
+                    orderTarget = selectedCollection?.let { it.playlistId to it.tracks } ?: (null to visibleTracks)
+                },
+                // The editor starts from the rows on screen, and saving it replaces the stored order, so
+                // those rows must already be the ones asked for.
+                enabled = projectionSettled && query.isBlank() && (!favoritesOnly || favoriteCustomOrder),
+                modifier = Modifier.heightIn(min = 48.dp).testTag("vesqen.library.edit-order"),
+            ) { Text(stringResource(R.string.edit_track_order)) }
+        }
+        // An empty list says so itself, so it shows no "0 songs" above that (#500).
+        if (browsing && favoritesOnly && filteredTracks.isNotEmpty()) {
+            FavoritesSummary(
+                trackCount = filteredTracks.size,
+                editOrderButton = editOrderButton.takeIf { isFavoriteList && orderableCount > 1 },
+            )
+        }
+        if ((isFavoriteList && orderTarget != null) || (isPlaylist && (orderTarget != null || orderableCount > 1))) {
             Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (orderTarget == null) {
-                    TextButton(
-                        onClick = {
-                            orderSaveFailed = false
-                            orderTarget = selectedCollection?.let { it.playlistId to it.tracks } ?: (null to visibleTracks)
-                        },
-                        // The editor starts from the rows on screen, and saving it replaces the stored order, so
-                        // those rows must already be the ones asked for.
-                        enabled = projectionSettled && query.isBlank() && (!favoritesOnly || favoriteCustomOrder),
-                        modifier = Modifier.heightIn(min = 48.dp).testTag("vesqen.library.edit-order"),
-                    ) { Text(stringResource(R.string.edit_track_order)) }
+                    editOrderButton()
                 } else {
                     Text(stringResource(R.string.drag_track_order), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
                     TextButton(onClick = { orderTarget = null }, enabled = !orderSaving, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.cancel)) }
@@ -590,7 +649,6 @@ fun LibraryScreen(
         // Only for something that needs the listener, and managing folders otherwise lives in the menu.
         // It is about the whole library, so it follows the tabs on the root lists: a folder, an album
         // or favorites starts with its own back row instead.
-        val cardMillis = if (appliedMotionPolicy.reduceMotion) appliedMotionPolicy.stateChangeMillis else 180
         AnimatedVisibility(
             visible = contentView == LibraryContentView.Root && (
                 state.scanProgress != null ||
@@ -599,16 +657,8 @@ fun LibraryScreen(
                     state.promptsUnmatchedRecords
                 ),
             modifier = Modifier.atMostShareOfRemainingHeight(HeaderNoticesShare),
-            enter = if (appliedMotionPolicy.reduceMotion) {
-                fadeIn(tween(cardMillis))
-            } else {
-                fadeIn(tween(cardMillis)) + expandVertically(tween(cardMillis, easing = LibraryHierarchyEasing))
-            },
-            exit = if (appliedMotionPolicy.reduceMotion) {
-                fadeOut(tween(cardMillis))
-            } else {
-                fadeOut(tween(cardMillis)) + shrinkVertically(tween(cardMillis, easing = LibraryHierarchyEasing))
-            },
+            enter = rowEnter,
+            exit = rowExit,
         ) {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 LibrarySourcesCard(
@@ -725,7 +775,8 @@ fun LibraryScreen(
                             AlbumPage(
                                 album = activeCollection,
                                 playback = playback,
-                                onBack = { selectedCollectionKey = null },
+                                // While a search keeps the top row, the page brings its own way back.
+                                onBack = if (topRow == LibraryTopRow.SEARCH) ({ selectedCollectionKey = null }) else null,
                                 onPlayQueue = onPlayQueue,
                                 onTrackMore = { detailsTrackId = it.id },
                             )
@@ -781,7 +832,7 @@ fun LibraryScreen(
                     }
 
                     activeFavorites || shownMode == LibraryBrowseMode.SONGS -> listStateHolder.SaveableStateProvider(
-                        key = if (activeFavorites) "tracks:favorites" else "tracks:root",
+                        key = listKey(if (activeFavorites) FavoriteTracksList else RootTracksList, searching),
                     ) {
                         LibraryTrackList(
                             tracks = orderTarget?.second ?: activeVisibleTracks,
@@ -802,7 +853,7 @@ fun LibraryScreen(
                         )
                     }
 
-                    else -> listStateHolder.SaveableStateProvider(key = "collections:${shownMode.name}") {
+                    else -> listStateHolder.SaveableStateProvider(key = listKey(collectionsList(shownMode), searching)) {
                         CollectionList(
                             mode = shownMode,
                             collections = collections,
@@ -934,25 +985,35 @@ fun LibraryScreen(
     }
 }
 
-// B · Paper & Sound §5: text tabs 20 dp apart, the selected one in ink over a 2 dp ink rule, the
-// rest muted; no pills or filled blocks. The row scrolls sideways and keeps the selection in view.
+/** Favorites' second row: the song count and, where there is an order to edit, its action (#500). */
 @Composable
-private fun LibraryBrowseTabs(
-    browseMode: LibraryBrowseMode,
-    favoritesOnly: Boolean,
-    trackCount: Int,
-    reduceMotion: Boolean,
-    onBrowseModeChanged: (LibraryBrowseMode) -> Unit,
-) {
-    if (favoritesOnly) {
+private fun FavoritesSummary(trackCount: Int, editOrderButton: (@Composable () -> Unit)?) {
+    // Large text in a narrow window moves the action to its own line rather than breaking a word.
+    FlowRow(
+        modifier = Modifier.fillMaxWidth().padding(start = VesqenSpacing.lg, end = VesqenSpacing.sm),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        itemVerticalAlignment = Alignment.CenterVertically,
+    ) {
         Text(
             pluralStringResource(R.plurals.library_song_total, trackCount, trackCount),
-            modifier = Modifier.padding(horizontal = VesqenSpacing.lg, vertical = VesqenSpacing.xs),
+            modifier = Modifier.padding(vertical = VesqenSpacing.xs).testTag("vesqen.library.favorites.count"),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        return
+        editOrderButton?.invoke()
     }
+}
+
+// B · Paper & Sound §5: text tabs, the selected one in ink over a 2 dp ink rule, the rest muted; no
+// pills or filled blocks. The labels are 20 dp apart, or closer where that lets all of them show
+// (#498); otherwise the row scrolls sideways and keeps the selection in view. A tab is never narrower
+// than 48 dp, so short labels stand a little further apart than long ones.
+@Composable
+private fun LibraryBrowseTabs(
+    browseMode: LibraryBrowseMode,
+    reduceMotion: Boolean,
+    onBrowseModeChanged: (LibraryBrowseMode) -> Unit,
+) {
     val hairline = LocalVesqenColors.current.hairline
     // #416 L-7: the row's 24 dp margin lies inside the scroll, and bringing only the selected tab into
     // view cut "Songs" to "ongs" after Playlists and left it on the screen edge when chosen again. The
@@ -966,7 +1027,29 @@ private fun LibraryBrowseTabs(
         val target = libraryTabScrollTarget(start, end, margin, scroll.value, scroll.viewportSize, scroll.maxValue)
         if (reduceMotion) scroll.scrollTo(target) else scroll.animateScrollTo(target, tween(VesqenMotion.StateChangeMillis))
     }
-    Row(
+    Layout(
+        content = {
+            LibraryBrowseMode.entries.forEach { mode ->
+                TextTab(
+                    label = stringResource(mode.labelResource()),
+                    selected = mode == browseMode,
+                    onClick = { onBrowseModeChanged(mode) },
+                    modifier = Modifier
+                        .onPlaced { placed ->
+                            val row = placed.parentLayoutCoordinates ?: return@onPlaced
+                            val start = libraryTabStart(
+                                x = placed.positionInParent().x.roundToInt(),
+                                width = placed.size.width,
+                                rowWidth = row.size.width,
+                                layoutDirection = layoutDirection,
+                            )
+                            val span = start to start + placed.size.width
+                            if (tabSpans[mode] != span) tabSpans[mode] = span
+                        }
+                        .testTag("vesqen.library.mode.${mode.name.lowercase()}"),
+                )
+            }
+        },
         modifier = Modifier
             .fillMaxWidth()
             .drawBehind {
@@ -976,44 +1059,68 @@ private fun LibraryBrowseTabs(
             // Only the side with more tabs beyond it fades, so a cut label reads as more to scroll.
             .scrollEdgeFade(scroll, Orientation.Horizontal, length = LibraryTabMargin)
             .horizontalScroll(scroll)
-            .padding(horizontal = LibraryTabMargin)
             .selectableGroup(),
-        horizontalArrangement = Arrangement.spacedBy(20.dp),
-    ) {
-        LibraryBrowseMode.entries.forEach { mode ->
-            TextTab(
-                label = stringResource(mode.labelResource()),
-                selected = mode == browseMode,
-                onClick = { onBrowseModeChanged(mode) },
-                modifier = Modifier
-                    .onPlaced { placed ->
-                        val row = placed.parentLayoutCoordinates ?: return@onPlaced
-                        val start = libraryTabStart(
-                            x = placed.positionInParent().x.roundToInt(),
-                            width = placed.size.width,
-                            rowWidth = row.size.width,
-                            margin = margin,
-                            layoutDirection = layoutDirection,
-                        )
-                        val span = start to start + placed.size.width
-                        if (tabSpans[mode] != span) tabSpans[mode] = span
-                    }
-                    .testTag("vesqen.library.mode.${mode.name.lowercase()}"),
-            )
+    ) { tabs, constraints ->
+        // The scroll passes the window's width on as the minimum.
+        val row = libraryTabRow(
+            labels = tabs.map { it.maxIntrinsicWidth(constraints.maxHeight) },
+            window = constraints.minWidth,
+            margin = margin,
+            endMargin = LibraryTabEndMargin.roundToPx(),
+            target = LibraryTabTarget.roundToPx(),
+            gaps = LibraryTabMinGap.roundToPx()..LibraryTabGap.roundToPx(),
+        )
+        val placeables = tabs.mapIndexed { index, tab -> tab.measure(Constraints.fixedWidth(row.widths[index])) }
+        layout(maxOf(row.contentWidth, constraints.minWidth), placeables.maxOf { it.height }) {
+            var x = row.start
+            placeables.forEach { tab ->
+                tab.placeRelative(x, 0)
+                x += tab.width
+            }
         }
     }
 }
 
 private val LibraryTabMargin = VesqenSpacing.lg
+private val LibraryTabEndMargin = VesqenSpacing.md
+private val LibraryTabTarget = 48.dp
+private val LibraryTabGap = 20.dp
+private val LibraryTabMinGap = 12.dp
+
+/** The tabs' widths, where the first one starts, and the width of the row with its margins. */
+internal data class LibraryTabRow(val widths: List<Int>, val start: Int, val contentWidth: Int)
 
 /**
- * #416 L-7: how far a tab begins from the start of the scrolled content, its [margin] included.
- * [x] is the tab's left edge inside the row of [rowWidth], as placement reports it in either layout
- * direction. ScrollState counts from the start edge, which is the right one in a right-to-left
- * layout, so there the tab's start is its distance from the row's right edge.
+ * Lays out tabs that touch and never overlap: each is its label and one gap wide, and at least
+ * [target], with the label in its middle. The first label starts at [margin]. The gap is the widest of
+ * [gaps] that shows every label with [endMargin] after the last; six Chinese tabs missed a 360 dp window
+ * by 28 dp at the usual gap, which cut only the last one (#498). Labels that fit at none keep the widest
+ * gap and scroll.
  */
-internal fun libraryTabStart(x: Int, width: Int, rowWidth: Int, margin: Int, layoutDirection: LayoutDirection): Int =
-    margin + if (layoutDirection == LayoutDirection.Rtl) rowWidth - x - width else x
+internal fun libraryTabRow(
+    labels: List<Int>,
+    window: Int,
+    margin: Int,
+    endMargin: Int,
+    target: Int,
+    gaps: IntRange,
+): LibraryTabRow {
+    fun row(gap: Int, end: Int): LibraryTabRow {
+        val widths = labels.map { maxOf(it + gap, target) }
+        val start = margin - (widths.first() - labels.first()) / 2
+        return LibraryTabRow(widths, start, start + widths.sum() - (widths.last() - labels.last()) / 2 + end)
+    }
+    return gaps.reversed().asSequence().map { row(it, endMargin) }.firstOrNull { it.contentWidth <= window } ?: row(gaps.last, margin)
+}
+
+/**
+ * #416 L-7: how far a tab begins from the start of the scrolled content. [x] is the tab's left edge
+ * inside the row of [rowWidth], as placement reports it in either layout direction. ScrollState
+ * counts from the start edge, which is the right one in a right-to-left layout, so there the tab's
+ * start is its distance from the row's right edge.
+ */
+internal fun libraryTabStart(x: Int, width: Int, rowWidth: Int, layoutDirection: LayoutDirection): Int =
+    if (layoutDirection == LayoutDirection.Rtl) rowWidth - x - width else x
 
 /**
  * #416 L-7: where the tab row scrolls so the tab from [start] to [end] (from the content's start
@@ -1301,71 +1408,35 @@ private fun CollectionRow(
     }
 }
 
-// B · Paper & Sound album page: the cover above a paper-raised card (18 dp corners) with the serif
-// title, "artist · format" and the Moss play button, then numbered 48 dp rows with tabular numbers.
-// The page itself takes the cover tint (see onPageBackgroundChange).
+// B · Paper & Sound album page: one paper-raised card with the cover, the serif title, the artist, the
+// format and the Moss play button at its head, then numbered 48 dp rows with tabular numbers. The
+// page itself takes the cover tint (see onPageBackgroundChange).
 @Composable
 private fun AlbumPage(
     album: LibraryCollection,
     playback: PlaybackSnapshot,
-    onBack: () -> Unit,
+    onBack: (() -> Unit)?,
     onPlayQueue: (List<AudioTrack>, Int) -> Unit,
     onTrackMore: (AudioTrack) -> Unit,
 ) {
     val card = MaterialTheme.colorScheme.surface
-    val shadow = LocalVesqenColors.current.shadow
-    val title = album.title.ifBlank { stringResource(R.string.unknown_album) }
-    val artist = album.subtitle.ifBlank { stringResource(R.string.unknown_artist) }
-    val meta = remember(artist, album.tracks) {
-        listOfNotNull(artist, nowFormatSummary(album.tracks.firstOrNull())).joinToString(" · ")
-    }
     // Shared by every row, as in LibraryTrackList: a painter per row drew its own icon bitmap.
     val moreIcon = rememberVectorPainter(Icons.Filled.MoreVert)
     LazyColumn(
         modifier = Modifier.fillMaxSize().testTag("vesqen.library.album"),
-        contentPadding = PaddingValues(bottom = VesqenSpacing.md),
+        contentPadding = PaddingValues(top = VesqenSpacing.xxs, bottom = VesqenSpacing.md),
     ) {
-        item(key = "back") {
-            Box(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = VesqenSpacing.xxs)) {
-                IconButton(onClick = onBack, modifier = Modifier.align(Alignment.CenterStart).size(48.dp)) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.back))
-                }
-            }
-        }
-        album.tracks.firstOrNull()?.let { cover ->
-            item(key = "cover") {
-                AlbumArtwork(
-                    track = cover,
-                    targetSize = AlbumShelfCover,
-                    modifier = Modifier
-                        .padding(start = VesqenSpacing.lg, top = VesqenSpacing.xxs, bottom = VesqenSpacing.md)
-                        .size(AlbumShelfCover)
-                        .shadow(12.dp, RoundedCornerShape(VesqenRadii.album), ambientColor = shadow, spotColor = shadow),
-                )
-            }
-        }
+        onBack?.let { item(key = "back") { AlbumBackRow(it) } }
         item(key = "card-head") {
-            Row(
+            AlbumHead(
+                album = album,
+                onPlay = { onPlayQueue(album.tracks, 0) },
                 modifier = Modifier
-                    .padding(horizontal = 14.dp)
+                    .padding(horizontal = AlbumCardMargin)
                     .fillMaxWidth()
                     .background(card, RoundedCornerShape(topStart = VesqenRadii.surface, topEnd = VesqenRadii.surface))
-                    .padding(start = VesqenSpacing.md, end = VesqenSpacing.md, top = 18.dp, bottom = VesqenSpacing.sm),
-                verticalAlignment = Alignment.Bottom,
-                horizontalArrangement = Arrangement.spacedBy(VesqenSpacing.sm),
-            ) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(VesqenSpacing.xxs)) {
-                    Text(title, style = MaterialTheme.typography.displaySmall, modifier = Modifier.testTag("vesqen.library.album.title").semantics { heading() })
-                    Text(meta, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                FilledIconButton(
-                    onClick = { onPlayQueue(album.tracks, 0) },
-                    enabled = album.tracks.isNotEmpty(),
-                    modifier = Modifier.size(48.dp).testTag("vesqen.library.album.play"),
-                ) {
-                    Icon(Icons.Filled.PlayArrow, contentDescription = stringResource(R.string.play_album, title))
-                }
-            }
+                    .padding(VesqenSpacing.md),
+            )
         }
         itemsIndexed(album.tracks, key = { _, track -> track.id }, contentType = { _, _ -> "album-track" }) { index, track ->
             AlbumTrackRow(
@@ -1377,7 +1448,7 @@ private fun AlbumPage(
                 onMore = { onTrackMore(track) },
                 moreIcon = moreIcon,
                 modifier = Modifier
-                    .padding(horizontal = 14.dp)
+                    .padding(horizontal = AlbumCardMargin)
                     .background(card)
                     .padding(horizontal = VesqenSpacing.md),
             )
@@ -1385,12 +1456,89 @@ private fun AlbumPage(
         item(key = "card-foot") {
             Spacer(
                 Modifier
-                    .padding(horizontal = 14.dp)
+                    .padding(horizontal = AlbumCardMargin)
                     .fillMaxWidth()
                     // At least as tall as the corner radius, or the shape shrinks the corners to fit.
                     .height(VesqenRadii.surface)
                     .background(card, RoundedCornerShape(bottomStart = VesqenRadii.surface, bottomEnd = VesqenRadii.surface)),
             )
+        }
+    }
+}
+
+private val AlbumCardMargin = VesqenSpacing.md
+private val AlbumHeadCover = 104.dp
+
+// What the title needs beside the cover at 100% text: about six Chinese characters a line.
+private val AlbumHeadTextWidth = 136.dp
+
+/**
+ * The cover beside the title, the artist, the format and the play button. Where a narrow window or large
+ * text would leave the title a column of single characters, they stack in the middle instead (#489).
+ */
+@Composable
+private fun AlbumHead(album: LibraryCollection, onPlay: () -> Unit, modifier: Modifier = Modifier) {
+    val title = album.title.ifBlank { stringResource(R.string.unknown_album) }
+    val artist = album.subtitle.ifBlank { stringResource(R.string.unknown_artist) }
+    // A line each: side by side they would break at the dot or inside "FLAC 24/96" in either layout.
+    val facts = remember(artist, album.tracks) {
+        listOfNotNull(artist, nowFormatSummary(album.tracks.firstOrNull())).joinToString("\n")
+    }
+    val shadow = LocalVesqenColors.current.shadow
+    val cover: @Composable () -> Unit = {
+        AlbumArtwork(
+            track = album.tracks.firstOrNull(),
+            // The shelf's size, so a cover opened from there is already decoded.
+            targetSize = AlbumShelfCover,
+            modifier = Modifier
+                .size(AlbumHeadCover)
+                .shadow(2.dp, RoundedCornerShape(VesqenRadii.album), ambientColor = shadow, spotColor = shadow),
+        )
+    }
+    val play: @Composable () -> Unit = {
+        FilledIconButton(
+            onClick = onPlay,
+            enabled = album.tracks.isNotEmpty(),
+            modifier = Modifier.size(48.dp).testTag("vesqen.library.album.play"),
+        ) {
+            Icon(Icons.Filled.PlayArrow, contentDescription = stringResource(R.string.play_album, title))
+        }
+    }
+    val titleText: @Composable (TextAlign) -> Unit = { align ->
+        Text(
+            title,
+            style = MaterialTheme.typography.displaySmall,
+            textAlign = align,
+            modifier = Modifier.testTag("vesqen.library.album.title").semantics { heading() },
+        )
+    }
+    val factsText: @Composable (TextAlign) -> Unit = { align ->
+        Text(facts, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = align)
+    }
+    BoxWithConstraints(modifier) {
+        val textWidth = maxWidth - AlbumHeadCover - VesqenSpacing.sm
+        if (textWidth >= AlbumHeadTextWidth * LocalDensity.current.fontScale) {
+            Row(horizontalArrangement = Arrangement.spacedBy(VesqenSpacing.sm)) {
+                cover()
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(VesqenSpacing.xxs)) {
+                    titleText(TextAlign.Start)
+                    Row(horizontalArrangement = Arrangement.spacedBy(VesqenSpacing.sm)) {
+                        Box(Modifier.weight(1f)) { factsText(TextAlign.Start) }
+                        play()
+                    }
+                }
+            }
+        } else {
+            Column(
+                Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(VesqenSpacing.xs),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                cover()
+                titleText(TextAlign.Center)
+                factsText(TextAlign.Center)
+                play()
+            }
         }
     }
 }
@@ -1686,8 +1834,7 @@ private fun LibrarySortOrder.labelResource(): Int = when (this) {
 private fun LibraryHeader(
     favoritesOnly: Boolean,
     navigationEnabled: Boolean,
-    searchOpen: Boolean,
-    onToggleSearch: (() -> Unit)?,
+    onOpenSearch: (() -> Unit)?,
     sortButton: (@Composable () -> Unit)?,
     onOpenFavorites: () -> Unit,
     onBack: () -> Unit,
@@ -1725,17 +1872,12 @@ private fun LibraryHeader(
                 overflow = TextOverflow.Ellipsis,
                 autoSize = TopLevelTitleAutoSize.takeUnless { compactTitle },
             )
-            onToggleSearch?.let { toggle ->
+            onOpenSearch?.let { open ->
                 IconButton(
-                    onClick = toggle,
+                    onClick = open,
                     enabled = navigationEnabled,
                     modifier = Modifier.size(48.dp).testTag("vesqen.library.search-toggle"),
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Search,
-                        contentDescription = stringResource(if (searchOpen) R.string.clear_search else R.string.search_local_music),
-                    )
-                }
+                ) { Icon(Icons.Outlined.Search, searchLabel(favoritesOnly)) }
             }
             sortButton?.invoke()
             if (!favoritesOnly) {
@@ -2328,22 +2470,53 @@ private fun sourceStatusText(source: LibrarySource): String = when {
     )
 }
 
+/** Names what a search looks through, as the title that says so gives its place to the field. */
 @Composable
-private fun LibrarySearchField(query: String, onQueryChange: (String) -> Unit, requestFocus: Boolean) {
-    val searchLabel = stringResource(R.string.search_local_music)
+private fun searchLabel(favoritesOnly: Boolean): String =
+    stringResource(if (favoritesOnly) R.string.search_favorites else R.string.search_local_music)
+
+/**
+ * The search in the title's place (#497): the arrow closes it, while the clear button inside the
+ * field only empties the text and keeps the keyboard up.
+ */
+@Composable
+private fun LibrarySearchBar(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    favoritesOnly: Boolean,
+    onClose: () -> Unit,
+    sortButton: (@Composable () -> Unit)?,
+) {
     val focusRequester = remember { FocusRequester() }
     LaunchedEffect(Unit) {
-        if (requestFocus) focusRequester.requestFocus()
+        if (query.isEmpty()) focusRequester.requestFocus()
     }
-    SearchPill(
-        query = query,
-        onQueryChange = onQueryChange,
-        label = searchLabel,
-        modifier = Modifier
-            .padding(horizontal = VesqenSpacing.md)
-            .testTag("vesqen.library.search"),
-        fieldModifier = Modifier.focusRequester(focusRequester),
-    )
+    Row(
+        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = VesqenSpacing.xxs),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        IconButton(onClick = onClose, modifier = Modifier.size(48.dp).testTag("vesqen.library.search.close")) {
+            Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.close_search))
+        }
+        SearchPill(
+            query = query,
+            onQueryChange = onQueryChange,
+            label = searchLabel(favoritesOnly),
+            modifier = Modifier.weight(1f).testTag("vesqen.library.search"),
+            fieldModifier = Modifier.focusRequester(focusRequester),
+        )
+        sortButton?.invoke()
+    }
+}
+
+/** The top row of an open album, in place of the Library's title and tabs (#489). */
+@Composable
+private fun AlbumBackRow(onBack: () -> Unit) {
+    Box(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = VesqenSpacing.xxs), Alignment.CenterStart) {
+        IconButton(onClick = onBack, modifier = Modifier.size(48.dp).testTag("vesqen.library.album.back")) {
+            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.back))
+        }
+    }
 }
 
 @Composable

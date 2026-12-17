@@ -322,6 +322,8 @@
     <string name="back">返回</string>
     <string name="search_local_music">搜索本地音乐</string>
     <string name="clear_search">清除搜索</string>
+    <string name="close_search">退出搜索</string>
+    <string name="search_favorites">搜索我的喜欢</string>
     <string name="no_search_results">没有匹配的音乐</string>
     <string name="no_search_results_body">请尝试其他标题、艺术家或专辑。</string>
     <string name="library_load_failed_body">请重新扫描。曲库中的内容未被改动。</string>
