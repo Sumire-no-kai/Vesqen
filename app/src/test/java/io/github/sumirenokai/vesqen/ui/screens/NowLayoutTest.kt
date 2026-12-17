@@ -84,6 +84,14 @@ class NowLayoutTest {
     }
 
     @Test
+    fun aTallerPageNeverLosesTheCover() {
+        for (fontScale in listOf(1f, 1.15f, 1.3f, 1.5f, 1.8f, 2f)) {
+            val covered = (300..900).filter { nowPortraitLayout(it.dp, 312.dp, fontScale).artwork >= 64.dp }
+            assertEquals("At $fontScale", (covered.first()..900).toList(), covered)
+        }
+    }
+
+    @Test
     fun formatSummaryUsesCatalogMetadataOnly() {
         val flac = track(codec = "FLAC", bitDepth = 24, sampleRateHz = 96_000)
         assertEquals("FLAC 24/96", nowFormatSummary(flac))

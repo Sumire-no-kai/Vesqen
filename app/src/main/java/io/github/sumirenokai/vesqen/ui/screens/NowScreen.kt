@@ -297,10 +297,10 @@ internal fun nowPortraitLayout(height: Dp, width: Dp, fontScale: Float, volumeBa
     val compactRows = 181f + 49f * fontScale - if (fontScale >= 2f) 18f * fontScale else 0f
     val unpadded = height.value - if (compact) compactRows + notesRow + volumeRow else roomy
     // The header's padding may make the cover smaller, but it neither drops the cover nor pushes the rows
-    // off the page.
-    val spare = notesRow - notesLines + if (unpadded >= 64f) unpadded - 64f else unpadded
-    val notesPadding = (spare / 2).coerceIn(0f, NotesTwoLinePadding.value)
-    val available = unpadded - (notesLines + 2 * notesPadding - notesRow).coerceAtLeast(0f)
+    // off the page. Where it takes all it may, rounding must not leave the cover a hair under its minimum.
+    val smallestCover = if (unpadded >= 64f) 64f else 0f
+    val notesPadding = ((notesRow - notesLines + unpadded - smallestCover) / 2).coerceIn(0f, NotesTwoLinePadding.value)
+    val available = (unpadded - (notesLines + 2 * notesPadding - notesRow).coerceAtLeast(0f)).coerceAtLeast(smallestCover)
     // Budget the three evidence rows and the claim chip; the rest of the open notes scrolls.
     val notesContent = 3 * maxOf(42f, 38f * fontScale) + 60f * fontScale
     val artwork = if (available >= 64f) minOf(available, width.value, COVER_MAX_DP.toFloat()) else 0f
