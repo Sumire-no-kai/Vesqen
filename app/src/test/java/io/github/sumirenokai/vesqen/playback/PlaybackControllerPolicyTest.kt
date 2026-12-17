@@ -113,6 +113,58 @@ class PlaybackControllerPolicyTest {
     }
 
     @Test
+    fun `playback times mark when the sound came on and last through silence but not through a pause`() {
+        val paused = PlaybackSnapshot(isControllerReady = true, trackId = 1, queueEntryId = "a")
+        val requested = paused.copy(showsPauseAction = true)
+        val playing = requested.copy(isPlaying = true)
+        fun PlaybackSnapshot.times() = playbackStartedAtElapsedRealtimeMs to soundingSinceElapsedRealtimeMs
+
+        var last = paused
+        // What the controller publishes carries no times of its own.
+        fun publish(next: PlaybackSnapshot, at: Long) = next.withPlaybackTimes(last, at).also { last = it }.times()
+
+        assertEquals("Play pressed, still buffering", null to null, publish(requested, 10))
+        assertEquals("the sound comes on", 20L to 20L, publish(playing, 20))
+        assertEquals("a later position update", 20L to 20L, publish(playing.copy(positionMs = 900), 30))
+        assertEquals("buffering, or focus lost for a moment", 20L to null, publish(requested, 40))
+        assertEquals("the sound is back", 20L to 50L, publish(playing, 50))
+        assertEquals("paused", null to null, publish(paused, 60))
+        assertEquals("Play again, still buffering", null to null, publish(requested, 70))
+        assertEquals("resumed", 80L to 80L, publish(playing, 80))
+    }
+
+    @Test
+    fun `an entry that follows a playing one starts its own times at the change`() {
+        val playing = PlaybackSnapshot(isControllerReady = true, isPlaying = true, trackId = 1, queueEntryId = "a")
+            .withPlaybackTimes(PlaybackSnapshot(), 10)
+        val gapless = playing.copy(trackId = 2, queueEntryId = "b").withPlaybackTimes(playing, 20)
+        assertEquals(20L, gapless.playbackStartedAtElapsedRealtimeMs)
+        assertEquals(20L, gapless.soundingSinceElapsedRealtimeMs)
+        // Skipping buffers for a moment, but nothing was paused, so readings from the change on are its own.
+        val skipped = playing.copy(trackId = 2, queueEntryId = "b", isPlaying = false, showsPauseAction = true).withPlaybackTimes(playing, 30)
+        assertEquals(30L, skipped.playbackStartedAtElapsedRealtimeMs)
+        assertNull(skipped.soundingSinceElapsedRealtimeMs)
+        // The same track queued twice is another playback of it.
+        assertEquals(40L, playing.copy(queueEntryId = "c").withPlaybackTimes(playing, 40).playbackStartedAtElapsedRealtimeMs)
+    }
+
+    /** Pausing, resuming and buffering stay within an entry; only another entry starts its time anew (#492). */
+    @Test
+    fun `an entry keeps its time until another one becomes current, playing or paused`() {
+        val paused = PlaybackSnapshot(isControllerReady = true, trackId = 1, queueEntryId = "a")
+        var last = PlaybackSnapshot()
+        fun since(next: PlaybackSnapshot, at: Long) = next.withPlaybackTimes(last, at).also { last = it }.entrySinceElapsedRealtimeMs
+
+        assertEquals(10L, since(paused, 10))
+        assertEquals(10L, since(paused.copy(isPlaying = true, showsPauseAction = true), 20))
+        assertEquals(10L, since(paused, 30))
+        assertEquals("a skip while paused", 40L, since(paused.copy(trackId = 2, queueEntryId = "b"), 40))
+        assertEquals("the same track, queued twice", 50L, since(paused.copy(trackId = 2, queueEntryId = "c"), 50))
+        assertNull("an empty queue", since(PlaybackSnapshot(isControllerReady = true), 60))
+        assertEquals(70L, since(paused, 70))
+    }
+
+    @Test
     fun `controller disconnect revokes active strict output declaration`() {
         val active = UsbOutputStatus(
             mode = UsbOutputMode.STRICT_BIT_PERFECT,

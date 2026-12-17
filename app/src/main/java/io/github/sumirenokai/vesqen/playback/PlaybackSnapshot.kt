@@ -146,6 +146,17 @@ data class PlaybackSnapshot(
     /** Available only through the running service's private timer command. */
     val canSetSleepTimer: Boolean = false,
     val sleepTimer: SleepTimerState = SleepTimerState(),
+    /**
+     * Monotonic time from which a reading of the player belongs to this playback of the current entry:
+     * when its sound came on after a start or a pause, or when it followed an entry that was playing.
+     * It stays through buffering and a lost audio focus. Null while nothing has played since the last
+     * pause. See [withPlaybackTimes].
+     */
+    val playbackStartedAtElapsedRealtimeMs: Long? = null,
+    /** Monotonic time the sound last came on, as after buffering too; null while there is none. */
+    val soundingSinceElapsedRealtimeMs: Long? = null,
+    /** Monotonic time the current entry became current; readings from before it are another entry's. */
+    val entrySinceElapsedRealtimeMs: Long? = null,
 ) {
     init {
         require(isControllerReady || !canSetUsbOutputMode) {

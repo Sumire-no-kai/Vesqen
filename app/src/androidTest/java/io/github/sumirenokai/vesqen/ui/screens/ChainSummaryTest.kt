@@ -83,6 +83,8 @@ class ChainSummaryTest {
         artist = "Mori",
         album = "Quiet Rooms",
         durationMs = 245_000,
+        playbackStartedAtElapsedRealtimeMs = 0,
+        soundingSinceElapsedRealtimeMs = 0,
     )
 
     @Test
@@ -132,14 +134,14 @@ class ChainSummaryTest {
 
         segment(AppSegment).assertTextContains(context.getString(R.string.chain_segment_modified, conversion), substring = true)
         processing().assertTextContains(context.getString(R.string.chain_processing_changed, conversion), substring = true)
-        segment(DsdNote).assertTextEquals(context.getString(R.string.chain_dsd_converted, "DSD64"))
+        segment(SourceStation).assertTextContains(context.getString(R.string.chain_dsd_converted, "DSD64"))
     }
 
     @Test
     fun a_pcm_file_has_no_dsd_note() {
         show(FakeAppSegmentTelemetry.snapshot())
         scrollTo("vesqen.chain.path.source")
-        composeRule.onAllNodesWithTag(DsdNote).assertCountEquals(0)
+        composeRule.onAllNodesWithTag(DsdNote, useUnmergedTree = true).assertCountEquals(0)
     }
 
     @Test
@@ -176,15 +178,16 @@ class ChainSummaryTest {
     fun the_last_playback_is_not_judged_and_pinned_metrics_wait_for_playback() {
         show(FakeAppSegmentTelemetry.snapshot(), playback = playing.copy(isPlaying = false, showsPauseAction = false))
 
-        segment(AppSegment).assertTextContains(string(R.string.chain_segment_waiting), substring = true)
-        processing().assertTextContains(string(R.string.chain_segment_waiting), substring = true)
+        segment(AppSegment).assertTextContains(string(R.string.chain_segment_idle), substring = true)
+        processing().assertTextContains(string(R.string.chain_segment_idle), substring = true)
         scrollTo("vesqen.chain.pinned")
         ChainPinnedReading.entries.forEach { reading ->
             pinned("value", reading).assertTextEquals("—")
-            pinned("detail", reading).assertTextEquals("")
-            pinned("evidence", reading).assertTextEquals("")
+            pinned("evidence", reading).assert(noText)
         }
-        // Only the notice says that nothing is playing; the cards do not repeat it.
+        // The encoding sent to Android gave its row a detail line while playing; the line stays, blank.
+        pinned("detail", ChainPinnedReading.HANDOFF).assert(noText)
+        // Only the line above the track says that nothing is playing; the cards do not repeat it.
         composeRule.onAllNodes(hasText(string(R.string.chain_idle_title)) and hasAnyAncestor(hasTestTag("vesqen.chain.pinned")))
             .assertCountEquals(0)
     }
@@ -281,11 +284,11 @@ class ChainSummaryTest {
         composeRule.onAllNodesWithText(string(R.string.chain_segment_unchanged_lossless), substring = true).assertCountEquals(0)
 
         scrollTo("vesqen.chain.path.audio-track")
-        composeRule.onNodeWithText("04 · ${string(R.string.chain_pinned_handoff_direct)}").assertExists()
-        composeRule.onAllNodesWithText("04 · ${string(R.string.chain_station_audio_track)}").assertCountEquals(0)
+        composeRule.onNodeWithText("04 · ${string(R.string.chain_pinned_handoff_direct)}", useUnmergedTree = true).assertExists()
+        composeRule.onAllNodesWithText("04 · ${string(R.string.chain_station_audio_track)}", useUnmergedTree = true).assertCountEquals(0)
         composeRule.onNodeWithTag("vesqen.chain.core-value.${Metrics.USB_DIRECT_WIRE_BIT_DEPTH.value}", useUnmergedTree = true)
             .assertTextEquals(reading(TelemetryReading.Integer(24, TelemetryUnit.BITS)))
-        composeRule.onAllNodesWithTag("vesqen.chain.core.${Metrics.PLAYBACK_AUDIO_TRACK_ENCODING.value}").assertCountEquals(0)
+        composeRule.onAllNodesWithTag("vesqen.chain.core.${Metrics.PLAYBACK_AUDIO_TRACK_ENCODING.value}", useUnmergedTree = true).assertCountEquals(0)
         composeRule.onAllNodesWithTag("vesqen.chain.path.route").assertCountEquals(0)
         composeRule.onAllNodesWithTag(SystemSegment).assertCountEquals(0)
     }
@@ -412,7 +415,8 @@ class ChainSummaryTest {
         segment(SystemSegment).assertTextContains(string(R.string.chain_segment_bluetooth), substring = true)
         composeRule.onAllNodesWithText(string(R.string.chain_segment_bluetooth_reconnect), substring = true).assertCountEquals(0)
         scrollTo("vesqen.chain.pinned")
-        pinned("detail", ChainPinnedReading.OUTPUT).assertTextEquals("")
+        // Neither card of the row has a detail, so the row has no line for one.
+        pinned("detail", ChainPinnedReading.OUTPUT).assertDoesNotExist()
     }
 
     @Test
@@ -474,22 +478,22 @@ class ChainSummaryTest {
             Metrics.PROCESSING_DSD_CONVERSION_ACTIVE,
         )
         val source = telemetryEvidenceSource(context, measured(TelemetryReading.Text("fixture")))
-        val audioTrackRate = "vesqen.chain.core.${Metrics.PLAYBACK_AUDIO_TRACK_SAMPLE_RATE.value}"
+        val audioTrack = "vesqen.chain.station.audio-track"
 
         flags.forEach { composeRule.onAllNodesWithTag(processingFlag(it), useUnmergedTree = true).assertCountEquals(0) }
         processing().performClick()
         flags.forEach { composeRule.onNodeWithTag(processingFlag(it), useUnmergedTree = true).assertExists() }
 
-        scrollTo(audioTrackRate)
-        composeRule.onNodeWithTag(audioTrackRate).assert(!hasText(source, substring = true)).performClick()
-        composeRule.onNodeWithTag(audioTrackRate).assertTextContains(source, substring = true)
+        scrollTo(audioTrack)
+        composeRule.onNodeWithTag(audioTrack).assert(!hasText(source, substring = true)).performClick()
+        composeRule.onNodeWithTag(audioTrack).assertTextContains(source, substring = true)
         flags.forEach { composeRule.onAllNodesWithTag(processingFlag(it), useUnmergedTree = true).assertCountEquals(0) }
     }
 
     @Test
     fun evidence_toggles_say_whether_their_evidence_is_open() {
         show(FakeAppSegmentTelemetry.speakerSession())
-        val decoder = "vesqen.chain.core.${Metrics.DECODER_NAME.value}"
+        val decoder = "vesqen.chain.station.decoder"
         fun state(resource: Int) = SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, string(resource))
 
         processing().assert(state(R.string.now_notes_collapsed)).performClick()
@@ -540,6 +544,8 @@ class ChainSummaryTest {
     private fun pinned(part: String, reading: ChainPinnedReading): SemanticsNodeInteraction =
         composeRule.onNodeWithTag("vesqen.chain.pinned-$part.${reading.tag}", useUnmergedTree = true)
 
+    private val noText = SemanticsMatcher.keyNotDefined(SemanticsProperties.Text)
+
     private fun reading(value: TelemetryReading): String = formatTelemetryReading(context, value)
 
     private fun scrollTo(tag: String) {
@@ -551,7 +557,7 @@ class ChainSummaryTest {
         return composeRule.onNodeWithTag(tag)
     }
 
-    private fun processing(): SemanticsNodeInteraction = segment("vesqen.chain.processing")
+    private fun processing(): SemanticsNodeInteraction = segment("vesqen.chain.station.processing")
 
     private fun processingFlag(id: TelemetryMetricId) = "vesqen.chain.processing.${id.value}"
 
@@ -562,6 +568,7 @@ class ChainSummaryTest {
     private companion object {
         const val AppSegment = "vesqen.chain.segment.app"
         const val SystemSegment = "vesqen.chain.segment.system"
+        const val SourceStation = "vesqen.chain.station.source"
         const val DsdNote = "vesqen.chain.source.dsd-converted"
     }
 }

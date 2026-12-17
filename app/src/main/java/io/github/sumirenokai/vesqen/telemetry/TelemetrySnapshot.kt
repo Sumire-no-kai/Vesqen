@@ -336,8 +336,16 @@ data class TelemetrySnapshot(
     val playbackSessionId: String? = null,
     val metrics: List<TelemetryMetric> = emptyList(),
     val recentEvents: List<TelemetryEvent> = emptyList(),
+    /**
+     * When the player's own facts were copied. The output and system probes run after that, so a sample
+     * whose capture spans a track change or a resume still holds what was true before it.
+     */
+    val playerCapturedAtElapsedRealtimeMs: Long = capturedAtElapsedRealtimeMs,
 ) {
     init {
+        require(playerCapturedAtElapsedRealtimeMs in 0..capturedAtElapsedRealtimeMs) {
+            "Player facts are copied before their snapshot is complete"
+        }
         require(capturedAtEpochMs >= 0) { "Telemetry snapshot timestamps cannot be negative" }
         require(capturedAtElapsedRealtimeMs >= 0) { "Telemetry snapshot monotonic timestamps cannot be negative" }
         require(playbackSessionId == null || playbackSessionId.isNotBlank()) {

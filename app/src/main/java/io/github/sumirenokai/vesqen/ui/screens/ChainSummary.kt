@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -33,6 +34,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -48,20 +51,34 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.FirstBaseline
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
@@ -86,6 +103,7 @@ import io.github.sumirenokai.vesqen.telemetry.TelemetryMetricCatalog as Metrics
 import io.github.sumirenokai.vesqen.telemetry.TelemetryMetricId
 import io.github.sumirenokai.vesqen.telemetry.TelemetryPowerMode
 import io.github.sumirenokai.vesqen.telemetry.TelemetryRefreshInterval
+import io.github.sumirenokai.vesqen.telemetry.TelemetrySnapshot
 import io.github.sumirenokai.vesqen.ui.chain.ChainObservationState
 import io.github.sumirenokai.vesqen.ui.chain.ChainUnitDisplayMode
 import io.github.sumirenokai.vesqen.ui.chain.OutputRouteKind
@@ -100,8 +118,11 @@ import io.github.sumirenokai.vesqen.ui.chain.describesLastPlayback
 import io.github.sumirenokai.vesqen.ui.chain.effectiveTelemetryRefreshInterval
 import io.github.sumirenokai.vesqen.ui.chain.formatTelemetryReading
 import io.github.sumirenokai.vesqen.ui.chain.isTelemetrySnapshotStale
+import io.github.sumirenokai.vesqen.ui.chain.missingMetricCount
 import io.github.sumirenokai.vesqen.ui.chain.outputRoute
 import io.github.sumirenokai.vesqen.ui.chain.telemetryConfidenceLabel
+import io.github.sumirenokai.vesqen.ui.chain.telemetryConfidenceLabelResource
+import io.github.sumirenokai.vesqen.ui.chain.telemetryEvidenceAge
 import io.github.sumirenokai.vesqen.ui.chain.telemetryEvidenceMethod
 import io.github.sumirenokai.vesqen.ui.chain.telemetryEvidenceSource
 import io.github.sumirenokai.vesqen.ui.chain.telemetryEvidenceWindow
@@ -226,6 +247,101 @@ internal fun chainSummaryShownMetricIds(metrics: Map<TelemetryMetricId, Telemetr
     }
 }
 
+/**
+ * What Chain may say about its readings. The page says it once, above the track (#492), and only
+ * [CURRENT] uses live wording.
+ */
+internal enum class ChainPageState {
+    /** No reading of this session yet. */
+    SAMPLING,
+
+    /** Playing, with readings taken since the sound came on and as recent as the refresh interval promises. */
+    CURRENT,
+
+    /**
+     * This playback's own readings, but there is no sound for a moment, as while buffering or without
+     * audio focus, or it has only just come back and nothing has been read since.
+     */
+    INTERRUPTED,
+
+    /** Meant to be playing, but the kept readings are older than that, or the observation broke off. */
+    OUT_OF_DATE,
+
+    /** Nothing is playing; the readings are from the last playback. */
+    LAST_PLAYBACK,
+
+    /** Play was pressed after a pause, but the readings are still those of [LAST_PLAYBACK]. */
+    RESUMING,
+
+    /** Nothing is playing and this session has not played: only the file's own facts are known. */
+    NOT_PLAYED,
+
+    /** Play was pressed, but the readings are still those of [NOT_PLAYED]. */
+    STARTING,
+
+    /**
+     * The track has changed and the readings are still the one before's. They give the page its
+     * layout, so nothing moves until the first reading, and no value of them is shown.
+     */
+    CHANGING,
+
+    /** [CHANGING] while paused, after a track that had not played: the cards were as in [NOT_PLAYED]. */
+    CHANGING_UNPLAYED,
+    ;
+
+    val paused: Boolean get() = this == LAST_PLAYBACK || this == NOT_PLAYED
+
+    /** The readings were not taken during this playback, so no value of them may pass for its own. */
+    val kept: Boolean get() = paused || this == RESUMING || this == STARTING || otherTrack
+
+    /** No playback of this session has left a reading, so the cards are the label and "—". */
+    val unplayed: Boolean get() = this == NOT_PLAYED || this == STARTING || this == CHANGING_UNPLAYED
+
+    /** The readings are the track's before this one. */
+    val otherTrack: Boolean get() = this == CHANGING || this == CHANGING_UNPLAYED
+
+    /** Over in about one refresh interval, so what the page withholds meanwhile keeps its room. */
+    val passing: Boolean get() = this == INTERRUPTED || otherTrack
+}
+
+/** Facts only a playback leaves behind. A restored queue knows its file's format, but none of these. */
+private val PlaybackEvidenceIds = setOf(
+    Metrics.DECODER_NAME,
+    Metrics.DECODER_PATH,
+    Metrics.PLAYBACK_AUDIO_TRACK_SAMPLE_RATE,
+    Metrics.PLAYBACK_AUDIO_TRACK_ENCODING,
+    Metrics.USB_DIRECT_WIRE_SAMPLE_RATE,
+)
+
+internal fun chainPageState(
+    observation: ChainObservationState,
+    playback: PlaybackSnapshot,
+    nowElapsedRealtimeMs: Long,
+    refreshInterval: TelemetryRefreshInterval,
+    powerMode: TelemetryPowerMode,
+): ChainPageState {
+    val snapshot = observation.lastSnapshot() ?: return ChainPageState.SAMPLING
+    val played = snapshot.metrics.any { it.id in PlaybackEvidenceIds && it.evidence.reading != null }
+    // A sample taken while paused stays young enough for a moment after Play, and a page that opens may
+    // first get a replay of one, so its age alone does not tell which playback it belongs to.
+    fun takenSince(elapsedRealtimeMs: Long?) =
+        elapsedRealtimeMs != null && snapshot.playerCapturedAtElapsedRealtimeMs >= elapsedRealtimeMs
+    return when {
+        playback.entrySinceElapsedRealtimeMs != null && !takenSince(playback.entrySinceElapsedRealtimeMs) ->
+            if (played || playback.showsPauseAction) ChainPageState.CHANGING else ChainPageState.CHANGING_UNPLAYED
+        describesLastPlayback(snapshot, playback) && !playback.showsPauseAction ->
+            if (played) ChainPageState.LAST_PLAYBACK else ChainPageState.NOT_PLAYED
+        observation is ChainObservationState.Failed ||
+            isTelemetrySnapshotStale(snapshot, nowElapsedRealtimeMs, refreshInterval, powerMode) -> ChainPageState.OUT_OF_DATE
+        // While the controller reconnects, nothing says whether the track still plays.
+        !playback.isControllerReady -> ChainPageState.INTERRUPTED
+        snapshot.playbackSessionId == null || !takenSince(playback.playbackStartedAtElapsedRealtimeMs) ->
+            if (played) ChainPageState.RESUMING else ChainPageState.STARTING
+        playback.isPlaying && takenSince(playback.soundingSinceElapsedRealtimeMs) -> ChainPageState.CURRENT
+        else -> ChainPageState.INTERRUPTED
+    }
+}
+
 /** B · Paper & Sound Chain summary: claim, two-segment path with evidence, pinned metrics. */
 @Composable
 internal fun ChainSummaryScreen(
@@ -241,18 +357,17 @@ internal fun ChainSummaryScreen(
     modifier: Modifier = Modifier,
 ) {
     val telemetry = observationState.lastSnapshot()
-    val lastPlayback = describesLastPlayback(telemetry, playback)
+    val state = chainPageState(observationState, playback, nowElapsedRealtimeMs, refreshInterval, powerMode)
     val metrics = remember(telemetry) { telemetry?.metrics.orEmpty().associateBy(TelemetryMetric::id) }
     val maxAgeMs = telemetrySnapshotMaxAgeMs(refreshInterval, powerMode)
     // PRD F6.5.1: a verdict about Vesqen's own segment, re-evaluated as time advances. It is never
     // an output declaration, and an old snapshot yields EXPIRED rather than a stale verdict.
-    val assessment = remember(telemetry, nowElapsedRealtimeMs, maxAgeMs, lastPlayback) {
-        telemetry?.takeUnless { lastPlayback }?.let { assessAppSegment(it, nowElapsedRealtimeMs.coerceAtLeast(0), maxAgeMs) }
+    val playing = state == ChainPageState.CURRENT || state == ChainPageState.OUT_OF_DATE
+    val assessment = remember(telemetry, nowElapsedRealtimeMs, maxAgeMs, playing) {
+        telemetry?.takeIf { playing }?.let { assessAppSegment(it, nowElapsedRealtimeMs.coerceAtLeast(0), maxAgeMs) }
     }
     // B §5: the dot flows only while fresh samples describe current playback, not while output switches.
-    val live = observationState is ChainObservationState.Content && !lastPlayback && telemetry != null &&
-        !isTelemetrySnapshotStale(telemetry, nowElapsedRealtimeMs, refreshInterval, powerMode) &&
-        playback.usbOutputStatus.phase != UsbOutputPhase.APPLYING
+    val live = state == ChainPageState.CURRENT && playback.usbOutputStatus.phase != UsbOutputPhase.APPLYING
     var expanded by rememberSaveable { mutableStateOf<ChainStation?>(null) }
     Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         LazyColumn(
@@ -263,19 +378,15 @@ internal fun ChainSummaryScreen(
             contentPadding = PaddingValues(start = VesqenSpacing.lg, end = VesqenSpacing.lg, bottom = VesqenSpacing.xl),
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
-            item(key = "observation") {
-                ChainObservationNotice(
-                    state = observationState,
-                    nowElapsedRealtimeMs = nowElapsedRealtimeMs,
-                    refreshInterval = refreshInterval,
-                    powerMode = powerMode,
-                    shownMetricIds = remember(metrics) { chainSummaryShownMetricIds(metrics) },
-                    lastPlayback = lastPlayback,
-                    onRetry = onRetry,
-                    compact = true,
-                )
+            // One item for both: a notice inserted as an item of its own would land above the top of a
+            // list that is not scrolled, out of sight.
+            item(key = "current-source") {
+                Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
+                    val notice = chainNeedsNotice(observationState, state)
+                    if (notice) ChainObservationNotice(observationState, state, onRetry)
+                    ChainNowPlaying(playback, state, notice, telemetry, remember(metrics) { chainSummaryShownMetricIds(metrics) })
+                }
             }
-            item(key = "current-source") { ChainNowPlaying(playback) }
             item(key = "output-status") { ChainDeclarationCard(playback, onUseSystemOutput) }
             // The headline readings sit under the claim; the path below is the detail (owner, 2026-10-16).
             item(key = "pinned") {
@@ -283,7 +394,7 @@ internal fun ChainSummaryScreen(
                     playback = playback,
                     metrics = metrics,
                     unitDisplayMode = unitDisplayMode,
-                    idle = lastPlayback,
+                    state = state,
                     // Lower power stretches the cadence; the label says what the readings actually do.
                     refreshInterval = effectiveTelemetryRefreshInterval(refreshInterval, powerMode),
                 )
@@ -293,10 +404,10 @@ internal fun ChainSummaryScreen(
                     playback = playback,
                     metrics = metrics,
                     assessment = assessment,
-                    waiting = telemetry == null,
-                    lastPlayback = lastPlayback,
+                    state = state,
                     live = live,
                     unitDisplayMode = unitDisplayMode,
+                    nowElapsedRealtimeMs = nowElapsedRealtimeMs,
                     expanded = expanded,
                     onToggle = { station -> expanded = if (expanded == station) null else station },
                 )
@@ -314,17 +425,58 @@ internal fun ChainSummaryScreen(
 }
 
 /**
- * Current track, shared by the summary and the advanced dashboard. While it is paused the label says
- * so, matching the "Nothing is playing" notice and the last-playback path below it (#35).
+ * Current track, shared by the summary and the advanced dashboard. The line above its title is the
+ * page's one statement about playback and the readings (#492), and it stays in place when playback
+ * pauses, resumes or moves to another track. Beside a [notice] ([chainNeedsNotice]) it says only
+ * whether the track plays.
  */
 @Composable
-internal fun ChainNowPlaying(playback: PlaybackSnapshot) {
+internal fun ChainNowPlaying(
+    playback: PlaybackSnapshot,
+    state: ChainPageState,
+    notice: Boolean,
+    snapshot: TelemetrySnapshot? = null,
+    /** The metrics the page shows; the partial state counts only these. */
+    shownMetricIds: Set<TelemetryMetricId> = emptySet(),
+) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(
-            text = stringResource(if (playback.showsPauseAction) R.string.chain_current_playing else R.string.paused),
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        when (state) {
+            ChainPageState.CURRENT -> {
+                val missing = snapshot?.let { missingMetricCount(it, shownMetricIds) } ?: 0
+                if (missing > 0) {
+                    ChainStatusLine(
+                        text = stringResource(R.string.chain_partial_title) + " ($missing)",
+                        explanation = pluralStringResource(R.plurals.chain_partial_body, missing, missing),
+                        tag = "vesqen.chain.partial",
+                    )
+                } else {
+                    ChainStatusLine(
+                        text = stringResource(R.string.chain_live_title),
+                        explanation = stringResource(R.string.chain_live_body),
+                        tag = "vesqen.chain.live",
+                        live = true,
+                    )
+                }
+            }
+            ChainPageState.LAST_PLAYBACK -> ChainStatusLine(stringResource(R.string.chain_idle_title), tag = "vesqen.chain.idle")
+            ChainPageState.NOT_PLAYED -> ChainStatusLine(stringResource(R.string.chain_not_played_title), tag = "vesqen.chain.not-played")
+            // In the same place, so resuming never moves the page: a notice would push it down.
+            ChainPageState.INTERRUPTED, ChainPageState.RESUMING, ChainPageState.STARTING ->
+                ChainStatusLine(stringResource(R.string.chain_sampling_starting_short), tag = "vesqen.chain.awaiting")
+            ChainPageState.SAMPLING, ChainPageState.CHANGING, ChainPageState.CHANGING_UNPLAYED, ChainPageState.OUT_OF_DATE ->
+                if (notice) {
+                    Text(
+                        text = stringResource(if (playback.showsPauseAction) R.string.chain_current_playing else R.string.paused),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else {
+                    ChainStatusLine(
+                        stringResource(if (playback.showsPauseAction) R.string.chain_sampling_starting_short else R.string.paused),
+                        tag = "vesqen.chain.awaiting",
+                    )
+                }
+        }
         Text(
             text = playback.title.ifBlank { stringResource(R.string.unknown_title) },
             style = MaterialTheme.typography.titleLarge,
@@ -342,6 +494,31 @@ internal fun ChainNowPlaying(playback: PlaybackSnapshot) {
             )
         }
     }
+}
+
+/** The page's state in one line; its explanation is for screen readers, which read both as one stop. */
+@Composable
+private fun ChainStatusLine(text: String, tag: String, explanation: String? = null, live: Boolean = false) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag(tag)
+            .clearAndSetSemantics {
+                this.text = AnnotatedString(text)
+                explanation?.let { contentDescription = "$text\n$it" }
+            },
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        FirstLineBox(MaterialTheme.typography.bodySmall) { ChainLiveDot(live) }
+        Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/** Centers a mark on the first line of the [style] text beside it, however large the text and however often it wraps. */
+@Composable
+internal fun FirstLineBox(style: TextStyle, content: @Composable () -> Unit) {
+    val lineHeight = with(LocalDensity.current) { style.lineHeight.toDp() }
+    Box(Modifier.heightIn(min = lineHeight), contentAlignment = Alignment.Center) { content() }
 }
 
 /** B §5 output declaration card; strict failures offer the explicit fallback. */
@@ -379,10 +556,10 @@ private fun ChainPath(
     playback: PlaybackSnapshot,
     metrics: Map<TelemetryMetricId, TelemetryMetric>,
     assessment: AppSegmentAssessment?,
-    waiting: Boolean,
-    lastPlayback: Boolean,
+    state: ChainPageState,
     live: Boolean,
     unitDisplayMode: ChainUnitDisplayMode,
+    nowElapsedRealtimeMs: Long,
     expanded: ChainStation?,
     onToggle: (ChainStation) -> Unit,
 ) {
@@ -399,22 +576,27 @@ private fun ChainPath(
             label = "vesqen.chain.path-flow.progress",
         )
     } else null
+    val nodeCenter = nodeCenter()
     var lastRowHeight by remember { mutableIntStateOf(0) }
     Column(Modifier.fillMaxWidth().testTag("vesqen.chain.path")) {
-        Text(
-            text = stringResource(if (lastPlayback) R.string.chain_last_path else R.string.chain_current_path),
-            style = MaterialTheme.typography.titleLarge,
-            modifier = Modifier
-                .padding(bottom = VesqenSpacing.sm)
-                .semantics { heading() },
+        ChainHeading(
+            title = stringResource(
+                when (state) {
+                    ChainPageState.CURRENT -> R.string.chain_current_path
+                    ChainPageState.LAST_PLAYBACK, ChainPageState.RESUMING -> R.string.chain_last_path
+                    else -> R.string.chain_path
+                },
+            ),
+            note = if (state == ChainPageState.OUT_OF_DATE) stringResource(R.string.chain_data_out_of_date) else null,
+            modifier = Modifier.padding(bottom = VesqenSpacing.sm),
         )
         Column(
             Modifier.drawWithContent {
                 drawContent()
                 val flow = flowState?.value
                 if (flow != null) {
-                    val top = NodeCenter.toPx()
-                    val bottom = (size.height - lastRowHeight + NodeCenter.toPx()).coerceAtLeast(top)
+                    val top = nodeCenter.toPx()
+                    val bottom = (size.height - lastRowHeight + nodeCenter.toPx()).coerceAtLeast(top)
                     val alpha = when {
                         flow < .12f -> flow / .12f
                         flow > .88f -> (1f - flow) / .12f
@@ -426,7 +608,8 @@ private fun ChainPath(
         ) {
             ChainSegmentLabel(
                 title = stringResource(R.string.chain_segment_app),
-                body = appSegmentVerdict(assessment, waiting || lastPlayback),
+                body = appSegmentVerdict(assessment, state),
+                held = state.passing,
                 tag = "vesqen.chain.segment.app",
                 hairline = hairline,
             )
@@ -437,9 +620,11 @@ private fun ChainPath(
                     ChainSegmentLabel(
                         title = stringResource(R.string.chain_segment_system),
                         body = systemSegmentText(assessment, metrics),
+                        held = state.passing,
                         tag = "vesqen.chain.segment.system",
                         hairline = hairline,
-                        footer = if (assessment != null && outputRoute(metrics)?.kind == OutputRouteKind.BLUETOOTH &&
+                        // The permission is the phone's, not the track's, so its button outlasts a track change.
+                        footer = if ((assessment != null || state.passing && playback.showsPauseAction) && outputRoute(metrics)?.kind == OutputRouteKind.BLUETOOTH &&
                             bluetoothCodecNeedsPermission(codec)
                         ) {
                             { BluetoothCodecPermissionButton() }
@@ -452,7 +637,9 @@ private fun ChainPath(
                     station = station,
                     metrics = metrics,
                     assessment = assessment,
+                    state = state,
                     unitDisplayMode = unitDisplayMode,
+                    nowElapsedRealtimeMs = nowElapsedRealtimeMs,
                     expanded = expanded == station,
                     onToggle = { onToggle(station) },
                     hairline = hairline,
@@ -466,13 +653,28 @@ private fun ChainPath(
 
 private val RailWidth = 24.dp
 private val RailCenter = 4.5.dp
-private val NodeCenter = 10.dp
+private val StationTop = 4.dp
+private val MarkerSize = 20.dp
 
-/** A segment heading on the rail: no node, just the line passing beside it. */
+/** The middle of the first line of a station's title, where its node sits. */
+@Composable
+private fun nodeCenter(): Dp {
+    val titleLine = with(LocalDensity.current) { MaterialTheme.typography.labelMedium.lineHeight.toDp() }
+    return StationTop + maxOf(titleLine, MarkerSize) / 2
+}
+
+/** A station's press state reaches this far past its text on the left, towards the rail. */
+private val StationInset = 8.dp
+
+/** Wide enough for the longest short label in every language, and it grows with the text. */
+private val FactLabelWidth = 96.sp
+
+/** A segment heading on the rail: no node, just the line passing beside it. [held] as for [ChainClaim]. */
 @Composable
 private fun ChainSegmentLabel(
     title: String,
     body: String?,
+    held: Boolean,
     tag: String,
     hairline: Color,
     footer: (@Composable () -> Unit)? = null,
@@ -489,18 +691,38 @@ private fun ChainSegmentLabel(
         Spacer(Modifier.width(RailWidth))
         Column(Modifier.weight(1f).padding(bottom = VesqenSpacing.sm), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(text = title, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            body?.let { Text(text = it, style = MaterialTheme.typography.bodyMedium) }
+            ChainClaim(body, held, MaterialTheme.typography.bodyMedium)
             footer?.invoke()
         }
     }
 }
 
+/**
+ * A line the page may state only about current readings. While [held], the line stated before keeps its
+ * room, with [text] in it or nothing, so the path does not move for the moment it has to wait.
+ */
+@Composable
+private fun ChainClaim(text: String?, held: Boolean, style: TextStyle, color: Color = MaterialTheme.colorScheme.onSurface) {
+    // Not state: it only remembers what this place last laid out.
+    val stated = remember { arrayOfNulls<String>(1) }
+    if (!held) stated[0] = text
+    val laidOut = (if (held) stated[0] else null) ?: text ?: return
+    Text(laidOut, if (laidOut == text) Modifier else Modifier.heldAs(text.orEmpty(), style, color), color = color, style = style)
+}
+
+/**
+ * One station: its title, then one line per fact, the short label beside the value (#493). The whole
+ * station opens as one, so it carries one marker and reads as one stop: title, confidence, facts.
+ * The title speaks for the facts' confidence only when they all share it ([sharedConfidenceLabel]).
+ */
 @Composable
 private fun ChainStationRow(
     station: ChainStation,
     metrics: Map<TelemetryMetricId, TelemetryMetric>,
     assessment: AppSegmentAssessment?,
+    state: ChainPageState,
     unitDisplayMode: ChainUnitDisplayMode,
+    nowElapsedRealtimeMs: Long,
     expanded: Boolean,
     onToggle: () -> Unit,
     hairline: Color,
@@ -512,17 +734,24 @@ private fun ChainStationRow(
     val directHandoff = station == ChainStation.AUDIO_TRACK && metrics.ownOutputPlays()
     val label = if (directHandoff) R.string.chain_pinned_handoff_direct else station.label
     val facts = if (directHandoff) DirectHandoffFacts else ChainStationFacts.getValue(station)
+    val evidence = (if (station == ChainStation.PROCESSING) ProcessingFlags.map { it.second } else facts).map { metrics[it]?.evidence }
+    val sharedConfidence = sharedConfidenceLabel(evidence)
+    // Before the first reading there is nothing to open.
+    val opens = evidence.any { it != null }
+    val nodeCenter = nodeCenter()
+    val toggleState = evidenceToggleState(expanded)
+    val openAction = stringResource(R.string.chain_evidence_details)
     Row(
         modifier = modifier
             .fillMaxWidth()
             .drawBehind {
                 val x = RailCenter.toPx()
                 // The line runs through every station and ends at the route's node.
-                drawLine(hairline, Offset(x, 0f), Offset(x, if (last) NodeCenter.toPx() else size.height), 1.dp.toPx())
+                drawLine(hairline, Offset(x, 0f), Offset(x, if (last) nodeCenter.toPx() else size.height), 1.dp.toPx())
             }
             .testTag("vesqen.chain.path.${station.tag}"),
     ) {
-        Box(Modifier.width(RailWidth).padding(top = NodeCenter - 4.5.dp)) {
+        Box(Modifier.width(RailWidth - StationInset).padding(top = nodeCenter - 4.5.dp)) {
             Box(
                 Modifier
                     .size(9.dp)
@@ -530,23 +759,111 @@ private fun ChainStationRow(
                     .border(1.5.dp, ink.copy(alpha = if (expanded) 1f else .55f), CircleShape),
             )
         }
-        Column(Modifier.weight(1f).padding(bottom = 18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(
-                text = "${index.toString().padStart(2, '0')} · ${stringResource(label)}",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.semantics { heading() },
-            )
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .padding(bottom = VesqenSpacing.xs)
+                .clip(RoundedCornerShape(VesqenRadii.control))
+                .then(if (opens) Modifier.clickable(onClickLabel = openAction, role = Role.Button, onClick = onToggle) else Modifier)
+                .semantics(mergeDescendants = true) {
+                    heading()
+                    if (opens) stateDescription = toggleState
+                }
+                .testTag("vesqen.chain.station.${station.tag}")
+                .heightIn(min = 48.dp)
+                .padding(start = StationInset, top = StationTop, end = 4.dp, bottom = VesqenSpacing.xs),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Row(horizontalArrangement = Arrangement.spacedBy(VesqenSpacing.xs)) {
+                // The confidence moves under the title when large text leaves no room beside it.
+                FlowRow(
+                    modifier = Modifier.weight(1f).align(Alignment.CenterVertically),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    itemVerticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "${index.toString().padStart(2, '0')} · ${stringResource(label)}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    sharedConfidence?.let {
+                        Text(
+                            text = stringResource(it),
+                            style = evidenceStyle(),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.testTag("vesqen.chain.station-evidence.${station.tag}").heldBlank(state.otherTrack),
+                        )
+                    }
+                }
+                FirstLineBox(MaterialTheme.typography.labelMedium) {
+                    if (opens) ExpandMarker(expanded) else Spacer(Modifier.size(MarkerSize))
+                }
+            }
             if (station == ChainStation.PROCESSING) {
-                ChainProcessingFact(assessment, metrics, unitDisplayMode, expanded, onToggle)
+                ChainProcessingFact(assessment, state, metrics, unitDisplayMode, sharedConfidence, nowElapsedRealtimeMs, expanded)
             } else {
                 facts.forEach { id ->
-                    ChainFact(id, metrics, unitDisplayMode, expanded, onToggle, prominent = id == facts.first())
+                    ChainFact(id, metrics[id]?.evidence, state.otherTrack, unitDisplayMode, sharedConfidence, nowElapsedRealtimeMs, expanded)
                 }
-                if (station == ChainStation.SOURCE) DsdConversionNote(metrics)
+                if (station == ChainStation.SOURCE) DsdConversionNote(metrics, Modifier.heldBlank(state.otherTrack))
             }
         }
     }
+}
+
+@Composable
+internal fun ExpandMarker(expanded: Boolean) {
+    Icon(
+        imageVector = if (expanded) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
+        contentDescription = null,
+        modifier = Modifier.size(MarkerSize),
+        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+}
+
+/**
+ * The confidence label that holds for every one of [evidence], or null when they differ or one is
+ * missing; then each fact names its own. Source, method and observation time never move up: they
+ * stay with the fact they belong to.
+ */
+@StringRes
+internal fun sharedConfidenceLabel(evidence: List<TelemetryEvidence?>): Int? =
+    evidence.map { fact -> fact?.takeUnless { it is TelemetryEvidence.Unavailable }?.let(::telemetryConfidenceLabelResource) }
+        .distinct()
+        .singleOrNull()
+
+/** What stands under a value: why it is missing, or its confidence when nothing above speaks for it. */
+private fun evidenceNote(context: Context, evidence: TelemetryEvidence?, sharedConfidence: Int?): String? = when {
+    evidence == null -> null
+    evidence is TelemetryEvidence.Unavailable -> telemetryEvidenceMethod(context, evidence)
+    sharedConfidence == null -> telemetryConfidenceLabel(context, evidence)
+    else -> null
+}
+
+/** What opening a reading adds: where it came from, how it was worked out, over what window, and when. */
+internal fun evidenceDetails(context: Context, evidence: TelemetryEvidence, nowElapsedRealtimeMs: Long): List<String> {
+    fun line(@StringRes label: Int, value: String) = "${context.getString(label)} · $value"
+    return listOfNotNull(
+        line(R.string.chain_metric_source, telemetryEvidenceSource(context, evidence)),
+        // A missing reading's reason already stands under it.
+        telemetryEvidenceMethod(context, evidence)?.takeUnless { evidence is TelemetryEvidence.Unavailable }
+            ?.let { line(R.string.chain_metric_method, it) },
+        telemetryEvidenceWindow(context, evidence),
+        line(R.string.chain_metric_updated, telemetryEvidenceAge(context, evidence, nowElapsedRealtimeMs)),
+    )
+}
+
+/** The path's name for a fact. The station's title names the stage, so the label does not repeat it. */
+@StringRes
+private fun pathFactLabel(id: TelemetryMetricId): Int = when (id) {
+    Metrics.SOURCE_CODEC_LABEL -> R.string.chain_fact_codec
+    Metrics.SOURCE_SAMPLE_RATE, Metrics.PLAYBACK_AUDIO_TRACK_SAMPLE_RATE, Metrics.USB_DIRECT_WIRE_SAMPLE_RATE -> R.string.chain_fact_sample_rate
+    Metrics.SOURCE_BIT_DEPTH, Metrics.USB_DIRECT_WIRE_BIT_DEPTH -> R.string.chain_fact_bit_depth
+    Metrics.DECODER_NAME -> R.string.chain_fact_name
+    Metrics.DECODER_PATH -> R.string.chain_metric_decoder_path
+    Metrics.PLAYBACK_AUDIO_TRACK_ENCODING -> R.string.chain_fact_encoding
+    Metrics.ROUTE_SELECTED_SYSTEM_NAME -> R.string.chain_fact_selected_route
+    else -> R.string.chain_metric_unknown
 }
 
 /**
@@ -554,7 +871,7 @@ private fun ChainStationRow(
  * processing station counts the conversion as a change. Shown only while the conversion is measured.
  */
 @Composable
-private fun DsdConversionNote(metrics: Map<TelemetryMetricId, TelemetryMetric>) {
+private fun DsdConversionNote(metrics: Map<TelemetryMetricId, TelemetryMetric>, modifier: Modifier = Modifier) {
     val converted = (metrics[Metrics.PROCESSING_DSD_CONVERSION_ACTIVE]?.evidence?.reading as? TelemetryReading.Flag)?.value
     if (converted != true) return
     val rate = (metrics[Metrics.SOURCE_SAMPLE_RATE]?.evidence?.reading as? TelemetryReading.Integer)?.value
@@ -562,60 +879,86 @@ private fun DsdConversionNote(metrics: Map<TelemetryMetricId, TelemetryMetric>) 
         text = stringResource(R.string.chain_dsd_converted, dsdRateLabel(rate)),
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.testTag("vesqen.chain.source.dsd-converted"),
+        modifier = modifier.testTag("vesqen.chain.source.dsd-converted"),
     )
 }
 
-/** One measured fact: label, value and confidence; tapping shows its source and method. */
+/**
+ * One fact: its short label beside its value, or above it when the text is large. A missing value
+ * says "Unavailable" once, with the reason under it. A value [ofOtherTrack] only keeps its room.
+ */
 @Composable
 private fun ChainFact(
     id: TelemetryMetricId,
-    metrics: Map<TelemetryMetricId, TelemetryMetric>,
+    evidence: TelemetryEvidence?,
+    ofOtherTrack: Boolean,
     unitDisplayMode: ChainUnitDisplayMode,
+    sharedConfidence: Int?,
+    nowElapsedRealtimeMs: Long,
     expanded: Boolean,
-    onToggle: () -> Unit,
-    prominent: Boolean,
 ) {
     val context = LocalContext.current
-    val evidence = metrics[id]?.evidence
-    val value = rememberedTelemetryReading(evidence?.reading, unitDisplayMode)
-    val toggleState = evidenceToggleState(expanded)
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 48.dp)
-            .clickable(onClickLabel = stringResource(R.string.chain_evidence_details), role = Role.Button, onClick = onToggle)
-            .semantics(mergeDescendants = true) { stateDescription = toggleState }
-            .testTag("vesqen.chain.core.${id.value}"),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
-        Text(telemetryMetricLabel(context, id), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(
-            text = value,
-            style = (if (prominent) MaterialTheme.typography.bodyLarge else MaterialTheme.typography.bodyMedium)
-                .copy(fontFeatureSettings = "tnum"),
-            modifier = Modifier.fillMaxWidth().testTag("vesqen.chain.core-value.${id.value}"),
-        )
-        Text(
-            text = evidence?.let { telemetryConfidenceLabel(context, it) }
-                ?: stringResource(R.string.chain_sampling_starting_short),
-            style = evidenceStyle(),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.fillMaxWidth().testTag("vesqen.chain.core-evidence.${id.value}"),
-        )
-        if (evidence != null && (expanded || evidence is TelemetryEvidence.Unavailable)) {
-            telemetryEvidenceMethod(context, evidence)?.let { method ->
-                Text(method, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
-        if (expanded && evidence != null) {
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val valueStyle = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum")
+    ChainFactLayout(
+        modifier = Modifier.fillMaxWidth().testTag("vesqen.chain.core.${id.value}"),
+        label = { Text(stringResource(pathFactLabel(id)), style = MaterialTheme.typography.bodySmall, color = muted) },
+        value = {
             Text(
-                text = listOfNotNull(telemetryEvidenceSource(context, evidence), telemetryEvidenceWindow(context, evidence)).joinToString(" · "),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                text = if (evidence == null) {
+                    stringResource(R.string.chain_sampling_starting_short)
+                } else {
+                    rememberedTelemetryReading(evidence.reading, unitDisplayMode)
+                },
+                style = valueStyle,
+                color = if (evidence?.reading == null) muted else MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.testTag("vesqen.chain.core-value.${id.value}")
+                    .then(if (ofOtherTrack) Modifier.heldAs("—", valueStyle, muted) else Modifier),
             )
+        },
+        below = {
+            Column(Modifier.heldBlank(ofOtherTrack), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                evidenceNote(context, evidence, sharedConfidence)?.let {
+                    Text(it, Modifier.testTag("vesqen.chain.core-evidence.${id.value}"), style = evidenceStyle(), color = muted)
+                }
+                if (expanded && evidence != null) evidenceDetails(context, evidence, nowElapsedRealtimeMs).forEach {
+                    Text(it, style = evidenceStyle(), color = muted)
+                }
+            }
+        },
+    )
+}
+
+/**
+ * The labels of a station's facts share a column, and each value starts beside its label. A value
+ * that does not fit there, or any value in large text, moves under its label with the full width.
+ */
+@Composable
+private fun ChainFactLayout(
+    label: @Composable () -> Unit,
+    value: @Composable () -> Unit,
+    below: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val largeText = LocalDensity.current.fontScale >= ChainLargeTextFontScale
+    Layout(contents = listOf(label, value, below), modifier = modifier) { (labels, values, belows), constraints ->
+        val width = constraints.maxWidth
+        val column = FactLabelWidth.roundToPx() + VesqenSpacing.xs.roundToPx()
+        val beside = !largeText && values.first().maxIntrinsicWidth(Constraints.Infinity) <= width - column
+        val start = if (beside) column else 0
+        val textWidth = Constraints(maxWidth = width - start)
+        val labelPlaceable = labels.first().measure(Constraints(maxWidth = if (beside) FactLabelWidth.roundToPx() else width))
+        val valuePlaceable = values.first().measure(textWidth)
+        val belowPlaceable = belows.first().measure(textWidth)
+        // Side by side, both stand on one baseline; the taller text decides where the line starts.
+        val baseline = maxOf(labelPlaceable[FirstBaseline], valuePlaceable[FirstBaseline])
+        val labelTop = if (beside) baseline - labelPlaceable[FirstBaseline] else 0
+        val valueTop = if (beside) baseline - valuePlaceable[FirstBaseline] else labelPlaceable.height
+        val belowTop = valueTop + valuePlaceable.height + if (belowPlaceable.height > 0) 2.dp.roundToPx() else 0
+        layout(width, maxOf(labelTop + labelPlaceable.height, belowTop + belowPlaceable.height)) {
+            labelPlaceable.placeRelative(0, labelTop)
+            valuePlaceable.placeRelative(start, valueTop)
+            belowPlaceable.placeRelative(start, belowTop)
         }
     }
 }
@@ -625,66 +968,71 @@ private fun ChainFact(
 internal fun evidenceToggleState(expanded: Boolean): String =
     stringResource(if (expanded) R.string.now_notes_expanded else R.string.now_notes_collapsed)
 
-/** App processing: the processing part of the segment verdict, never a separate claim. */
+/**
+ * App processing: the processing part of the segment verdict, never a separate claim. Opened, it lists
+ * the flags it was read from; flags with the same evidence stand together above it, the others apart.
+ */
 @Composable
 private fun ChainProcessingFact(
     assessment: AppSegmentAssessment?,
+    state: ChainPageState,
     metrics: Map<TelemetryMetricId, TelemetryMetric>,
     unitDisplayMode: ChainUnitDisplayMode,
+    sharedConfidence: Int?,
+    nowElapsedRealtimeMs: Long,
     expanded: Boolean,
-    onToggle: () -> Unit,
 ) {
     val context = LocalContext.current
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val conditions = ProcessingFlags.map { it.first }
     val checks = assessment?.checks.orEmpty().filter { it.condition in conditions }
     val changed = checks.filter { it.status == AppSegmentStatus.MODIFIED }.map { it.condition }
     val summary = when {
-        assessment == null -> stringResource(R.string.chain_segment_waiting)
+        assessment == null || state != ChainPageState.CURRENT -> unjudgedText(state)
         changed.isNotEmpty() -> stringResource(R.string.chain_processing_changed, conditionList(changed))
         checks.all { it.status == AppSegmentStatus.UNCHANGED } -> stringResource(R.string.chain_processing_none)
         else -> stringResource(R.string.chain_segment_unknown, segmentReasonText(checks))
     }
-    // The flags come from one player state, so one confidence and age stand for all of them. The DSD
-    // flag reads the input format instead; its own source shows in the full metric list.
-    val evidence = ProcessingFlags.firstNotNullOfOrNull { metrics[it.second]?.evidence }
-    val toggleState = evidenceToggleState(expanded)
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 48.dp)
-            .clickable(onClickLabel = stringResource(R.string.chain_evidence_details), role = Role.Button, onClick = onToggle)
-            .semantics(mergeDescendants = true) { stateDescription = toggleState }
-            .testTag("vesqen.chain.processing"),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
-        Text(summary, style = MaterialTheme.typography.bodyLarge)
-        Text(
-            text = evidence?.let { telemetryConfidenceLabel(context, it.confidence) }
-                ?: stringResource(R.string.chain_sampling_starting_short),
-            style = evidenceStyle(),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        if (expanded) {
-            ProcessingFlags.forEach { (_, id) ->
-                Text(
-                    text = telemetryMetricLabel(context, id) + " · " + rememberedTelemetryReading(metrics[id]?.evidence?.reading, unitDisplayMode),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.testTag("vesqen.chain.processing.${id.value}"),
-                )
+    ChainClaim(summary, state.passing, MaterialTheme.typography.bodyMedium)
+    val note = processingNote(ProcessingFlags.map { metrics[it.second]?.evidence }, sharedConfidence, state)
+    ChainClaim(note?.let { stringResource(it) }, state.passing, evidenceStyle(), muted)
+    if (expanded) Column(Modifier.heldBlank(state.otherTrack), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        ProcessingFlags.map { it.second }.groupBy { id ->
+            metrics[id]?.evidence?.let { evidence ->
+                listOfNotNull(evidenceNote(context, evidence, sharedConfidence)) + evidenceDetails(context, evidence, nowElapsedRealtimeMs)
             }
-            evidence?.let {
-                Text(telemetryEvidenceSource(context, it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }.forEach { (details, ids) ->
+            Column(Modifier.padding(top = 4.dp)) {
+                ids.forEach { id ->
+                    Text(
+                        text = telemetryMetricLabel(context, id) + " · " + rememberedTelemetryReading(metrics[id]?.evidence?.reading, unitDisplayMode),
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.testTag("vesqen.chain.processing.${id.value}"),
+                    )
+                }
+                details?.forEach { Text(it, style = evidenceStyle(), color = muted) }
             }
         }
     }
 }
 
+/**
+ * What the closed processing station adds to its summary. Flags differ only when some could be read:
+ * flags that are all missing have nothing to tell apart, so they say so once, unless the summary does
+ * already: a current verdict names the missing data, and a page that waits for readings says that.
+ */
+@StringRes
+internal fun processingNote(flags: List<TelemetryEvidence?>, sharedConfidence: Int?, state: ChainPageState): Int? = when {
+    sharedConfidence != null -> null
+    flags.any { it?.reading != null } ->
+        R.string.chain_evidence_varies.takeIf { state == ChainPageState.CURRENT || state == ChainPageState.OUT_OF_DATE }
+    state.paused || state == ChainPageState.OUT_OF_DATE -> R.string.unavailable
+    else -> null
+}
+
 @Composable
-private fun appSegmentVerdict(assessment: AppSegmentAssessment?, waiting: Boolean): String = when {
-    waiting || assessment == null -> stringResource(R.string.chain_segment_waiting)
+private fun appSegmentVerdict(assessment: AppSegmentAssessment?, state: ChainPageState): String = when {
+    assessment == null || state != ChainPageState.CURRENT -> unjudgedText(state)
     // The own output's strict sink has no Media3 fade-in, and zero padding is stated (owner, 2026-11-10).
     assessment.status == AppSegmentStatus.UNCHANGED && assessment.ownOutput -> {
         val verdict = stringResource(
@@ -714,6 +1062,15 @@ private fun appSegmentVerdict(assessment: AppSegmentAssessment?, waiting: Boolea
         conditionList(assessment.checks.filter { it.status == AppSegmentStatus.MODIFIED }.map { it.condition }),
     )
     else -> stringResource(R.string.chain_segment_unknown, segmentReasonText(assessment.checks))
+}
+
+/** Why there is no verdict: nothing is playing, the readings are old, or new ones are on their way. */
+@Composable
+private fun unjudgedText(state: ChainPageState): String = when {
+    state.paused -> stringResource(R.string.chain_segment_idle)
+    state == ChainPageState.OUT_OF_DATE ->
+        stringResource(R.string.chain_segment_unknown, stringResource(R.string.chain_segment_reason_stale))
+    else -> stringResource(R.string.chain_segment_waiting)
 }
 
 /**
@@ -784,37 +1141,58 @@ internal fun conditionLabel(condition: AppSegmentCondition): Int = when (conditi
     AppSegmentCondition.DSD_CONVERSION -> R.string.chain_condition_dsd_conversion
 }
 
-/** B §5 pinned metrics, refreshed only while Chain is visible (the observation follows it). */
+/** A section title of the summary, with [note] at its end when there is something to say about the section. */
+@Composable
+private fun ChainHeading(title: String, note: String?, modifier: Modifier = Modifier) {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(VesqenSpacing.xs)) {
+        Text(title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f).semantics { heading() })
+        note?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+    }
+}
+
+/**
+ * B §5 pinned metrics, refreshed only while Chain is visible (the observation follows it). The
+ * heading states the cadence only while the readings really follow it.
+ *
+ * The cards hold their height when playback pauses or resumes, so the page does not jump (owner,
+ * 2026-10-16): a paused row keeps the lines it had while playing, empty, until the first reading after
+ * Play. From then on the values stay through buffering and a lost audio focus, so the cards do not
+ * flicker. A detail line no card of the row uses, such as that of the speaker and the underruns, is
+ * left out in both states, and before the first playback there is no height to hold, so the cards are
+ * just the label and "—" (#492).
+ */
 @Composable
 private fun ChainPinnedMetrics(
     playback: PlaybackSnapshot,
     metrics: Map<TelemetryMetricId, TelemetryMetric>,
     unitDisplayMode: ChainUnitDisplayMode,
-    idle: Boolean,
+    state: ChainPageState,
     refreshInterval: TelemetryRefreshInterval,
 ) {
     val context = LocalContext.current
     Column(Modifier.fillMaxWidth().testTag("vesqen.chain.pinned"), verticalArrangement = Arrangement.spacedBy(VesqenSpacing.sm)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                text = stringResource(R.string.chain_pinned_metrics),
-                style = MaterialTheme.typography.titleLarge,
-                modifier = Modifier.weight(1f).semantics { heading() },
-            )
-            Text(
-                text = stringResource(R.string.chain_pinned_refresh, refreshIntervalLabel(refreshInterval)),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
+        ChainHeading(
+            title = stringResource(R.string.chain_pinned_metrics),
+            note = when (state) {
+                ChainPageState.CURRENT -> stringResource(R.string.chain_pinned_refresh, refreshIntervalLabel(refreshInterval))
+                ChainPageState.OUT_OF_DATE -> stringResource(R.string.chain_data_out_of_date)
+                else -> null
+            },
+        )
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val columns = if (maxWidth >= 300.dp && LocalDensity.current.fontScale < ChainLargeTextFontScale) 2 else 1
             Column(verticalArrangement = Arrangement.spacedBy(VesqenSpacing.sm)) {
                 ChainPinnedReading.entries.chunked(columns).forEach { row ->
+                    val contents = row.map { pinnedContent(context, it, metrics, playback.usbOutputStatus, unitDisplayMode) }
+                    // Before the first reading the row keeps room for the details it nearly always has.
+                    val detailLine = if (state == ChainPageState.SAMPLING) {
+                        ChainPinnedReading.SOURCE in row || ChainPinnedReading.HANDOFF in row
+                    } else {
+                        !state.unplayed && contents.any { it.detail != null }
+                    }
                     Row(horizontalArrangement = Arrangement.spacedBy(VesqenSpacing.sm)) {
-                        row.forEach { reading ->
-                            val content = pinnedContent(context, reading, metrics, playback.usbOutputStatus, unitDisplayMode)
-                            ChainPinnedCard(reading, content, idle, Modifier.weight(1f))
+                        row.zip(contents) { reading, content ->
+                            ChainPinnedCard(reading, content, state, detailLine, Modifier.weight(1f))
                         }
                         if (row.size < columns) Spacer(Modifier.weight(1f))
                     }
@@ -952,7 +1330,8 @@ private fun outputContent(
 private fun ChainPinnedCard(
     reading: ChainPinnedReading,
     content: PinnedContent,
-    idle: Boolean,
+    state: ChainPageState,
+    detailLine: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -979,7 +1358,7 @@ private fun ChainPinnedCard(
                 overflow = TextOverflow.Ellipsis,
             )
             BasicText(
-                text = content.value?.takeUnless { idle } ?: "—",
+                text = content.value?.takeUnless { state.kept } ?: "—",
                 // B §5: the page-title serif, the one serif that carries digits (owner, 2026-10-16).
                 style = MaterialTheme.typography.displayLarge.pageTitle().copy(
                     color = onSurface,
@@ -994,20 +1373,17 @@ private fun ChainPinnedCard(
                     .height(valueHeight)
                     .testTag("vesqen.chain.pinned-value.${reading.tag}"),
             )
-            // Always one line, so the cards of a row keep one height whether or not they have details.
-            Text(
-                text = content.detail?.takeUnless { idle }.orEmpty(),
+            // The line above the track already says nothing is playing (owner, 2026-10-16), or that the
+            // readings of this playback are still on their way.
+            if (detailLine) Text(
+                text = content.detail.orEmpty(),
                 style = MaterialTheme.typography.bodySmall,
                 maxLines = 1,
-                minLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.testTag("vesqen.chain.pinned-detail.${reading.tag}"),
+                modifier = Modifier.testTag("vesqen.chain.pinned-detail.${reading.tag}").heldBlank(state.kept || state == ChainPageState.SAMPLING),
             )
-            Text(
+            if (!state.unplayed) Text(
                 text = when {
-                    // The notice above already says nothing is playing (owner, 2026-10-16); the empty
-                    // line keeps the card's height.
-                    idle -> ""
                     read.isEmpty() -> stringResource(R.string.chain_sampling_starting_short)
                     // The weakest fact shown decides; one the card leaves out (an MP3 has no bit depth) does not.
                     else -> telemetryConfidenceLabel(
@@ -1019,9 +1395,29 @@ private fun ChainPinnedCard(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.testTag("vesqen.chain.pinned-evidence.${reading.tag}"),
+                modifier = Modifier.testTag("vesqen.chain.pinned-evidence.${reading.tag}").heldBlank(state.kept || state == ChainPageState.SAMPLING),
             )
         }
+    }
+}
+
+/**
+ * Neither draws nor announces the line, but leaves it laid out. An empty string would not hold the
+ * height: Chinese and Japanese text stands about 3 dp taller than an empty line of the same style.
+ */
+internal fun Modifier.heldBlank(blank: Boolean): Modifier = if (blank) drawWithContent {}.clearAndSetSemantics {} else this
+
+/**
+ * Leaves the text laid out but draws and announces [placeholder] instead, at the end of its line when
+ * [atEnd]. Drawn rather than set as text, because another text would change the size and move the page.
+ */
+@Composable
+internal fun Modifier.heldAs(placeholder: String, style: TextStyle, color: Color, atEnd: Boolean = false): Modifier {
+    val measurer = rememberTextMeasurer(cacheSize = 1)
+    val drawn = remember(measurer, placeholder, style, color) { measurer.measure(placeholder, style.copy(color = color), softWrap = false) }
+    return clearAndSetSemantics { text = AnnotatedString(placeholder) }.drawWithContent {
+        val right = atEnd != (layoutDirection == LayoutDirection.Rtl)
+        drawText(drawn, topLeft = Offset(if (right) size.width - drawn.size.width else 0f, 0f))
     }
 }
 

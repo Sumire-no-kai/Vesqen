@@ -179,6 +179,7 @@ import io.github.sumirenokai.vesqen.ui.screens.ChainScreen
 import io.github.sumirenokai.vesqen.ui.screens.ChainSummaryMetricIds
 import io.github.sumirenokai.vesqen.ui.theme.VesqenMotionPolicy
 import io.github.sumirenokai.vesqen.ui.screens.ChainNowPlaying
+import io.github.sumirenokai.vesqen.ui.screens.ChainPageState
 import io.github.sumirenokai.vesqen.ui.theme.VesqenSpacing
 import io.github.sumirenokai.vesqen.ui.theme.VesqenTheme
 import io.github.sumirenokai.vesqen.verification.OutputVerificationRegistryState
@@ -1927,7 +1928,8 @@ class VesqenAppTest {
     @Test
     fun the_chain_labels_a_paused_track_as_paused() {
         var playback by mutableStateOf(PlaybackSnapshot(isControllerReady = true, isPlaying = true, title = "Dawn Signal"))
-        composeRule.setContent { VesqenTheme { ChainNowPlaying(playback) } }
+        // Beside a notice the line above the title says only whether the track plays (#492).
+        composeRule.setContent { VesqenTheme { ChainNowPlaying(playback, ChainPageState.OUT_OF_DATE, notice = true) } }
 
         composeRule.onNodeWithText(context.getString(R.string.chain_current_playing)).assertIsDisplayed()
         composeRule.runOnIdle { playback = playback.copy(isPlaying = false, showsPauseAction = false) }
@@ -2424,7 +2426,7 @@ class VesqenAppTest {
     fun chain_labels_kept_values_as_the_last_playback_until_playback_starts() {
         // Paused, stopped by strict output or restored from the queue: the telemetry session stays open
         // for the current item while its values come from the last time it played.
-        val telemetry = FakePlaybackTelemetry(chainTelemetrySnapshot())
+        val telemetry = FakePlaybackTelemetry(playedTelemetrySnapshot())
         val playing = activePlaybackState()
         val currentState = mutableStateOf(
             playing.copy(playback = playing.playback.copy(isPlaying = false, showsPauseAction = false)),
@@ -2445,17 +2447,26 @@ class VesqenAppTest {
         chainSummaryText(R.string.chain_last_path).assertIsDisplayed()
         // Kept values are not judged as the current path.
         composeRule.onNodeWithTag("vesqen.chain.segment.app")
-            .assertTextContains(context.getString(R.string.chain_segment_waiting), substring = true)
+            .assertTextContains(context.getString(R.string.chain_segment_idle), substring = true)
 
-        // No scrolling until the heading check, so the path stays composed.
-        composeRule.runOnIdle { currentState.value = playing }
+        // No scrolling until the heading check, so the path stays composed. Play alone does not make the
+        // kept sample current (#492); the first one taken after it does.
+        composeRule.runOnIdle {
+            val now = SystemClock.elapsedRealtime()
+            currentState.value = playing.copy(
+                playback = playing.playback.copy(playbackStartedAtElapsedRealtimeMs = now, soundingSinceElapsedRealtimeMs = now),
+            )
+        }
+        composeRule.onAllNodesWithText(context.getString(R.string.chain_current_path)).assertCountEquals(0)
+        composeRule.onNodeWithText(context.getString(R.string.chain_last_path)).assertExists()
+        telemetry.publish(playedTelemetrySnapshot())
         composeRule.waitUntil(5_000) {
             composeRule.onAllNodesWithText(context.getString(R.string.chain_current_path))
                 .fetchSemanticsNodes()
                 .isNotEmpty()
         }
         composeRule.onAllNodesWithText(context.getString(R.string.chain_last_path)).assertCountEquals(0)
-        // Back at the top the notice slot is composed again, so its absence means something.
+        // Back at the top the line above the title is composed again, so its absence means something.
         composeRule.onNodeWithTag("vesqen.chain.summary-list").performScrollToIndex(0)
         composeRule.onAllNodesWithTag("vesqen.chain.idle").assertCountEquals(0)
     }
@@ -2808,13 +2819,11 @@ class VesqenAppTest {
             .performScrollToNode(hasTestTag("vesqen.settings.playback-chain"))
         composeRule.onNodeWithTag("vesqen.settings.playback-chain").performClick()
 
-        composeRule.onNodeWithTag("vesqen.chain.summary-list")
-            .performScrollToNode(hasTestTag("vesqen.chain.core.source.sample_rate"))
         // Compare layout positions, not viewport-clipped rectangles: large text scrolls the
         // second group below the fold, where boundsInRoot becomes an empty rectangle.
-        val sourcePosition = composeRule.onNodeWithTag("vesqen.chain.core.source.sample_rate")
+        val sourcePosition = chainNode("vesqen.chain.core.source.sample_rate", "vesqen.chain.summary-list", useUnmergedTree = true)
             .assertIsDisplayed().fetchSemanticsNode().positionInRoot
-        val playbackPosition = composeRule.onNodeWithTag("vesqen.chain.core.playback.audio_track_sample_rate")
+        val playbackPosition = composeRule.onNodeWithTag("vesqen.chain.core.playback.audio_track_sample_rate", useUnmergedTree = true)
             .fetchSemanticsNode().positionInRoot
         assertEquals(
             "Station facts must share the path's column",
@@ -2824,8 +2833,8 @@ class VesqenAppTest {
         )
         assertTrue("AudioTrack facts must follow source facts down the path", playbackPosition.y > sourcePosition.y)
 
-        composeRule.onNodeWithTag("vesqen.chain.summary-list")
-            .performScrollToNode(hasTestTag("vesqen.chain.core.playback.audio_track_sample_rate"))
+        // The encoding is not in this snapshot, so the sample rate carries its own confidence (#493).
+        chainNode("vesqen.chain.core.playback.audio_track_sample_rate", "vesqen.chain.summary-list", useUnmergedTree = true)
         val layouts = mutableListOf<TextLayoutResult>()
         composeRule.onNodeWithTag(
             "vesqen.chain.core-evidence.playback.audio_track_sample_rate",
@@ -2837,7 +2846,7 @@ class VesqenAppTest {
             "Station evidence annotation must not be clipped: " +
                 "size=${layout.size}, overflowWidth=${layout.didOverflowWidth}, " +
                 "overflowHeight=${layout.didOverflowHeight}, source=$sourcePosition, playback=$playbackPosition",
-            !layout.hasVisualOverflow,
+            layout.showsWholeText(),
         )
     }
 
@@ -2868,11 +2877,13 @@ class VesqenAppTest {
             .performScrollTo().assertIsDisplayed().assertTextEquals(name)
         val results = mutableListOf<TextLayoutResult>()
         value.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(results) }
-        assertTrue("Decoder identifier must wrap using the full card width", results.single().lineCount <= maximumLines)
-        assertTrue("Decoder identifier must not be clipped", !results.single().hasVisualOverflow)
-        val card = composeRule.onNodeWithTag("vesqen.chain.metric.decoder.name").fetchSemanticsNode()
-        assertTrue("Identifier must not occupy the narrow numeric column",
-            value.fetchSemanticsNode().size.width > card.size.width * .8f)
+        assertTrue("Decoder identifier must wrap using the full row width", results.single().lineCount <= maximumLines)
+        assertTrue("Decoder identifier must not be clipped", results.single().showsWholeText())
+        // Too long to share its name's line, it starts where the name does, under it (#499).
+        val row = composeRule.onNodeWithTag("vesqen.chain.metric.decoder.name").fetchSemanticsNode()
+        val rowPadding = with(fixtureDensity) { 16.dp.toPx() }
+        assertEquals("Identifier must not occupy the narrow numeric column",
+            row.positionInRoot.x + rowPadding, value.fetchSemanticsNode().positionInRoot.x, 1f)
     }
 
     @Test
@@ -5521,6 +5532,13 @@ class VesqenAppTest {
         assertEquals("Metric card height must not change at a digit or unit boundary", 1, metricHeights.size)
     }
 
+    /**
+     * hasVisualOverflow compares a text that takes only the room it needs with the room it was
+     * offered, and calls that an overflow; this compares each line with the text's own bounds.
+     */
+    private fun TextLayoutResult.showsWholeText(): Boolean =
+        !didOverflowHeight && (0 until lineCount).all { getLineLeft(it) >= -1f && getLineRight(it) <= size.width + 1f }
+
     private fun waitForChainValue(tag: String, expected: String) {
         composeRule.waitUntil(5_000) {
             runCatching {
@@ -5536,7 +5554,7 @@ class VesqenAppTest {
             .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
         val layout = layouts.single()
         assertEquals("$tag must stay on one line", 1, layout.lineCount)
-        assertTrue("$tag must show the complete value", !layout.hasVisualOverflow)
+        assertTrue("$tag must show the complete value", layout.showsWholeText())
         assertTrue("$tag must align its reading with the left-aligned label", abs(layout.getLineLeft(0)) <= 1f)
     }
 
@@ -5758,6 +5776,8 @@ class VesqenAppTest {
             durationMs = sampleTracks.first().durationMs,
             positionMs = 30_000,
             hasNext = true,
+            playbackStartedAtElapsedRealtimeMs = 0,
+            soundingSinceElapsedRealtimeMs = 0,
         ),
     )
 
@@ -5794,6 +5814,22 @@ class VesqenAppTest {
                         observedAtEpochMs = epochMs,
                         observedAtElapsedRealtimeMs = elapsedMs,
                     ),
+                ),
+            ),
+        )
+    }
+
+    /** [chainTelemetrySnapshot] of a session that has played: its decoder is known, not only its file. */
+    private fun playedTelemetrySnapshot(): TelemetrySnapshot = chainTelemetrySnapshot().let { snapshot ->
+        snapshot.copy(
+            metrics = snapshot.metrics + TelemetryMetric(
+                id = TelemetryMetricCatalog.DECODER_NAME,
+                section = TelemetrySection.DECODER,
+                evidence = TelemetryEvidence.Measured(
+                    reading = TelemetryReading.Text("c2.android.flac.decoder"),
+                    source = TelemetryDataSource(TelemetrySourceId("test.telemetry")),
+                    observedAtEpochMs = snapshot.capturedAtEpochMs,
+                    observedAtElapsedRealtimeMs = snapshot.capturedAtElapsedRealtimeMs,
                 ),
             ),
         )

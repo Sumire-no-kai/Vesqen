@@ -1165,6 +1165,7 @@ class AndroidPlaybackTelemetry internal constructor(
             playbackSessionId = media.sessionId,
             metrics = metrics.values.filter { it.id in retained },
             recentEvents = media.recentEvents,
+            playerCapturedAtElapsedRealtimeMs = media.capturedAt.elapsedRealtimeMs,
         )
     }
 

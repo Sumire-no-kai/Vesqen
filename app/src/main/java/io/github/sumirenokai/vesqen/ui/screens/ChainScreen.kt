@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -22,32 +23,25 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items as gridItems
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.HelpOutline
-import androidx.compose.material.icons.filled.DashboardCustomize
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.FiberManualRecord
 import androidx.compose.material.icons.filled.Functions
-import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Sensors
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.StopCircle
-import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -73,16 +67,18 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.layout.FirstBaseline
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -90,6 +86,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -106,7 +103,6 @@ import io.github.sumirenokai.vesqen.telemetry.TelemetryEvidence
 import io.github.sumirenokai.vesqen.telemetry.TelemetryEvent
 import io.github.sumirenokai.vesqen.telemetry.TelemetryEventKind
 import io.github.sumirenokai.vesqen.telemetry.TelemetryEventSeverity
-import io.github.sumirenokai.vesqen.telemetry.TelemetryMetric
 import io.github.sumirenokai.vesqen.telemetry.TelemetryMetricId
 import io.github.sumirenokai.vesqen.telemetry.TelemetryMetricSelection
 import io.github.sumirenokai.vesqen.telemetry.TelemetryObservation
@@ -114,7 +110,6 @@ import io.github.sumirenokai.vesqen.telemetry.TelemetryPowerMode
 import io.github.sumirenokai.vesqen.telemetry.TelemetryReading
 import io.github.sumirenokai.vesqen.telemetry.TelemetryRefreshInterval
 import io.github.sumirenokai.vesqen.telemetry.TelemetrySnapshot
-import io.github.sumirenokai.vesqen.telemetry.TelemetryUnit
 import io.github.sumirenokai.vesqen.telemetry.UsbInventoryReading
 import io.github.sumirenokai.vesqen.ui.chain.ChainDashboardPreferences
 import io.github.sumirenokai.vesqen.ui.chain.ChainDashboardPreferencesRepository
@@ -128,17 +123,13 @@ import io.github.sumirenokai.vesqen.ui.chain.ChainUnitDisplayMode
 import io.github.sumirenokai.vesqen.ui.chain.DiagnosticExportFeedback
 import io.github.sumirenokai.vesqen.ui.chain.chainMetricDisplayValue
 import io.github.sumirenokai.vesqen.ui.chain.chartSummary
-import io.github.sumirenokai.vesqen.ui.chain.describesLastPlayback
 import io.github.sumirenokai.vesqen.ui.chain.effectiveTelemetryIntervalMs
 import io.github.sumirenokai.vesqen.ui.chain.elapsedChartFraction
 import io.github.sumirenokai.vesqen.ui.chain.formatTelemetryReading
 import io.github.sumirenokai.vesqen.ui.chain.formatSeconds
-import io.github.sumirenokai.vesqen.ui.chain.isTelemetrySnapshotStale
 import io.github.sumirenokai.vesqen.ui.chain.localizedTelemetryText
-import io.github.sumirenokai.vesqen.ui.chain.missingMetricCount
 import io.github.sumirenokai.vesqen.ui.chain.telemetryAgeLabel
 import io.github.sumirenokai.vesqen.ui.chain.telemetryConfidenceLabel
-import io.github.sumirenokai.vesqen.ui.chain.telemetryEvidenceAge
 import io.github.sumirenokai.vesqen.ui.chain.telemetryEvidenceMethod
 import io.github.sumirenokai.vesqen.ui.chain.telemetryEvidenceSource
 import io.github.sumirenokai.vesqen.ui.chain.telemetryEvidenceWindow
@@ -147,7 +138,6 @@ import io.github.sumirenokai.vesqen.ui.chain.telemetryMetricLabel
 import io.github.sumirenokai.vesqen.ui.chain.telemetrySectionLabel
 import io.github.sumirenokai.vesqen.ui.chain.telemetrySourceLabelResource
 import io.github.sumirenokai.vesqen.ui.chain.segmentChartHistory
-import io.github.sumirenokai.vesqen.ui.components.PaperCard
 import io.github.sumirenokai.vesqen.ui.components.VesqenEmptyState
 import io.github.sumirenokai.vesqen.ui.components.PaperMenu
 import io.github.sumirenokai.vesqen.ui.components.PaperMenuItem
@@ -158,6 +148,7 @@ import io.github.sumirenokai.vesqen.ui.theme.VesqenSpacing
 import io.github.sumirenokai.vesqen.ui.theme.TopLevelTitleAutoSize
 import io.github.sumirenokai.vesqen.ui.theme.pageTitle
 import java.util.Locale
+import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.isActive
@@ -228,11 +219,8 @@ fun ChainScreen(
         preferencesRepository.save(normalized)
     }
 
-    LaunchedEffect(snapshot.trackId) {
-        history.clear()
-        observationState = ChainObservationState.Waiting
-    }
-
+    // A track change clears nothing here: the last sample says it is of another track
+    // (ChainPageState.CHANGING), and the chart history starts over with the first sample of the new one.
     LaunchedEffect(preferences.historyLength) {
         history.updateRetentionDuration(preferences.historyLength.milliseconds)
     }
@@ -559,97 +547,44 @@ internal fun rememberedTelemetryReading(reading: TelemetryReading?, unitDisplayM
     }
 }
 
+/**
+ * A broken-off observation and out-of-date readings get a notice, as they offer a retry. Every other
+ * state fits the line above the track, so nothing is pushed down or pulled up when it comes and goes.
+ */
+internal fun chainNeedsNotice(observation: ChainObservationState, state: ChainPageState): Boolean =
+    observation is ChainObservationState.Failed || state == ChainPageState.OUT_OF_DATE
+
+/** What is wrong with the readings; see [chainNeedsNotice]. */
 @Composable
-internal fun ChainObservationNotice(
-    state: ChainObservationState,
-    nowElapsedRealtimeMs: Long,
-    refreshInterval: TelemetryRefreshInterval,
-    powerMode: TelemetryPowerMode,
-    /** The metrics the page shows; the partial notice counts only these. */
-    shownMetricIds: Set<TelemetryMetricId>,
-    lastPlayback: Boolean,
-    onRetry: () -> Unit,
-    compact: Boolean = false,
-) {
-    val snapshot = state.lastSnapshot()
-    val isStale = snapshot?.let {
-        isTelemetrySnapshotStale(it, nowElapsedRealtimeMs, refreshInterval, powerMode)
-    } == true
-    val unavailableCount = snapshot?.let { missingMetricCount(it, shownMetricIds) } ?: 0
+internal fun ChainObservationNotice(observation: ChainObservationState, state: ChainPageState, onRetry: () -> Unit) {
+    val failed = observation is ChainObservationState.Failed
     val content = when {
-        state is ChainObservationState.Failed -> ChainNoticeContent(
+        failed -> ChainNoticeContent(
             icon = Icons.Filled.ErrorOutline,
             title = stringResource(R.string.chain_sampling_failed),
             body = stringResource(
-                if (snapshot == null) R.string.chain_sampling_failed_body else R.string.chain_sampling_failed_preserved,
+                // The readings of another track are not shown, so nothing is there to call preserved.
+                if (observation.lastSnapshot() == null || state.otherTrack) {
+                    R.string.chain_sampling_failed_body
+                } else {
+                    R.string.chain_sampling_failed_preserved
+                },
             ),
             tag = "vesqen.chain.failure",
-            showRetry = true,
         )
-        state is ChainObservationState.Waiting -> ChainNoticeContent(
-            icon = Icons.Filled.Schedule,
-            title = stringResource(R.string.chain_sampling_starting),
-            body = stringResource(R.string.chain_sampling_starting_body),
-            tag = "vesqen.chain.loading",
-            showProgress = true,
-        )
-        // Before the stale and partial notices: with nothing playing, missing values are expected
-        // and the rest belong to the last playback.
-        lastPlayback -> ChainNoticeContent(
-            icon = Icons.Filled.History,
-            title = stringResource(R.string.chain_idle_title),
-            body = stringResource(R.string.chain_idle_body),
-            tag = "vesqen.chain.idle",
-        )
-        isStale -> ChainNoticeContent(
+        else -> ChainNoticeContent(
             icon = Icons.Filled.Schedule,
             title = stringResource(R.string.chain_snapshot_stale),
             body = stringResource(R.string.chain_snapshot_stale_body),
             tag = "vesqen.chain.stale",
-            showRetry = true,
         )
-        unavailableCount > 0 -> ChainNoticeContent(
-            icon = Icons.AutoMirrored.Filled.HelpOutline,
-            title = stringResource(R.string.chain_partial_title),
-            body = pluralStringResource(
-                R.plurals.chain_partial_body,
-                unavailableCount,
-                unavailableCount,
-            ),
-            tag = "vesqen.chain.partial",
-            unavailableCount = unavailableCount,
-        )
-        else -> ChainNoticeContent(
-            icon = Icons.Filled.Sensors,
-            title = stringResource(R.string.chain_live_title),
-            body = stringResource(R.string.chain_live_body),
-            tag = "vesqen.chain.live",
-        )
-    }
-    if (compact && state is ChainObservationState.Content && !isStale) {
-        Row(Modifier.fillMaxWidth().heightIn(min = 32.dp).testTag(content.tag)
-            .semantics { contentDescription = content.body }, verticalAlignment = Alignment.CenterVertically) {
-            ChainLiveDot(live = content.tag == "vesqen.chain.live")
-            Spacer(Modifier.width(8.dp))
-            Text(content.title + if (content.unavailableCount > 0) " (${content.unavailableCount})" else "",
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        return
     }
     Surface(
         modifier = Modifier.fillMaxWidth().testTag(content.tag),
         shape = RoundedCornerShape(VesqenRadii.control),
-        color = if (state is ChainObservationState.Failed) {
-            MaterialTheme.colorScheme.errorContainer
-        } else {
-            MaterialTheme.colorScheme.surface
-        },
-        border = if (state is ChainObservationState.Failed) null else BorderStroke(1.dp, LocalVesqenColors.current.hairline),
-        contentColor = if (state is ChainObservationState.Failed) {
-            MaterialTheme.colorScheme.onErrorContainer
-        } else {
-            MaterialTheme.colorScheme.onSurface
-        },
+        color = if (failed) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surface,
+        border = if (failed) null else BorderStroke(1.dp, LocalVesqenColors.current.hairline),
+        contentColor = if (failed) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurface,
     ) {
         Column(
             modifier = Modifier.padding(VesqenSpacing.md),
@@ -663,23 +598,16 @@ internal fun ChainObservationNotice(
                     Text(
                         content.body,
                         style = MaterialTheme.typography.bodyMedium,
-                        color = if (state is ChainObservationState.Failed) {
-                            MaterialTheme.colorScheme.onErrorContainer
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
+                        color = if (failed) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                if (content.showRetry) {
-                    IconButton(
-                        onClick = onRetry,
-                        modifier = Modifier.size(48.dp).testTag("vesqen.chain.retry"),
-                    ) {
-                        Icon(Icons.Filled.Refresh, stringResource(R.string.retry))
-                    }
+                IconButton(
+                    onClick = onRetry,
+                    modifier = Modifier.size(48.dp).testTag("vesqen.chain.retry"),
+                ) {
+                    Icon(Icons.Filled.Refresh, stringResource(R.string.retry))
                 }
             }
-            if (content.showProgress) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
         }
     }
 }
@@ -689,10 +617,6 @@ private data class ChainNoticeContent(
     val title: String,
     val body: String,
     val tag: String,
-    val showRetry: Boolean = false,
-    val showProgress: Boolean = false,
-    /** Shown after the title in the compact notice; only the partial notice is about missing metrics. */
-    val unavailableCount: Int = 0,
 )
 
 @Composable
@@ -714,7 +638,9 @@ private fun ChainAdvancedLayout(
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val lastPlayback = describesLastPlayback(observationState.lastSnapshot(), playback)
+    val state = chainPageState(
+        observationState, playback, nowElapsedRealtimeMs, preferences.refreshInterval, preferences.powerMode,
+    )
     BoxWithConstraints(modifier = modifier.fillMaxSize().testTag("vesqen.chain.advanced")) {
         if (maxWidth >= 840.dp) {
             Row(
@@ -727,25 +653,20 @@ private fun ChainAdvancedLayout(
                     verticalArrangement = Arrangement.spacedBy(VesqenSpacing.md),
                 ) {
                     item { ChainDeclarationCard(playback, onUseSystemOutput = null) }
-                    item {
-                        ChainObservationNotice(
-                            state = observationState,
-                            nowElapsedRealtimeMs = nowElapsedRealtimeMs,
-                            refreshInterval = preferences.refreshInterval,
-                            powerMode = preferences.powerMode,
-                            shownMetricIds = preferences.selectedMetricIds.toSet(),
-                            lastPlayback = lastPlayback,
-                            onRetry = onRetry,
-                        )
+                    if (chainNeedsNotice(observationState, state)) {
+                        item { ChainObservationNotice(observationState, state, onRetry) }
                     }
                 }
-                ChainMetricsGrid(
+                // The pane beside the fixed column, less the list's own margins.
+                val paneWidth = this@BoxWithConstraints.maxWidth - 320.dp - VesqenSpacing.lg * 5
+                ChainMetricsList(
                     playback = playback,
+                    state = state,
                     observationState = observationState,
                     nowElapsedRealtimeMs = nowElapsedRealtimeMs,
                     history = history,
                     preferences = preferences,
-                    columns = GridCells.Adaptive(240.dp),
+                    columns = (paneWidth / 240.dp).toInt().coerceAtLeast(1),
                     showObservationNotice = false,
                     onPreferencesChanged = onPreferencesChanged,
                     onCustomize = onCustomize,
@@ -761,14 +682,14 @@ private fun ChainAdvancedLayout(
                 )
             }
         } else {
-            val columns = if (maxWidth >= 600.dp) GridCells.Fixed(2) else GridCells.Fixed(1)
-            ChainMetricsGrid(
+            ChainMetricsList(
                 playback = playback,
+                state = state,
                 observationState = observationState,
                 nowElapsedRealtimeMs = nowElapsedRealtimeMs,
                 history = history,
                 preferences = preferences,
-                columns = columns,
+                columns = if (maxWidth >= 600.dp) 2 else 1,
                 showObservationNotice = true,
                 onPreferencesChanged = onPreferencesChanged,
                 onCustomize = onCustomize,
@@ -786,14 +707,19 @@ private fun ChainAdvancedLayout(
     }
 }
 
+/**
+ * The dashboard's metrics. Each group is one paper card ruled by hairlines (#499), drawn slice by
+ * slice so the list still composes only the rows in view; a wide window puts [columns] in a row.
+ */
 @Composable
-private fun ChainMetricsGrid(
+private fun ChainMetricsList(
     playback: PlaybackSnapshot,
+    state: ChainPageState,
     observationState: ChainObservationState,
     nowElapsedRealtimeMs: Long,
     history: ChainMetricHistoryBuffer,
     preferences: ChainDashboardPreferences,
-    columns: GridCells,
+    columns: Int,
     showObservationNotice: Boolean,
     onPreferencesChanged: (ChainDashboardPreferences) -> Unit,
     onCustomize: () -> Unit,
@@ -808,22 +734,18 @@ private fun ChainMetricsGrid(
     modifier: Modifier = Modifier,
 ) {
     val snapshot = observationState.lastSnapshot()
-    val lastPlayback = describesLastPlayback(snapshot, playback)
     val metricMap = remember(snapshot?.metrics) { snapshot?.metrics.orEmpty().associateBy { it.id } }
     val expectedCadenceMs = effectiveTelemetryIntervalMs(
         preferences.refreshInterval,
         preferences.powerMode,
     )
     // The customizer's Layout tab lists these same groups.
-    val (pinned, grouped) = remember(
+    val groups = remember(
         preferences.selectedMetricIds, preferences.metricOrder, preferences.pinnedMetricIds, preferences.groupOrder,
-    ) {
-        val groups = preferences.dashboardGroups()
-        groups.firstOrNull { it.section == null }?.metricIds.orEmpty() to
-            groups.mapNotNull { group -> group.section?.let { it to group.metricIds } }
-    }
-    LazyVerticalGrid(
-        columns = columns,
+    ) { preferences.dashboardGroups() }
+    // Held above the rows: a row that scrolls away, is pinned or changes place stays as it was left.
+    var openMetricIds by rememberSaveable { mutableStateOf(emptyList<String>()) }
+    LazyColumn(
         modifier = modifier.testTag("vesqen.chain.metrics"),
         // #416 L-8: the summary page's 24 dp margin, so switching pages does not shift the content.
         contentPadding = PaddingValues(
@@ -832,83 +754,79 @@ private fun ChainMetricsGrid(
             end = VesqenSpacing.lg,
             bottom = VesqenSpacing.xl,
         ),
-        horizontalArrangement = Arrangement.spacedBy(VesqenSpacing.md),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        item(key = "current-source", span = { GridItemSpan(maxLineSpan) }) { ChainNowPlaying(playback) }
-        if (showObservationNotice) {
-            item(key = "observation-notice", span = { GridItemSpan(maxLineSpan) }) {
-                ChainObservationNotice(
-                    state = observationState,
-                    nowElapsedRealtimeMs = nowElapsedRealtimeMs,
-                    refreshInterval = preferences.refreshInterval,
-                    powerMode = preferences.powerMode,
-                    shownMetricIds = preferences.selectedMetricIds.toSet(),
-                    lastPlayback = lastPlayback,
-                    onRetry = onRetry,
-                    compact = true,
-                )
+        item(key = "current-source") {
+            Column(Modifier.padding(bottom = VesqenSpacing.sm), verticalArrangement = Arrangement.spacedBy(VesqenSpacing.sm)) {
+                val notice = chainNeedsNotice(observationState, state)
+                ChainNowPlaying(playback, state, notice, snapshot, preferences.selectedMetricIds.toSet())
+                if (showObservationNotice && notice) ChainObservationNotice(observationState, state, onRetry)
             }
         }
-        item(span = { GridItemSpan(maxLineSpan) }) {
+        item(key = "controls") {
             ChainDashboardControls(
                 preferences = preferences,
                 onPreferencesChanged = onPreferencesChanged,
                 onCustomize = onCustomize,
             )
         }
-        if (pinned.isNotEmpty()) {
-            item(span = { GridItemSpan(maxLineSpan) }) {
-                ChainSectionHeading(stringResource(R.string.chain_pinned_metrics))
+        groups.forEach { group ->
+            val section = group.section
+            item(key = "heading:${section?.name}", contentType = "heading") {
+                if (section == null) {
+                    ChainSectionHeading(stringResource(R.string.chain_pinned_metrics), pinned = true)
+                } else {
+                    ChainSectionHeading(telemetrySectionLabel(LocalContext.current, section), pinned = false)
+                }
             }
-            gridItems(pinned, key = { "pinned:${it.value}" }) { id ->
-                ChainMetricCard(
-                    metricId = id,
-                    metric = metricMap[id],
-                    pinned = true,
-                    viewMode = preferences.viewMode,
-                    unitDisplayMode = preferences.unitDisplayMode,
-                    nowElapsedRealtimeMs = nowElapsedRealtimeMs,
-                    history = if (preferences.viewMode == ChainMetricViewMode.CHART) history.points(id) else emptyList(),
-                    expectedCadenceMs = expectedCadenceMs,
-                )
-            }
-        }
-        grouped.forEach { (section, ids) ->
-            item(key = "section:${section.name}", span = { GridItemSpan(maxLineSpan) }) {
-                ChainSectionHeading(telemetrySectionLabel(LocalContext.current, section))
-            }
-            gridItems(ids, key = { it.value }) { id ->
-                ChainMetricCard(
-                    metricId = id,
-                    metric = metricMap[id],
-                    pinned = false,
-                    viewMode = preferences.viewMode,
-                    unitDisplayMode = preferences.unitDisplayMode,
-                    nowElapsedRealtimeMs = nowElapsedRealtimeMs,
-                    history = if (preferences.viewMode == ChainMetricViewMode.CHART) history.points(id) else emptyList(),
-                    expectedCadenceMs = expectedCadenceMs,
-                )
+            val rows = group.metricIds.chunked(columns)
+            itemsIndexed(rows, key = { _, row -> "metrics:${row.first().value}" }, contentType = { _, _ -> "metrics" }) { index, row ->
+                val last = index == rows.lastIndex
+                Row(Modifier.fillMaxWidth().paperCardPart(cardPart(index == 0, last), if (last) RowRule.None else RowRule.Inset)) {
+                    row.forEach { id ->
+                        ChainMetricRow(
+                            metricId = id,
+                            evidence = metricMap[id]?.evidence,
+                            kept = state.kept,
+                            ofOtherTrack = state.otherTrack,
+                            viewMode = preferences.viewMode,
+                            unitDisplayMode = preferences.unitDisplayMode,
+                            nowElapsedRealtimeMs = nowElapsedRealtimeMs,
+                            history = if (preferences.viewMode == ChainMetricViewMode.CHART) history.points(id) else emptyList(),
+                            expectedCadenceMs = expectedCadenceMs,
+                            expanded = id.value in openMetricIds,
+                            onToggle = {
+                                openMetricIds = if (id.value in openMetricIds) openMetricIds - id.value else openMetricIds + id.value
+                            },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+                }
             }
         }
         if (diagnosticAvailable) {
-            item(key = "diagnostic-recorder", span = { GridItemSpan(maxLineSpan) }) {
-                ChainDiagnosticPanel(
-                    state = diagnosticState,
-                    exportFeedback = diagnosticExportFeedback,
-                    onStart = onStartDiagnosticRecording,
-                    onStop = onStopDiagnosticRecording,
-                    onClear = onClearDiagnosticRecording,
-                    onExport = onRequestDiagnosticExport,
-                )
+            item(key = "diagnostic-recorder") {
+                Column(Modifier.padding(top = VesqenSpacing.md)) {
+                    ChainDiagnosticPanel(
+                        state = diagnosticState,
+                        exportFeedback = diagnosticExportFeedback,
+                        onStart = onStartDiagnosticRecording,
+                        onStop = onStopDiagnosticRecording,
+                        onClear = onClearDiagnosticRecording,
+                        onExport = onRequestDiagnosticExport,
+                    )
+                }
             }
         }
-        item(key = "recent-events", span = { GridItemSpan(maxLineSpan) }) {
-            ChainRecentEventsPanel(
-                events = snapshot?.recentEvents.orEmpty(),
-                currentPlaybackSessionId = snapshot?.playbackSessionId,
-                nowElapsedRealtimeMs = nowElapsedRealtimeMs,
-            )
+        item(key = "recent-events") {
+            Column(Modifier.padding(top = VesqenSpacing.md)) {
+                ChainRecentEventsPanel(
+                    events = snapshot?.recentEvents.orEmpty(),
+                    // While the track changes, the last sample's session is already the one before.
+                    currentPlaybackSessionId = snapshot?.playbackSessionId?.takeUnless { state.otherTrack },
+                    nowElapsedRealtimeMs = nowElapsedRealtimeMs,
+                )
+            }
         }
     }
 }
@@ -1375,35 +1293,48 @@ private fun ChainDashboardControls(
     var showSettings by rememberSaveable { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().testTag("vesqen.chain.dashboard-controls"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val stackSelectors = maxWidth < 300.dp || LocalDensity.current.fontScale >= ChainLargeTextFontScale
-            val selectorWidth = if (maxWidth < 480.dp) (maxWidth - 8.dp) / 2 else null
-            FlowRow(
-                modifier = Modifier.fillMaxWidth(),
-                itemVerticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                val selectorModifier = when {
-                    stackSelectors -> Modifier.fillMaxWidth()
-                    selectorWidth != null -> Modifier.width(selectorWidth)
-                    else -> Modifier.weight(1f)
-                }
-                ChainOptionMenuButton(
-                    stringResource(R.string.chain_view_mode), viewModeLabel(preferences.viewMode),
-                    ChainMetricViewMode.entries.map { it to viewModeLabel(it) },
-                    { onPreferencesChanged(preferences.copy(viewMode = it)) }, "vesqen.chain.control.view", selectorModifier,
-                )
-                ChainOptionMenuButton(
-                    stringResource(R.string.chain_refresh_interval), refreshIntervalLabel(preferences.refreshInterval),
-                    TelemetryRefreshInterval.entries.map { it to refreshIntervalLabel(it) },
-                    { onPreferencesChanged(preferences.copy(refreshInterval = it)) }, "vesqen.chain.control.refresh", selectorModifier,
-                )
-                IconButton(onClick = { showSettings = !showSettings }, modifier = Modifier.size(48.dp).testTag("vesqen.chain.control.settings")) {
-                    Icon(Icons.Filled.Tune, stringResource(R.string.chain_dashboard_controls),
-                        tint = if (showSettings) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                IconButton(onClick = onCustomize, modifier = Modifier.size(48.dp).testTag("vesqen.chain.customize")) {
-                    Icon(Icons.Filled.DashboardCustomize, stringResource(R.string.chain_customize))
+            val perRow = when {
+                maxWidth < 260.dp || LocalDensity.current.fontScale >= ChainLargeTextFontScale -> 1
+                maxWidth < 560.dp -> 2
+                else -> 4
+            }
+            val controls = listOf<@Composable (Modifier) -> Unit>(
+                { control ->
+                    ChainOptionMenuButton(
+                        stringResource(R.string.chain_view_mode), viewModeLabel(preferences.viewMode),
+                        ChainMetricViewMode.entries.map { it to viewModeLabel(it) },
+                        { onPreferencesChanged(preferences.copy(viewMode = it)) }, "vesqen.chain.control.view", control,
+                    )
+                },
+                { control ->
+                    ChainOptionMenuButton(
+                        stringResource(R.string.chain_refresh_interval), refreshIntervalLabel(preferences.refreshInterval),
+                        TelemetryRefreshInterval.entries.map { it to refreshIntervalLabel(it) },
+                        { onPreferencesChanged(preferences.copy(refreshInterval = it)) }, "vesqen.chain.control.refresh", control,
+                    )
+                },
+                { control ->
+                    // Opens the four controls below it, so it carries the same marker as a metric.
+                    val toggleState = evidenceToggleState(showSettings)
+                    ChainControlButton(
+                        label = stringResource(R.string.chain_control_sampling),
+                        onClick = { showSettings = !showSettings },
+                        modifier = control.testTag("vesqen.chain.control.settings").semantics { stateDescription = toggleState },
+                    ) { ExpandMarker(showSettings) }
+                },
+                { control ->
+                    ChainControlButton(
+                        label = stringResource(R.string.chain_control_layout),
+                        onClick = onCustomize,
+                        modifier = control.testTag("vesqen.chain.customize"),
+                    ) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, Modifier.size(20.dp)) }
+                },
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                controls.chunked(perRow).forEach { row ->
+                    Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        row.forEach { it(Modifier.weight(1f).fillMaxHeight()) }
+                    }
                 }
             }
         }
@@ -1443,6 +1374,22 @@ private fun ChainDashboardControls(
         }
     }
 }
+
+/** A named entry of the dashboard's controls; [marker] shows what it does, opening in place or a sheet. */
+@Composable
+private fun ChainControlButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, marker: @Composable () -> Unit) {
+    OutlinedButton(
+        onClick = onClick,
+        modifier = modifier.heightIn(min = 48.dp),
+        shape = RoundedCornerShape(VesqenRadii.control),
+        contentPadding = PaddingValues(horizontal = VesqenSpacing.sm, vertical = VesqenSpacing.xs),
+    ) {
+        Text(label, style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
+        Spacer(Modifier.width(VesqenSpacing.xs))
+        marker()
+    }
+}
+
 @Composable
 private fun <T> ChainOptionMenuButton(
     label: String,
@@ -1456,7 +1403,7 @@ private fun <T> ChainOptionMenuButton(
     Box(modifier = modifier) {
         OutlinedButton(
             onClick = { expanded = true },
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier.fillMaxSize()
                 .heightIn(min = 48.dp)
                 .testTag(testTag)
                 .semantics { stateDescription = value },
@@ -1565,105 +1512,118 @@ private fun historyLengthLabel(length: ChainHistoryLength): String = stringResou
 )
 
 @Composable
-private fun ChainSectionHeading(text: String) {
-    Row(Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically,
+private fun ChainSectionHeading(text: String, pinned: Boolean) {
+    Row(Modifier.fillMaxWidth().padding(top = 24.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(text, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-            modifier = Modifier.semantics { heading() })
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (pinned) Icon(Icons.Filled.PushPin, contentDescription = null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary)
+            Text(text, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                modifier = Modifier.semantics { heading() })
+        }
         HorizontalDivider(Modifier.weight(1f), color = MaterialTheme.colorScheme.outlineVariant)
     }
 }
+
+/**
+ * One metric of a group's card: its name and value, then one line of evidence. Compact shows the
+ * confidence or the reason a value is missing; the other views add the source and window. Opened, the
+ * row lists source, method, window and time, each on its own line.
+ */
 @Composable
-private fun ChainMetricCard(
+private fun ChainMetricRow(
     metricId: TelemetryMetricId,
-    metric: TelemetryMetric?,
-    pinned: Boolean,
+    evidence: TelemetryEvidence?,
+    /** The value was not read during this playback; see [ChainPageState.kept]. */
+    kept: Boolean,
+    /** The readings are another track's: they only keep the row's room, see [ChainPageState.CHANGING]. */
+    ofOtherTrack: Boolean,
     viewMode: ChainMetricViewMode,
     unitDisplayMode: ChainUnitDisplayMode,
     nowElapsedRealtimeMs: Long,
     history: List<ChainHistoryPoint>,
     expectedCadenceMs: Long,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val label = telemetryMetricLabel(context, metricId)
-    var evidenceExpanded by remember(metricId) { mutableStateOf(false) }
-    val evidenceAction = stringResource(R.string.chain_evidence_details)
-    val toggleState = evidenceToggleState(evidenceExpanded)
-    val evidence = metric?.evidence
-    val value = chainMetricDisplayValue(metricId, evidence?.reading, rememberedTelemetryReading(evidence?.reading, unitDisplayMode))
-    val confidence = evidence?.let { telemetryConfidenceLabel(context, it) }
-        ?: stringResource(R.string.chain_sampling_starting_short)
-    val source = evidence?.let { telemetryEvidenceSource(context, it) }
-    val updated = evidence?.let { telemetryEvidenceAge(context, it, nowElapsedRealtimeMs) }
-    val window = evidence?.let { telemetryEvidenceWindow(context, it) }
-    val method = evidence?.let { telemetryEvidenceMethod(context, it) }
-    val usbInventory = (evidence?.reading as? TelemetryReading.UsbInventory)?.value
-    val chartableUnit = (evidence?.reading as? TelemetryReading.Integer)?.unit
-        ?: (evidence?.reading as? TelemetryReading.Decimal)?.unit
+    val toggleState = evidenceToggleState(expanded)
+    val reading = evidence?.reading
+    val value = if (evidence == null) {
+        stringResource(R.string.chain_sampling_starting_short)
+    } else {
+        chainMetricDisplayValue(metricId, reading, rememberedTelemetryReading(reading, unitDisplayMode))
+    }
+    val numeric = reading is TelemetryReading.Integer || reading is TelemetryReading.Decimal
+    val largeText = LocalDensity.current.fontScale >= ChainLargeTextFontScale
+    val chartableUnit = (reading as? TelemetryReading.Integer)?.unit ?: (reading as? TelemetryReading.Decimal)?.unit
     val chartDescription = chartableUnit?.takeIf { viewMode == ChainMetricViewMode.CHART }?.let {
         chartSummary(context, label, history, it, expectedCadenceMs, unitDisplayMode)
     }
-    val chartEvidenceSummary = if (chartDescription != null) {
-        chainChartEvidenceSummary(context, history, expectedCadenceMs)
-    } else {
-        null
-    }
+    val chartEvidenceSummary = chartDescription?.let { chainChartEvidenceSummary(context, history, expectedCadenceMs) }
 
-    // #416 L-8: a paper-raised card with a hairline like every other card, not a near-white block
-    // (DESIGN). A pinned card is marked by its Moss pin rather than a filled background.
-    PaperCard(
-        modifier = Modifier
+    Column(
+        modifier = modifier
             .testTag("vesqen.chain.metric.${metricId.value}")
-            // The click sits outside the card's own clip, so clip it to the card's corners.
-            .clip(RoundedCornerShape(VesqenRadii.surface))
-            .clickable(onClickLabel = evidenceAction) { evidenceExpanded = !evidenceExpanded }
-            .semantics(mergeDescendants = true) { stateDescription = toggleState },
+            .clickable(onClickLabel = stringResource(R.string.chain_evidence_details), role = Role.Button, onClick = onToggle)
+            .semantics(mergeDescendants = true) { stateDescription = toggleState }
+            .heightIn(min = 48.dp)
+            .padding(horizontal = VesqenSpacing.md, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Column(
-            modifier = Modifier.padding(horizontal = VesqenSpacing.md, vertical = VesqenSpacing.sm),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            // Keep changing readings out of the title row. A digit boundary must not wrap the
-            // value under its label and resize the card while telemetry is sampling.
-            val numericValue = evidence?.reading is TelemetryReading.Integer ||
-                evidence?.reading is TelemetryReading.Decimal
-            Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-                if (pinned) Icon(Icons.Filled.PushPin, stringResource(R.string.chain_pinned), Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary)
-                Icon(if (evidenceExpanded) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
-                    null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            Text(
-                text = value,
-                style = if (numericValue) {
-                    // #35: tabular digits keep the width steady; monospace spread "96  kHz" apart.
-                    MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum")
-                } else {
-                    VesqenDataStyle
-                },
-                textAlign = TextAlign.Start,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("vesqen.chain.metric-value.${metricId.value}"),
-            )
-            ChainConfidenceChip(evidence?.confidence, confidence)
-            // Compact cards keep the provenance until they are opened; other views always show it.
-            val showProvenance = viewMode != ChainMetricViewMode.COMPACT || evidenceExpanded
-            if (showProvenance) {
-                usbInventory?.let { ChainUsbInventoryDetails(it) }
-                if (source != null || window != null) Text(
-                    listOfNotNull(source, window).joinToString(" · "), style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+        // Unscaled numbers are the long ones; they always get a line of their own.
+        val stacked = largeText || (numeric && unitDisplayMode == ChainUnitDisplayMode.RAW)
+        val valueStyle = when {
+            reading == null -> MaterialTheme.typography.bodyMedium
+            // A decoder's or device's name is long: in large text the smaller style keeps a common one
+            // on one line.
+            largeText && !numeric -> VesqenDataStyle
+            // #35: tabular digits keep the width steady; monospace spread "96  kHz" apart.
+            else -> MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum")
+        }
+        ChainReadingLine(
+            stacked = stacked,
+            steady = numeric,
+            label = { Text(label, style = MaterialTheme.typography.bodyMedium) },
+            value = {
+                Text(
+                    text = value,
+                    style = valueStyle,
+                    // Full ink is for this playback's values. The summary shows "—" instead of kept
+                    // ones; here they stay readable, in grey until they are read again (#492).
+                    color = if (reading != null && !kept) MaterialTheme.colorScheme.onSurface else muted,
+                    modifier = Modifier.testTag("vesqen.chain.metric-value.${metricId.value}")
+                        .then(if (ofOtherTrack) Modifier.heldAs("—", valueStyle, muted, atEnd = !stacked) else Modifier),
                 )
+            },
+            marker = { FirstLineBox(MaterialTheme.typography.bodyMedium) { ExpandMarker(expanded) } },
+        )
+        Column(Modifier.heldBlank(ofOtherTrack), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            val showProvenance = viewMode != ChainMetricViewMode.COMPACT
+            if (evidence == null) {
+                // Not read yet: the line its evidence will take, so the first reading moves no row.
+                Text(stringResource(R.string.chain_sampling_starting_short), Modifier.heldBlank(true), style = evidenceStyle())
+            } else {
+                // A missing value is named once, above; this line says why (#493).
+                val claim = if (evidence is TelemetryEvidence.Unavailable) {
+                    telemetryEvidenceMethod(context, evidence)
+                } else {
+                    telemetryConfidenceLabel(context, evidence)
+                }
+                val provenance = if (showProvenance && !expanded) {
+                    listOfNotNull(evidence.source?.let { telemetryEvidenceSource(context, evidence) }, telemetryEvidenceWindow(context, evidence))
+                } else {
+                    emptyList()
+                }
+                ChainEvidenceLine(evidence.confidence, (listOfNotNull(claim) + provenance).joinToString(" · "))
+                if (expanded) evidenceDetails(context, evidence, nowElapsedRealtimeMs).forEach {
+                    Text(it, style = evidenceStyle(), color = muted)
+                }
             }
-            // An unavailable card always says why, in every view.
-            if (evidenceExpanded || evidence is TelemetryEvidence.Unavailable) {
-                method?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-            }
-            // #35: live values refresh every few seconds, so the observation time is a detail
-            // for the expanded card, not a label that sits on every card.
-            if (evidenceExpanded) updated?.let { ChainMetricMeta(stringResource(R.string.chain_metric_updated), it) }
-            if (viewMode == ChainMetricViewMode.CHART && chartDescription != null) {
+            if (showProvenance || expanded) (reading as? TelemetryReading.UsbInventory)?.let { ChainUsbInventoryDetails(it.value) }
+            if (chartDescription != null) {
                 ChainMetricChart(
                     points = history,
                     description = listOfNotNull(
@@ -1679,8 +1639,8 @@ private fun ChainMetricCard(
                         R.string.chain_chart_span,
                         telemetryHistorySpan(context, history),
                     ),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = evidenceStyle(),
+                    color = muted,
                 )
                 chartEvidenceSummary?.let { summary ->
                     ChainChartEvidenceSummary(
@@ -1692,12 +1652,56 @@ private fun ChainMetricCard(
                 Text(
                     text = stringResource(R.string.chain_chart_collecting),
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = muted,
                 )
             }
         }
     }
 }
+
+/**
+ * A metric's name with its value and the [marker] at the end of the line. [steady] values change while
+ * they are read: they keep a fixed column, so a new digit can neither rewrap the name nor move the
+ * rows below. Other values drop under the name, with the full width, when the two do not fit, as does
+ * every value when [stacked].
+ */
+@Composable
+private fun ChainReadingLine(
+    stacked: Boolean,
+    steady: Boolean,
+    label: @Composable () -> Unit,
+    value: @Composable () -> Unit,
+    marker: @Composable () -> Unit,
+) {
+    Layout(contents = listOf(label, value, marker)) { (labels, values, markers), constraints ->
+        val markerPlaceable = markers.first().measure(Constraints())
+        val width = constraints.maxWidth - markerPlaceable.width - VesqenSpacing.xs.roundToPx()
+        val gap = 12.dp.roundToPx()
+        val column = (width * SteadyValueShare).roundToInt()
+        val natural = values.first().maxIntrinsicWidth(Constraints.Infinity)
+        val beside = !stacked &&
+            (steady || natural <= column || labels.first().maxIntrinsicWidth(Constraints.Infinity) + gap + natural <= width)
+        val valueWidth = if (!beside) constraints.maxWidth else if (steady) column else natural
+        val valuePlaceable = values.first().measure(Constraints(maxWidth = valueWidth))
+        val labelPlaceable = labels.first().measure(
+            Constraints(maxWidth = if (beside) (width - gap - valueWidth).coerceAtLeast(0) else width),
+        )
+        val valueTop = if (beside) {
+            (labelPlaceable[FirstBaseline] - valuePlaceable[FirstBaseline]).coerceAtLeast(0)
+        } else {
+            labelPlaceable.height + 2.dp.roundToPx()
+        }
+        val height = maxOf(labelPlaceable.height, valueTop + valuePlaceable.height, markerPlaceable.height)
+        layout(constraints.maxWidth, height) {
+            labelPlaceable.placeRelative(0, 0)
+            valuePlaceable.placeRelative(if (beside) width - valuePlaceable.width else 0, valueTop)
+            markerPlaceable.placeRelative(constraints.maxWidth - markerPlaceable.width, 0)
+        }
+    }
+}
+
+/** Room for "1,411.2 kbps" beside a name at the narrowest width that does not stack. */
+private const val SteadyValueShare = .42f
 
 private data class ChainChartEvidenceProfile(
     val confidence: TelemetryConfidence,
@@ -1935,35 +1939,19 @@ private fun formatUsbDescriptor(value: Int, minimumDigits: Int): String =
     String.format(Locale.ROOT, "0x%0${minimumDigits}X", value)
 
 @Composable
-private fun ChainConfidenceChip(confidence: TelemetryConfidence?, label: String) {
+private fun ChainEvidenceLine(confidence: TelemetryConfidence, text: String) {
     val icon = when (confidence) {
         TelemetryConfidence.MEASURED -> Icons.Filled.Sensors
         TelemetryConfidence.DERIVED -> Icons.Filled.Functions
         TelemetryConfidence.ESTIMATED -> Icons.Filled.Speed
-        else -> Icons.AutoMirrored.Filled.HelpOutline
+        TelemetryConfidence.UNAVAILABLE -> Icons.AutoMirrored.Filled.HelpOutline
     }
-    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(icon, null, Modifier.size(12.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        // #416 L-8: the summary's evidence style; labelSmall's wide eyebrow spacing breaks up Chinese.
-        Text(label, style = evidenceStyle(), color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-}
-@Composable
-private fun ChainMetricMeta(label: String, value: String) {
-    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.widthIn(min = 72.dp),
-        )
-        Text(
-            text = value,
-            style = VesqenDataStyle,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.weight(1f),
-            textAlign = TextAlign.End,
-        )
+    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        FirstLineBox(evidenceStyle()) {
+            val size = with(LocalDensity.current) { evidenceStyle().fontSize.toDp() }
+            Icon(icon, null, Modifier.size(size), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Text(text, style = evidenceStyle(), color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
