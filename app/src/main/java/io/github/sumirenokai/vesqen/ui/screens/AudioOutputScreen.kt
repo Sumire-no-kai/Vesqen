@@ -69,6 +69,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.sumirenokai.vesqen.R
+import io.github.sumirenokai.vesqen.library.formatKilohertz
 import io.github.sumirenokai.vesqen.library.isSupportedDsdRate
 import io.github.sumirenokai.vesqen.playback.DSD_MAX_GAIN_DB
 import io.github.sumirenokai.vesqen.playback.DSD_MIN_GAIN_DB

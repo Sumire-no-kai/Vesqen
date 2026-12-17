@@ -1,6 +1,7 @@
 package io.github.sumirenokai.vesqen.ui.screens
 
 import io.github.sumirenokai.vesqen.R
+import io.github.sumirenokai.vesqen.library.formatKilohertz
 import io.github.sumirenokai.vesqen.playback.AudioFormatSummary
 import io.github.sumirenokai.vesqen.playback.DirectUsbDetails
 import io.github.sumirenokai.vesqen.playback.UsbOutputFailure
@@ -163,6 +164,8 @@ class DirectUsbTextTest {
         assertEquals("48 kHz", formatKilohertz(48_000))
         assertEquals("352.8 kHz", formatKilohertz(352_800))
         assertEquals("11.025 kHz", formatKilohertz(11_025))
+        // The format of Android's own bit-perfect path, in Settings, Now and Chain, said "96.0 kHz".
+        assertEquals("96 kHz · PCM 24-bit · 2 ch", AudioFormatSummary(96_000, 2, "PCM 24-bit").displayName)
     }
 
     @Test

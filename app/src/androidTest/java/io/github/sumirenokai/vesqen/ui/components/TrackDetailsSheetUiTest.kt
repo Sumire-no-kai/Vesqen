@@ -83,6 +83,16 @@ class TrackDetailsSheetUiTest {
         compose.onNodeWithTag("vesqen.track-details.remove-lyrics").performScrollTo().assertIsDisplayed()
     }
 
+    /** "192.0 kHz" here was "192 kHz" in Now and on Chain, and one decimal made 11.025 kHz 11.0. */
+    @Test
+    fun theSampleRateReadsAsItDoesEverywhereElse() {
+        for ((hertz, text) in listOf(192_000 to "192 kHz", 44_100 to "44.1 kHz", 11_025 to "11.025 kHz")) {
+            track = track.copy(sampleRateHz = hertz)
+            show(fromNow = true)
+            compose.onNodeWithText(text, useUnmergedTree = true).assertExists()
+        }
+    }
+
     @Test
     fun theLibrarySheetKeepsItsActionsFirst() {
         show(fromNow = false)
