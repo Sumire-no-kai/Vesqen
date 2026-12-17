@@ -1065,14 +1065,16 @@
     <string name="settings_premium_unlocked">ロック解除済み</string>
     <string name="premium_status_not_charging">Pro 機能は 2.0 のテスト版の間は無料です。この間、無料トライアルの期間は消費されません。</string>
     <string name="premium_status_not_started">7 日間の無料トライアルは、厳格 USB 出力で初めて再生したときに始まります。</string>
-    <plurals name="premium_status_days_left">
-        <item quantity="other">無料トライアルの残り：%1$d 日。</item>
-    </plurals>
-    <string name="premium_status_trial_ended">無料トライアルは終了しました。</string>
+    <string name="premium_status_trial">トライアル期間中は、すべての Pro 機能を利用できます。</string>
+    <string name="premium_status_trial_ended">購入すると、引き続き Pro 機能を利用できます。</string>
+    <string name="premium_status_all_available">すべての Pro 機能を利用できます。</string>
     <string name="premium_status_unlocked">Pro 機能はロック解除済みです。</string>
-    <string name="premium_free_features">ライブラリ、再生、システム出力、経路は常に無料です。</string>
-    <string name="premium_paid_features">現在の Pro 機能は厳格 USB 出力です。今後追加される Pro 機能も、一度購入すれば追加料金なしで使えます。</string>
-    <string name="premium_terms">厳格 USB 出力で初めて再生したときから 7 日間、無料で試せます。その後は買い切りで利用できます。サブスクリプションではありません。</string>
+    <string name="premium_included_title">含まれる機能</string>
+    <string name="premium_later_features">今後追加される Pro 機能</string>
+    <string name="premium_later_features_body">同じ購入に含まれます</string>
+    <string name="premium_free_title">常に無料</string>
+    <string name="premium_free_features">ライブラリ、再生、システム出力、経路</string>
+    <string name="premium_terms">無料トライアルは 7 日間です。その後は買い切りで利用できます。サブスクリプションではありません。</string>
     <string name="premium_terms_not_charging">2.0.0 正式版からは、Pro 機能を 7 日間無料で試せます。その後は買い切りで利用でき、サブスクリプションの登録は不要です。</string>
     <string name="premium_strict_intro_title">厳格 USB 出力は Pro 機能です</string>
     <string name="premium_strict_intro_body">厳格 USB 出力で初めて再生したときから 7 日間、無料で試せます。その後は買い切りで利用できます。ライブラリ、再生、経路は常に無料です。</string>

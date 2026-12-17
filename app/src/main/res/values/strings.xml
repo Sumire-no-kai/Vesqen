@@ -1093,15 +1093,16 @@
     <string name="settings_premium_unlocked">Unlocked</string>
     <string name="premium_status_not_charging">Pro features are free during the 2.0 test versions, and the free trial does not start until 2.0.0.</string>
     <string name="premium_status_not_started">The 7-day free trial starts the first time strict USB output plays.</string>
-    <plurals name="premium_status_days_left">
-        <item quantity="one">Free trial: %1$d day left.</item>
-        <item quantity="other">Free trial: %1$d days left.</item>
-    </plurals>
-    <string name="premium_status_trial_ended">The free trial has ended.</string>
+    <string name="premium_status_trial">All Pro features are available during the trial.</string>
+    <string name="premium_status_trial_ended">Purchase Pro features to keep using them.</string>
+    <string name="premium_status_all_available">All Pro features are available.</string>
     <string name="premium_status_unlocked">Pro features are unlocked.</string>
-    <string name="premium_free_features">Library, playback, System output and Chain are always free.</string>
-    <string name="premium_paid_features">Pro features currently include strict USB output. Pro features added later are included in the same purchase.</string>
-    <string name="premium_terms">You can try them free for 7 days, counted from the first time strict USB output plays. After that, a one-time purchase unlocks them. There is no subscription.</string>
+    <string name="premium_included_title">Included</string>
+    <string name="premium_later_features">Pro features added later</string>
+    <string name="premium_later_features_body">Part of the same purchase</string>
+    <string name="premium_free_title">Always free</string>
+    <string name="premium_free_features">Library, playback, System output and Chain</string>
+    <string name="premium_terms">The free trial lasts 7 days. After that, a one-time purchase unlocks Pro features. There is no subscription.</string>
     <string name="premium_terms_not_charging">Starting with the 2.0.0 stable release, you can try Pro features free for 7 days and then unlock them with a one-time purchase. There is no subscription.</string>
     <string name="premium_strict_intro_title">Strict USB output is a Pro feature</string>
     <string name="premium_strict_intro_body">You can try it free for 7 days, counted from the first time it plays. After that, a one-time purchase unlocks it. Library, playback and Chain are always free.</string>

@@ -240,6 +240,10 @@ Groups in this order: Playback output (Audio output row, which names the mode an
 
 Header, mark, one plain sentence about the app, a facts card (version, developer, license), and "Your data": what stays on the phone, no account, no backup, no move to a new phone, plus the privacy policy row.
 
+### Pro features
+
+A status card first: the state in the same words as the Settings row (Free in beta, 7-day trial, days left, Trial ended, Unlocked) and one sentence on what it means now. Then two groups like those of Settings, Included and Always free, and the trial and purchase terms as a muted note below them, left out once Pro is unlocked (#503). The activation code (GitHub builds) comes last, its errors beside the field.
+
 ### Sheets and dialogs
 
 - Track details keep the listening facts visible, in three groups in one card, music, audio format and file, set apart by a full-width hairline. Opened from Now, where Favorite would be the only button, a heart that shows the state sits beside Close and the facts come before the lyrics actions; opened from the Library, Play, Favorite and the queue actions come first. The title is never cut and its lines are balanced (#494). Full information, collapsed by default, reads the file when opened and shows audio facts and then tags, each row only with a value (#240). ReplayGain values are shown and not applied.

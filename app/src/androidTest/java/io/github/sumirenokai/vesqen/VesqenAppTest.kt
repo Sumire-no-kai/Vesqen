@@ -364,7 +364,7 @@ class VesqenAppTest {
         composeRule.runOnIdle { assertTrue(modes.isEmpty()) }
         composeRule.onNodeWithTag("vesqen.premium.strict-intro.open").performClick()
         composeRule.onNodeWithTag("vesqen.premium.status")
-            .assertTextEquals(context.getString(R.string.premium_status_not_charging))
+            .assertTextEquals(context.getString(R.string.settings_premium_not_charging), context.getString(R.string.premium_status_not_charging))
         composeRule.runOnIdle {
             assertEquals(listOf(UsbOutputMode.STRICT_BIT_PERFECT), modes)
             assertTrue(premium.strictIntroductionShown.value)
@@ -390,7 +390,9 @@ class VesqenAppTest {
         composeRule.onNodeWithTag("vesqen.settings.premium").performClick()
         composeRule.onNodeWithTag("vesqen.premium").performScrollToNode(hasTestTag("vesqen.premium.activation.input"))
         composeRule.onNodeWithTag("vesqen.premium.activation.input").performTextInput("abcde fghjk")
+        composeRule.onNodeWithTag("vesqen.premium").performScrollToNode(hasTestTag("vesqen.premium.activation.activate"))
         composeRule.onNodeWithTag("vesqen.premium.activation.activate").performClick()
+        composeRule.onNodeWithTag("vesqen.premium").performScrollToNode(hasTestTag("vesqen.premium.back"))
         composeRule.onNodeWithTag("vesqen.premium.back").performClick()
         // #50: Settings stayed composed under the Pro page, so it must follow the activation itself.
         composeRule.onNodeWithTag("vesqen.settings.premium")
@@ -405,11 +407,13 @@ class VesqenAppTest {
         composeRule.onNodeWithTag("vesqen.settings.premium").performClick()
         composeRule.onNodeWithTag("vesqen.premium").performScrollToNode(hasTestTag("vesqen.premium.activation.input"))
         composeRule.onNodeWithTag("vesqen.premium.activation.input").performTextInput("wrong")
+        composeRule.onNodeWithTag("vesqen.premium").performScrollToNode(hasTestTag("vesqen.premium.activation.activate"))
         composeRule.onNodeWithTag("vesqen.premium.activation.activate").performClick()
         composeRule.onNodeWithTag("vesqen.premium.activation.error")
             .assertTextEquals(context.getString(R.string.premium_activation_not_genuine))
         composeRule.onNodeWithTag("vesqen.premium.activation.input").performTextClearance()
         composeRule.onNodeWithTag("vesqen.premium.activation.input").performTextInput("abcde fghjk")
+        composeRule.onNodeWithTag("vesqen.premium").performScrollToNode(hasTestTag("vesqen.premium.activation.activate"))
         composeRule.onNodeWithTag("vesqen.premium.activation.activate").performClick()
         composeRule.onNodeWithTag("vesqen.premium").performScrollToNode(hasTestTag("vesqen.premium.activation.code"))
         composeRule.onNodeWithTag("vesqen.premium.activation.code").assertTextEquals("ABCDE-FGHJK")
@@ -498,7 +502,7 @@ class VesqenAppTest {
         composeRule.onNodeWithTag("vesqen.output.open-premium").performClick()
         composeRule.onNodeWithTag("vesqen.output.failure-dialog").assertDoesNotExist()
         composeRule.onNodeWithTag("vesqen.premium.status")
-            .assertTextEquals(context.getString(R.string.premium_status_trial_ended))
+            .assertTextEquals(context.getString(R.string.settings_premium_trial_ended), context.getString(R.string.premium_status_trial_ended))
     }
 
     @Test

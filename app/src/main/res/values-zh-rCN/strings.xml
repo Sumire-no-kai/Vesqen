@@ -1065,14 +1065,16 @@
     <string name="settings_premium_unlocked">已解锁</string>
     <string name="premium_status_not_charging">2.0 测试版期间高级功能免费，不计入试用期。</string>
     <string name="premium_status_not_started">7 天免费试用从严格 USB 输出第一次开始播放时计算。</string>
-    <plurals name="premium_status_days_left">
-        <item quantity="other">免费试用还剩 %1$d 天。</item>
-    </plurals>
-    <string name="premium_status_trial_ended">免费试用已结束。</string>
+    <string name="premium_status_trial">试用期间可以使用全部高级功能。</string>
+    <string name="premium_status_trial_ended">购买后可以继续使用高级功能。</string>
+    <string name="premium_status_all_available">可以使用全部高级功能。</string>
     <string name="premium_status_unlocked">高级功能已解锁。</string>
-    <string name="premium_free_features">曲库、播放、系统输出和链路一直免费。</string>
-    <string name="premium_paid_features">高级功能目前包括严格 USB 输出。日后加入的高级功能也包含在同一次购买中。</string>
-    <string name="premium_terms">可以免费试用 7 天，从严格 USB 输出第一次开始播放时计算。之后一次性买断，没有订阅。</string>
+    <string name="premium_included_title">包含的功能</string>
+    <string name="premium_later_features">日后加入的高级功能</string>
+    <string name="premium_later_features_body">包含在同一次购买中</string>
+    <string name="premium_free_title">始终免费</string>
+    <string name="premium_free_features">曲库、播放、系统输出和链路</string>
+    <string name="premium_terms">免费试用 7 天，之后一次性买断，没有订阅。</string>
     <string name="premium_terms_not_charging">从 2.0.0 正式版起，高级功能可以免费试用 7 天，之后可一次性购买解锁，无需订阅。</string>
     <string name="premium_strict_intro_title">严格 USB 输出是高级功能</string>
     <string name="premium_strict_intro_body">可以免费试用 7 天，从第一次开始播放时计算，到期后一次性买断。曲库、播放和链路一直免费。</string>
