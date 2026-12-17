@@ -20,6 +20,7 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.MarqueeSpacing
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
@@ -50,8 +51,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.FileOpen
 import androidx.compose.material.icons.filled.FormatListNumbered
 import androidx.compose.material.icons.filled.Info
@@ -70,7 +69,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
@@ -94,11 +92,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
@@ -112,11 +118,14 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.offset
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -150,6 +159,7 @@ import io.github.sumirenokai.vesqen.ui.chain.telemetryConfidenceLabel
 import io.github.sumirenokai.vesqen.ui.components.AlbumArtwork
 import io.github.sumirenokai.vesqen.ui.components.BluetoothCodecPermissionButton
 import io.github.sumirenokai.vesqen.ui.components.ConfirmDestructiveDialog
+import io.github.sumirenokai.vesqen.ui.components.FavoriteToggle
 import io.github.sumirenokai.vesqen.ui.components.OutputStatusChip
 import io.github.sumirenokai.vesqen.ui.components.PlaybackControls
 import io.github.sumirenokai.vesqen.ui.components.QueueSheet
@@ -158,6 +168,7 @@ import io.github.sumirenokai.vesqen.ui.components.TrackDetailsSheet
 import io.github.sumirenokai.vesqen.ui.components.outputDeclarationLabel
 import io.github.sumirenokai.vesqen.ui.components.rememberAlbumBackground
 import io.github.sumirenokai.vesqen.ui.formatDuration
+import io.github.sumirenokai.vesqen.ui.theme.LargestFirstAutoSize
 import io.github.sumirenokai.vesqen.ui.theme.LocalVesqenColors
 import io.github.sumirenokai.vesqen.ui.theme.VesqenDataStyle
 import io.github.sumirenokai.vesqen.ui.theme.VesqenMotionPolicy
@@ -1030,7 +1041,9 @@ private fun NowTrackIdentity(
             fadeIn(tween(motionPolicy.coverChangeMillis, easing = PaperEasing)) togetherWith
                 fadeOut(tween(motionPolicy.coverChangeMillis / 2))
         },
-        modifier = modifier.fillMaxWidth(),
+        // Wider than the column by the fade on each side, so a scrolling title fades in the page's
+        // margins and one that just fits keeps the whole width.
+        modifier = modifier.fillMaxWidth().extendSideways(TitleFade),
         label = "vesqen.now.identity-transition",
     ) { key ->
         val identity = shownPresentation(key, latest)
@@ -1050,7 +1063,8 @@ private fun NowTrackIdentity(
                 textAlign = TextAlign.Center,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .then(if (motionPolicy.reduceMotion) Modifier else Modifier.basicMarquee())
+                    .then(if (motionPolicy.reduceMotion) Modifier else Modifier.titleMarquee())
+                    .padding(horizontal = TitleFade)
                     .testTag("vesqen.now.title"),
             )
             val byline = listOf(identity.artist.ifBlank { stringResource(R.string.unknown_artist) }, identity.album)
@@ -1064,6 +1078,7 @@ private fun NowTrackIdentity(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(horizontal = TitleFade),
                 )
             }
             if (!isControllerReady) {
@@ -1072,11 +1087,56 @@ private fun NowTrackIdentity(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(horizontal = TitleFade),
                 )
             }
         }
     }
 }
+
+/** The fade at each end of the title's line, inside the page's 24 dp side margins. */
+private val TitleFade = VesqenSpacing.md
+
+/** From the end of a scrolling title to its next start. */
+private val TitleLoopGap = 40.dp
+
+/** How long a long title rests at its start, before the first loop and between loops. */
+private const val TITLE_REST_MILLIS = 2_500
+
+/** Lays the content out [extent] past each side of the space it is given. */
+private fun Modifier.extendSideways(extent: Dp): Modifier = layout { measurable, constraints ->
+    val extra = extent.roundToPx()
+    val placeable = measurable.measure(constraints.offset(horizontal = extra * 2))
+    layout(placeable.width - extra * 2, placeable.height) { placeable.place(-extra, 0) }
+}
+
+/**
+ * Scrolls a title that does not fit, whose own side padding is [TitleFade] (#491). At rest only that
+ * padding lies under the fade at the start, so the first character is drawn whole; glyphs fade as they
+ * leave at either end. Marquee's default gap, a third of the width, left a blank between the end and the
+ * next start, and its 1.2 s rest was too short to read the start. Each frame moves and redraws this
+ * layer only: nothing recomposes or is measured again.
+ */
+private fun Modifier.titleMarquee(): Modifier = this
+    // DstIn must clear this line only, not the page behind it.
+    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+    .drawWithCache {
+        val fade = Size(TitleFade.toPx(), size.height)
+        val end = Offset(size.width - fade.width, 0f)
+        val fadeIn = Brush.horizontalGradient(listOf(Color.Transparent, Color.Black), 0f, fade.width)
+        val fadeOut = Brush.horizontalGradient(listOf(Color.Black, Color.Transparent), end.x, size.width)
+        onDrawWithContent {
+            drawContent()
+            drawRect(fadeIn, size = fade, blendMode = BlendMode.DstIn)
+            drawRect(fadeOut, topLeft = end, size = fade, blendMode = BlendMode.DstIn)
+        }
+    }
+    .basicMarquee(
+        repeatDelayMillis = TITLE_REST_MILLIS,
+        initialDelayMillis = TITLE_REST_MILLIS,
+        // Marquee measures its gap from the padding's edges.
+        spacing = MarqueeSpacing(TitleLoopGap - TitleFade * 2),
+    )
 
 @Composable
 private fun NowTransport(
@@ -1102,11 +1162,17 @@ private fun NowTransport(
                 motionPolicy = motionPolicy,
             )
         },
-        trailing = { NowFavoriteButton(currentTrack, actions.onToggleFavorite) },
+        trailing = {
+            FavoriteToggle(
+                track = currentTrack,
+                onToggle = { checked -> currentTrack?.let { actions.onToggleFavorite(it.id, checked) } },
+                modifier = Modifier.testTag("vesqen.now.favorite"),
+            )
+        },
     )
 }
 
-/** Collapsed: one summary line. Open: three evidence rows, the claim and the output actions. */
+/** Collapsed: the header alone, on one line while it fits. Open: three evidence rows, the claim and the output actions. */
 @Composable
 private fun NowLinerNotes(
     snapshot: PlaybackSnapshot,
@@ -1153,40 +1219,68 @@ private fun NowLinerNotesHeader(
     onToggle: () -> Unit,
 ) {
     val hairline = LocalVesqenColors.current.hairline
-    val outputLabel = snapshot.declaration?.let { outputDeclarationLabel(it) } ?: stringResource(R.string.settings_system_output)
-    val summary = listOfNotNull(nowFormatSummary(currentTrack), outputLabel)
-        .joinToString(" · ")
+    val name = stringResource(R.string.now_liner_notes)
+    val declaration = snapshot.declaration?.let { outputDeclarationLabel(it) } ?: stringResource(R.string.settings_system_output)
+    val summary = listOfNotNull(nowFormatSummary(currentTrack), declaration).joinToString(" · ")
     val state = stringResource(if (open) R.string.now_notes_expanded else R.string.now_notes_collapsed)
     val chevron by animateFloatAsState(
         targetValue = if (open) 180f else 0f,
         animationSpec = tween(motionPolicy.notesExpandMillis, easing = PaperEasing),
         label = "vesqen.now.notes-chevron",
     )
+    val nameStyle = MaterialTheme.typography.titleMedium
+    val summaryStyle = MaterialTheme.typography.bodySmall
+    val summaryColor = MaterialTheme.colorScheme.onSurfaceVariant
     Column(Modifier.fillMaxWidth()) {
         HorizontalDivider(color = hairline)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = if (compact) 48.dp else 56.dp)
+                .heightIn(min = 48.dp)
                 .clickable(role = Role.Button, onClick = onToggle)
                 .semantics(mergeDescendants = true) { stateDescription = state }
                 .testTag("vesqen.now.notes-toggle"),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(VesqenSpacing.sm),
         ) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    text = stringResource(R.string.now_liner_notes),
-                    style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.semantics { heading() },
+            BoxWithConstraints(Modifier.weight(1f)) {
+                val measurer = rememberTextMeasurer()
+                fun width(text: String, style: TextStyle) = measurer.measure(text, style, softWrap = false, maxLines = 1).size.width
+                val form = notesHeaderForm(
+                    availablePx = constraints.maxWidth,
+                    namePx = width(name, nameStyle),
+                    summaryPx = width(summary, summaryStyle),
+                    declarationPx = width(declaration, summaryStyle),
+                    gapPx = with(LocalDensity.current) { VesqenSpacing.sm.roundToPx() },
                 )
-                Text(
-                    text = summary,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                when (form) {
+                    NotesHeaderForm.ONE_LINE -> Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(name, Modifier.weight(1f).semantics { heading() }, style = nameStyle, maxLines = 1)
+                        Text(summary, style = summaryStyle, color = summaryColor, maxLines = 1)
+                    }
+                    NotesHeaderForm.SUMMARY_BELOW, NotesHeaderForm.DECLARATION_BELOW -> Column(
+                        modifier = Modifier.fillMaxWidth().heightIn(min = if (compact) 0.dp else 56.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
+                    ) {
+                        Text(name, Modifier.semantics { heading() }, style = nameStyle)
+                        val whole = form == NotesHeaderForm.SUMMARY_BELOW
+                        Text(
+                            text = if (whole) summary else declaration,
+                            modifier = if (whole) Modifier else Modifier.semantics { contentDescription = summary },
+                            style = summaryStyle,
+                            color = summaryColor,
+                            maxLines = 1,
+                        )
+                    }
+                    NotesHeaderForm.DECLARATION_ALONE -> Text(
+                        text = declaration,
+                        modifier = Modifier.semantics { heading(); contentDescription = "$name, $summary" },
+                        style = summaryStyle,
+                        color = summaryColor,
+                        maxLines = 2,
+                        autoSize = NotesDeclarationAutoSize,
+                    )
+                }
             }
             Icon(
                 imageVector = Icons.Filled.KeyboardArrowDown,
@@ -1196,6 +1290,25 @@ private fun NowLinerNotesHeader(
         }
     }
 }
+
+/** How the liner notes' header shows their name, the file's format and the output declaration. */
+internal enum class NotesHeaderForm { ONE_LINE, SUMMARY_BELOW, DECLARATION_BELOW, DECLARATION_ALONE }
+
+/**
+ * #501: the name, format and declaration share one line while they fit; otherwise the summary goes under
+ * the name. The declaration is never cut: an ellipsis can hide the word that tells one claim from another,
+ * or the "not" at the end of a Japanese sentence. So the format gives way first and then the name, which
+ * screen readers still read along with the format. Widths are in pixels.
+ */
+internal fun notesHeaderForm(availablePx: Int, namePx: Int, summaryPx: Int, declarationPx: Int, gapPx: Int): NotesHeaderForm = when {
+    namePx + gapPx + summaryPx <= availablePx -> NotesHeaderForm.ONE_LINE
+    summaryPx <= availablePx -> NotesHeaderForm.SUMMARY_BELOW
+    declarationPx <= availablePx -> NotesHeaderForm.DECLARATION_BELOW
+    else -> NotesHeaderForm.DECLARATION_ALONE
+}
+
+/** Two lines hold every declaration except the longest at 200 % text on a 320 dp phone, which shrinks a little. */
+private val NotesDeclarationAutoSize = LargestFirstAutoSize(minFontSize = 10.sp, maxFontSize = 13.sp, stepSize = .5.sp)
 
 @Composable
 private fun NowLinerNotesBody(
@@ -1543,23 +1656,6 @@ private fun NowPlaybackOrderIcon(mode: PlaybackOrderMode) {
         PlaybackOrderMode.SHUFFLE -> Icon(Icons.Filled.Shuffle, null)
         PlaybackOrderMode.REPEAT_ALL -> Icon(Icons.Filled.Repeat, null)
         PlaybackOrderMode.REPEAT_ONE -> Icon(Icons.Filled.RepeatOne, null)
-    }
-}
-
-@Composable
-private fun NowFavoriteButton(track: AudioTrack?, onToggleFavorite: (Long, Boolean) -> Unit) {
-    val favorite = track?.isFavorite == true
-    IconToggleButton(
-        checked = favorite,
-        onCheckedChange = { checked -> track?.let { onToggleFavorite(it.id, checked) } },
-        enabled = track != null,
-        modifier = Modifier.size(48.dp).testTag("vesqen.now.favorite"),
-    ) {
-        Icon(
-            if (favorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
-            stringResource(if (favorite) R.string.remove_favorite else R.string.favorite),
-            tint = if (favorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-        )
     }
 }
 

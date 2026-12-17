@@ -73,6 +73,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
@@ -183,8 +184,9 @@ internal fun NowLyricsPane(
             is TrackLyrics.None -> LyricsMessage(
                 title = stringResource(R.string.lyrics_none),
                 body = null,
-                hint = if (lyrics.folderHint) stringResource(R.string.lyrics_folder_hint) else null,
+                folderHint = if (lyrics.folderHint) stringResource(R.string.lyrics_folder_hint) else null,
                 onImportLyrics = onImportLyrics,
+                onShowCover = onShowCover,
             )
             is TrackLyrics.Unreadable -> LyricsMessage(
                 title = stringResource(R.string.lyrics_unreadable),
@@ -195,8 +197,9 @@ internal fun NowLyricsPane(
                         UnreadableReason.ReadFailed -> R.string.lyrics_read_failed_body
                     },
                 ),
-                hint = null,
+                folderHint = null,
                 onImportLyrics = onImportLyrics,
+                onShowCover = onShowCover,
             )
         }
     }
@@ -500,15 +503,23 @@ private fun PlainLyrics(lyrics: Lyrics.Plain) {
 }
 
 /**
- * A message in place of lyrics: a title, the reason ([body]), an optional [hint] and Import lyrics.
- * On a short stage the message gives way in steps so the 48 dp button stays whole (#416 L-5); see
- * [lyricsMessageForm]. Whatever still does not fit scrolls.
+ * A message in place of lyrics: a title, the reason ([body]), how to get back to the cover (#501), an
+ * optional [folderHint] and Import lyrics. On a short stage the message gives way in steps so the 48 dp
+ * button stays whole (#416 L-5); see [lyricsMessageForm]. Whatever still does not fit scrolls.
  */
 @Composable
-private fun LyricsMessage(title: String, body: String?, hint: String?, onImportLyrics: (() -> Unit)?) {
+private fun LyricsMessage(
+    title: String,
+    body: String?,
+    folderHint: String?,
+    onImportLyrics: (() -> Unit)?,
+    onShowCover: () -> Unit,
+) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val titleStyle = MaterialTheme.typography.titleMedium
-        val bodyStyle = MaterialTheme.typography.bodyMedium
+        // Balanced, so a hint just over the width does not leave its last character on a line.
+        val bodyStyle = MaterialTheme.typography.bodyMedium.copy(lineBreak = LineBreak.Heading)
+        val coverHint = stringResource(R.string.lyrics_tap_for_cover)
         val buttonLabel = stringResource(R.string.lyrics_import)
         val buttonStyle = MaterialTheme.typography.labelLarge
         val measurer = rememberTextMeasurer()
@@ -531,7 +542,8 @@ private fun LyricsMessage(title: String, body: String?, hint: String?, onImportL
                 availablePx = maxHeight.roundToPx(),
                 titlePx = height(title, titleStyle),
                 bodyPx = height(body, bodyStyle),
-                hintPx = height(hint, bodyStyle),
+                coverHintPx = height(coverHint, bodyStyle),
+                folderHintPx = height(folderHint, bodyStyle),
                 buttonPx = buttonHeight,
                 density = this,
             )
@@ -546,19 +558,33 @@ private fun LyricsMessage(title: String, body: String?, hint: String?, onImportL
             verticalArrangement = Arrangement.spacedBy(spacing.gap, Alignment.CenterVertically),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Text(
-                text = title,
-                style = titleStyle,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.semantics { heading() },
-            )
-            listOfNotNull(body?.takeIf { form.body }, hint?.takeIf { form.hint }).forEach { text ->
+            val showCover = stringResource(R.string.lyrics_show_cover)
+            Column(
+                // One stop for a screen reader, and the hint's tap works there as a click.
+                modifier = Modifier.semantics(mergeDescendants = true) {
+                    if (form.coverHint) onClick(label = showCover) { onShowCover(); true }
+                },
+                verticalArrangement = Arrangement.spacedBy(spacing.gap),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
                 Text(
-                    text = text,
-                    style = bodyStyle,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    text = title,
+                    style = titleStyle,
                     textAlign = TextAlign.Center,
+                    modifier = Modifier.semantics { heading() },
                 )
+                listOfNotNull(
+                    body?.takeIf { form.body },
+                    coverHint.takeIf { form.coverHint },
+                    folderHint?.takeIf { form.folderHint },
+                ).forEach { text ->
+                    Text(
+                        text = text,
+                        style = bodyStyle,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                    )
+                }
             }
             onImportLyrics?.let { importLyrics ->
                 OutlinedButton(
@@ -576,31 +602,40 @@ private val LyricsMessageRoomy = LyricsMessageSpacing(padding = VesqenSpacing.md
 private val LyricsMessageTight = LyricsMessageSpacing(padding = VesqenSpacing.xs, gap = VesqenSpacing.xs)
 
 /** The lyrics message's forms, from the whole message to the least that keeps Import lyrics whole. */
-internal enum class LyricsMessageForm(val hint: Boolean, val body: Boolean, val tight: Boolean) {
-    FULL(hint = true, body = true, tight = false),
-    WITHOUT_HINT(hint = false, body = true, tight = false),
-    TIGHT(hint = false, body = true, tight = true),
-    TITLE_AND_BUTTON(hint = false, body = false, tight = true),
+internal enum class LyricsMessageForm(val folderHint: Boolean, val coverHint: Boolean, val body: Boolean, val tight: Boolean) {
+    FULL(folderHint = true, coverHint = true, body = true, tight = false),
+    WITHOUT_FOLDER_HINT(folderHint = false, coverHint = true, body = true, tight = false),
+    TIGHT(folderHint = false, coverHint = true, body = true, tight = true),
+    WITHOUT_COVER_HINT(folderHint = false, coverHint = false, body = true, tight = true),
+    TITLE_AND_BUTTON(folderHint = false, coverHint = false, body = false, tight = true),
 }
 
 /**
  * #416 L-5: the first form that fits [availablePx]. The folder hint goes first, as it only explains
- * where lyrics are looked for; then the spacing tightens from 16/12 dp to 8/8 dp; last the reason
- * goes, so the title and the 48 dp button stay whole. Heights are in pixels, 0 for an absent part.
- * Without a button there is nothing to keep whole, so the message stays complete and scrolls.
+ * where lyrics are looked for; then the spacing tightens from 16/12 dp to 8/8 dp; then the hint at the
+ * way back, which More also has; last the reason goes, so the title and the 48 dp button stay whole.
+ * Heights are in pixels, 0 for an absent part. Without a button there is nothing to keep whole, so the
+ * message stays complete and scrolls.
  */
 internal fun lyricsMessageForm(
     availablePx: Int,
     titlePx: Int,
     bodyPx: Int,
-    hintPx: Int,
+    coverHintPx: Int,
+    folderHintPx: Int,
     buttonPx: Int,
     density: Density,
 ): LyricsMessageForm {
     if (buttonPx == 0) return LyricsMessageForm.FULL
     return LyricsMessageForm.entries.firstOrNull { form ->
         val spacing = if (form.tight) LyricsMessageTight else LyricsMessageRoomy
-        val parts = listOf(titlePx, if (form.body) bodyPx else 0, if (form.hint) hintPx else 0, buttonPx).filter { it > 0 }
+        val parts = listOf(
+            titlePx,
+            if (form.body) bodyPx else 0,
+            if (form.coverHint) coverHintPx else 0,
+            if (form.folderHint) folderHintPx else 0,
+            buttonPx,
+        ).filter { it > 0 }
         val needed = with(density) { spacing.padding.roundToPx() * 2 + spacing.gap.roundToPx() * (parts.size - 1) } + parts.sum()
         needed <= availablePx
     } ?: LyricsMessageForm.TITLE_AND_BUTTON

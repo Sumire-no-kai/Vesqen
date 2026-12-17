@@ -1124,6 +1124,7 @@
     <string name="lyrics_remove_confirm_body">Vesqen 將刪除其保存的這份歌詞副本。匯入時所選的檔案不受影響。</string>
     <string name="lyrics_remove_confirm_action">移除</string>
     <string name="lyrics_none">沒有歌詞</string>
+    <string name="lyrics_tap_for_cover">輕觸空白處顯示封面</string>
     <string name="lyrics_folder_hint">若要讀取同名的 .lrc 檔案，請加入這首曲目所在的資料夾。在 GitHub 版中，對於「掃描整個儲存空間」找到的曲目，Vesqen 也會在曲目所在的資料夾中尋找同名歌詞。</string>
     <string name="lyrics_unreadable">無法讀取這份歌詞</string>
     <string name="lyrics_unreadable_body">無法辨識這份歌詞的文字編碼。請將歌詞另存為 UTF-8 後匯入。</string>
@@ -1177,6 +1178,7 @@
     <string name="usb_event_interrupted">USB 輸出中斷約 %1$.1f 秒。</string>
     <string name="usb_event_duck_ignored">已忽略降低音量要求。</string>
     <string name="usb_track_not_strict">本曲未嚴格輸出</string>
+    <string name="mini_player_track_not_strict">本曲未嚴格輸出</string>
     <string name="usb_quality_lossy">有損來源，解碼資料原樣輸出。</string>
     <string name="usb_quality_dsd">DSD 轉換輸出，非 bit-perfect。</string>
     <string name="usb_quality_trial">試用已結束，正在使用系統輸出。</string>

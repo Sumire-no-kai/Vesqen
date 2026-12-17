@@ -20,6 +20,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -47,6 +48,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.sumirenokai.vesqen.R
@@ -58,6 +60,7 @@ import io.github.sumirenokai.vesqen.lyrics.LyricsSource
 import io.github.sumirenokai.vesqen.lyrics.TrackLyrics
 import io.github.sumirenokai.vesqen.library.LibraryPlaylist
 import io.github.sumirenokai.vesqen.ui.formatDuration
+import io.github.sumirenokai.vesqen.ui.theme.LocalVesqenColors
 import io.github.sumirenokai.vesqen.ui.theme.VesqenSpacing
 import io.github.sumirenokai.vesqen.ui.theme.serif
 
@@ -65,6 +68,9 @@ import io.github.sumirenokai.vesqen.ui.theme.serif
  * B · Paper & Sound track details: a fixed header, then the title, Play and Favorite, queue and
  * playlist actions as hairline rows, and the file's facts as a definition list. The sheet wraps
  * its content, so a short track never ends in an empty half-screen.
+ *
+ * Without [onPlay], as in Now, Favorite is a heart beside Close and the facts come before the
+ * actions, so the format is not pushed down by two rows with one action each (#494).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -119,6 +125,9 @@ fun TrackDetailsSheet(
                         .weight(1f)
                         .semantics { heading() },
                 )
+                if (onPlay == null) onToggleFavorite?.let { toggle ->
+                    FavoriteToggle(track, onToggle = { toggle() }, Modifier.testTag("vesqen.track-details.favorite"))
+                }
                 IconButton(onClick = onDismiss, modifier = Modifier.size(48.dp)) {
                     Icon(
                         imageVector = Icons.Filled.Close,
@@ -139,9 +148,9 @@ fun TrackDetailsSheet(
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
                         text = track.title.ifBlank { stringResource(R.string.unknown_title) },
-                        style = MaterialTheme.typography.headlineMedium.serif(),
-                        maxLines = 3,
-                        overflow = TextOverflow.Ellipsis,
+                        // The one place that shows a long title whole. Balanced lines never leave its last
+                        // character alone on a line (#494).
+                        style = MaterialTheme.typography.headlineMedium.serif().copy(lineBreak = LineBreak.Heading),
                     )
                     Text(
                         text = track.artist.ifBlank { stringResource(R.string.unknown_artist) },
@@ -151,30 +160,34 @@ fun TrackDetailsSheet(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                // Side by side while both labels fit; large text or a narrow window stacks them (#35).
-                EqualButtons(Modifier.fillMaxWidth()) {
-                    onPlay?.let { play ->
+                val actions = @Composable {
+                    TrackActions(
+                        onPlayNext = onPlayNext,
+                        onAddToQueue = onAddToQueue,
+                        queueActionsEnabled = queueActionsEnabled,
+                        onRemoveFromPlaylist = onRemoveFromPlaylist,
+                        onMoveUp = onMoveUp,
+                        onMoveDown = onMoveDown,
+                        onImportLyrics = onImportLyrics,
+                        onRemoveLyrics = onRemoveLyrics,
+                    )
+                }
+                onPlay?.let { play ->
+                    // Side by side while both labels fit; large text or a narrow window stacks them (#35).
+                    EqualButtons(Modifier.fillMaxWidth()) {
                         Button(onClick = play, modifier = Modifier.heightIn(min = 52.dp)) {
                             Text(stringResource(R.string.play_this_track))
                         }
-                    }
-                    onToggleFavorite?.let { toggle ->
-                        OutlinedButton(onClick = toggle, modifier = Modifier.heightIn(min = 52.dp)) {
-                            Text(stringResource(if (track.isFavorite) R.string.remove_favorite else R.string.favorite))
+                        onToggleFavorite?.let { toggle ->
+                            OutlinedButton(onClick = toggle, modifier = Modifier.heightIn(min = 52.dp)) {
+                                Text(stringResource(if (track.isFavorite) R.string.remove_favorite else R.string.favorite))
+                            }
                         }
                     }
+                    actions()
                 }
-                TrackActions(
-                    onPlayNext = onPlayNext,
-                    onAddToQueue = onAddToQueue,
-                    queueActionsEnabled = queueActionsEnabled,
-                    onRemoveFromPlaylist = onRemoveFromPlaylist,
-                    onMoveUp = onMoveUp,
-                    onMoveDown = onMoveDown,
-                    onImportLyrics = onImportLyrics,
-                    onRemoveLyrics = onRemoveLyrics,
-                )
                 TrackFacts(track, lyrics)
+                if (onPlay == null) actions()
                 FullInfoSection(track, fullInfoLoader)
                 if (track.playCount > 0) {
                     Text(
@@ -293,10 +306,10 @@ private fun TrackActionRow(
     }
 }
 
-/** The file's facts, in the order they matter for listening; empty values are left out. */
+/** The file's facts in three groups, music, audio format and file; empty values are left out. */
 @Composable
 private fun TrackFacts(track: AudioTrack, lyrics: TrackLyrics?) {
-    val facts = buildList {
+    val music = buildList {
         add(stringResource(R.string.detail_album) to track.album.ifBlank { stringResource(R.string.unknown_album) })
         add(stringResource(R.string.detail_duration) to formatDuration(track.durationMs))
         track.albumArtist.takeIf(String::isNotBlank)?.let { add(stringResource(R.string.detail_album_artist) to it) }
@@ -308,6 +321,8 @@ private fun TrackFacts(track: AudioTrack, lyrics: TrackLyrics?) {
         }
         track.year?.let { add(stringResource(R.string.detail_year) to it.toString()) }
         track.genre.takeIf(String::isNotBlank)?.let { add(stringResource(R.string.detail_genre) to it) }
+    }
+    val audio = buildList {
         track.codec.takeIf(String::isNotBlank)?.let { add(stringResource(R.string.detail_format) to it) }
         track.sampleRateHz?.takeIf { it > 0 }?.let {
             add(stringResource(R.string.detail_sample_rate) to stringResource(R.string.sample_rate_value, it / 1_000f))
@@ -321,15 +336,26 @@ private fun TrackFacts(track: AudioTrack, lyrics: TrackLyrics?) {
         track.bitrate?.takeIf { it > 0 }?.let {
             add(stringResource(R.string.detail_bitrate) to stringResource(R.string.bitrate_value, it / 1_000))
         }
+    }
+    val file = buildList {
         track.fileName.takeIf(String::isNotBlank)?.let { add(stringResource(R.string.detail_file) to it) }
         track.folderName.takeIf(String::isNotBlank)?.let { add(stringResource(R.string.detail_folder) to it) }
         track.fileSizeBytes.takeIf { it > 0 }?.let { add(stringResource(R.string.detail_size) to formatFileSize(it)) }
         lyrics?.let { add(stringResource(R.string.detail_lyrics) to lyricsSourceLabel(it)) }
     }
     PaperCard {
-        facts.forEachIndexed { index, (label, value) ->
-            if (index > 0) PaperDivider()
-            DetailLine(label, value)
+        listOf(music, audio, file).filter(List<Pair<String, String>>::isNotEmpty).forEachIndexed { group, facts ->
+            // The card's full width and a little air set the groups apart from the inset lines between rows.
+            if (group > 0) {
+                HorizontalDivider(
+                    modifier = Modifier.padding(vertical = VesqenSpacing.xxs),
+                    color = LocalVesqenColors.current.hairline,
+                )
+            }
+            facts.forEachIndexed { index, (label, value) ->
+                if (index > 0) PaperDivider()
+                DetailLine(label, value)
+            }
         }
     }
 }

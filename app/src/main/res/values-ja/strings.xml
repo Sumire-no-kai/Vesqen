@@ -1124,6 +1124,7 @@
     <string name="lyrics_remove_confirm_body">Vesqen が保存している歌詞のコピーを削除します。インポート元のファイルには影響しません。</string>
     <string name="lyrics_remove_confirm_action">削除</string>
     <string name="lyrics_none">歌詞がありません</string>
+    <string name="lyrics_tap_for_cover">余白をタップしてアートワークを表示</string>
     <string name="lyrics_folder_hint">同名の .lrc ファイルを読み込むには、この曲が入っているフォルダを追加してください。GitHub 版では「ストレージ全体をスキャン」で見つかった曲についても、曲と同じフォルダにある同名の歌詞ファイルを探します。</string>
     <string name="lyrics_unreadable">この歌詞を読み込めません</string>
     <string name="lyrics_unreadable_body">この歌詞の文字コードを判別できません。UTF-8 で保存し直してからインポートしてください。</string>
@@ -1177,6 +1178,7 @@
     <string name="usb_event_interrupted">USB 出力が約 %1$.1f 秒間中断しました。</string>
     <string name="usb_event_duck_ignored">音量を下げる要求を無視しました。</string>
     <string name="usb_track_not_strict">この曲はビットパーフェクトではありません</string>
+    <string name="mini_player_track_not_strict">非 bit-perfect</string>
     <string name="usb_quality_lossy">非可逆音源です。デコード済みの PCM はそのまま出力します。</string>
     <string name="usb_quality_dsd">DSD を変換して出力しています。ビットパーフェクトではありません。</string>
     <string name="usb_quality_trial">試用期間が終了したため、システム出力で再生しています。</string>

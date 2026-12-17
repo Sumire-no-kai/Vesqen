@@ -48,8 +48,10 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import io.github.sumirenokai.vesqen.R
 import io.github.sumirenokai.vesqen.library.AudioTrack
 import io.github.sumirenokai.vesqen.playback.OutputDeclaration
@@ -59,6 +61,20 @@ internal val MiniPlayerHeight = 64.dp
 
 // On wide windows the capsule stops growing and stays centred instead of stretching edge to edge.
 internal val MiniPlayerMaxWidth = 560.dp
+
+// At 150 % text the 56 dp content height holds two lines of Instrument Sans, each 0.97 em above the baseline
+// and 0.25 em below. Chinese and Japanese characters use the phone's own font, whose lines are about a fifth
+// taller and pushed the second line out. By default Compose does not apply the line height to a single line;
+// Tight holds taller fonts to it and leaves shorter ones as they are.
+private val MiniPlayerLineHeight = 1.22.em
+private val MiniPlayerLineHeightStyle = LineHeightStyle(
+    // The share of the cut taken below the baseline. A fifth, the share Instrument Sans itself has there, keeps
+    // the baseline close to that of an English line and leaves room for the descenders of Latin letters beside
+    // Chinese or Japanese ones. Center leaves too little, and a line that ends in an ellipsis is clipped there.
+    alignment = LineHeightStyle.Alignment(topRatio = 0.2f),
+    trim = LineHeightStyle.Trim.Both,
+    mode = LineHeightStyle.Mode.Tight,
+)
 
 @Composable
 fun MiniPlayer(
@@ -73,7 +89,7 @@ fun MiniPlayer(
     val title = snapshot.title.ifBlank { stringResource(R.string.unknown_title) }
     val artist = snapshot.artist.ifBlank { stringResource(R.string.unknown_artist) }
     val outputNotice = if (snapshot.declaration == OutputDeclaration.TRACK_NOT_STRICT) {
-        stringResource(R.string.usb_track_not_strict)
+        stringResource(R.string.mini_player_track_not_strict)
     } else null
     // B · Paper & Sound: a paper-raised capsule with an ink hairline edge and a soft warm shadow.
     // Every curve inside shares a centre with the capsule ends (32 dp in from either end): the round
@@ -89,7 +105,8 @@ fun MiniPlayer(
             .widthIn(max = MiniPlayerMaxWidth)
             .fillMaxWidth()
             .height(MiniPlayerHeight)
-            .shadow(6.dp, shape, ambientColor = colors.shadow, spotColor = colors.shadow)
+            // Low enough to stay in the 4 dp gap above the navigation; at 6 dp it darkened the bar's edge (#490).
+            .shadow(2.dp, shape, ambientColor = colors.shadow, spotColor = colors.shadow)
             .testTag("vesqen.mini-player"),
         shape = shape,
         color = MaterialTheme.colorScheme.surface,
@@ -142,7 +159,11 @@ fun MiniPlayer(
                         ) {
                             Text(
                                 text = title,
-                                style = MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp, lineHeight = 21.sp),
+                                style = MaterialTheme.typography.titleMedium.copy(
+                                    fontSize = 18.sp,
+                                    lineHeight = MiniPlayerLineHeight,
+                                    lineHeightStyle = MiniPlayerLineHeightStyle,
+                                ),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 // On the title itself, so TalkBack reads "title, artist" once instead of the title twice.
@@ -150,7 +171,11 @@ fun MiniPlayer(
                             )
                             if (!titleOnly) Text(
                                 text = outputNotice ?: artist,
-                                style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
+                                style = MaterialTheme.typography.bodySmall.copy(
+                                    fontSize = 12.sp,
+                                    lineHeight = MiniPlayerLineHeight,
+                                    lineHeightStyle = MiniPlayerLineHeightStyle,
+                                ),
                                 color = if (outputNotice == null) MaterialTheme.colorScheme.onSurfaceVariant else colors.warning,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
