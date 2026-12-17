@@ -133,6 +133,8 @@ fun VesqenNavigation(
     } else {
         ShortNavigationBar(
             modifier = modifier
+                // Under the system's gesture bar or buttons too, not only as high as the items.
+                .background(colors.navigation)
                 .drawBehind {
                     drawLine(colors.hairline, Offset(0f, 0f), Offset(size.width, 0f), 1.dp.toPx())
                 }
