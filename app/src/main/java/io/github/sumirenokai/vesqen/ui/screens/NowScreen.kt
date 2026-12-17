@@ -50,20 +50,19 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.FileOpen
 import androidx.compose.material.icons.filled.FormatListNumbered
-import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.Lyrics
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.RepeatOne
-import androidx.compose.material.icons.filled.ScreenRotation
 import androidx.compose.material.icons.filled.Shuffle
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.FileOpen
+import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Lyrics
+import androidx.compose.material.icons.outlined.ScreenRotation
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -161,6 +160,8 @@ import io.github.sumirenokai.vesqen.ui.components.BluetoothCodecPermissionButton
 import io.github.sumirenokai.vesqen.ui.components.ConfirmDestructiveDialog
 import io.github.sumirenokai.vesqen.ui.components.FavoriteToggle
 import io.github.sumirenokai.vesqen.ui.components.OutputStatusChip
+import io.github.sumirenokai.vesqen.ui.components.PaperMenu
+import io.github.sumirenokai.vesqen.ui.components.PaperMenuItem
 import io.github.sumirenokai.vesqen.ui.components.PlaybackControls
 import io.github.sumirenokai.vesqen.ui.components.QueueSheet
 import io.github.sumirenokai.vesqen.ui.components.ScrollableDialogBody
@@ -888,16 +889,18 @@ private fun NowMoreMenu(actions: NowActions, isLandscape: Boolean) {
         ) {
             Icon(Icons.Filled.MoreVert, stringResource(R.string.now_more_options))
         }
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+        PaperMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             if (actions.canSkipPreviousFolder || actions.canSkipNextFolder) {
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.folder_previous)) },
+                PaperMenuItem(
+                    label = stringResource(R.string.folder_previous),
+                    icon = Icons.Outlined.Folder,
                     enabled = actions.canSkipPreviousFolder,
                     onClick = { expanded = false; actions.onPreviousFolder() },
                     modifier = Modifier.testTag("vesqen.now.previous-folder"),
                 )
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.folder_next)) },
+                PaperMenuItem(
+                    label = stringResource(R.string.folder_next),
+                    icon = Icons.Outlined.Folder,
                     enabled = actions.canSkipNextFolder,
                     onClick = { expanded = false; actions.onNextFolder() },
                     modifier = Modifier.testTag("vesqen.now.next-folder"),
@@ -905,41 +908,39 @@ private fun NowMoreMenu(actions: NowActions, isLandscape: Boolean) {
             }
 
             // #209: the switch for accessibility services and keyboards, which cannot use the tap.
-            DropdownMenuItem(
-                text = { Text(stringResource(if (actions.lyricsShown) R.string.lyrics_show_cover else R.string.lyrics_show)) },
-                leadingIcon = { Icon(Icons.Filled.Lyrics, null) },
+            PaperMenuItem(
+                label = stringResource(if (actions.lyricsShown) R.string.lyrics_show_cover else R.string.lyrics_show),
+                icon = Icons.Outlined.Lyrics,
                 onClick = { expanded = false; actions.onToggleLyrics() },
                 modifier = Modifier.testTag("vesqen.now.toggle-lyrics"),
             )
             actions.onImportLyrics?.let { importLyrics ->
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.lyrics_import)) },
-                    leadingIcon = { Icon(Icons.Filled.FileOpen, null) },
+                PaperMenuItem(
+                    label = stringResource(R.string.lyrics_import),
+                    icon = Icons.Outlined.FileOpen,
                     onClick = { expanded = false; importLyrics() },
                     modifier = Modifier.testTag("vesqen.now.import-lyrics"),
                 )
             }
             actions.onRemoveLyrics?.let { removeLyrics ->
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.lyrics_remove)) },
-                    leadingIcon = { Icon(Icons.Filled.Delete, null) },
+                PaperMenuItem(
+                    label = stringResource(R.string.lyrics_remove),
+                    icon = Icons.Outlined.Delete,
                     onClick = { expanded = false; removeLyrics() },
                     modifier = Modifier.testTag("vesqen.now.remove-lyrics"),
                 )
             }
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.track_information)) },
-                leadingIcon = { Icon(Icons.Filled.Info, null) },
+            PaperMenuItem(
+                label = stringResource(R.string.track_information),
+                icon = Icons.Outlined.Info,
                 onClick = { expanded = false; actions.onOpenDetails() },
                 enabled = actions.canOpenDetails,
                 modifier = Modifier.testTag("vesqen.now.more.info"),
             )
             if (actions.showOrientationToggle) {
-                DropdownMenuItem(
-                    text = {
-                        Text(stringResource(if (isLandscape) R.string.switch_to_portrait else R.string.switch_to_landscape))
-                    },
-                    leadingIcon = { Icon(Icons.Filled.ScreenRotation, null) },
+                PaperMenuItem(
+                    label = stringResource(if (isLandscape) R.string.switch_to_portrait else R.string.switch_to_landscape),
+                    icon = Icons.Outlined.ScreenRotation,
                     onClick = { expanded = false; actions.onToggleOrientation() },
                     modifier = Modifier.testTag("vesqen.now.orientation-toggle"),
                 )

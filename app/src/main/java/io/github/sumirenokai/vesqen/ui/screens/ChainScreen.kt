@@ -51,8 +51,6 @@ import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.HorizontalDivider
@@ -151,6 +149,8 @@ import io.github.sumirenokai.vesqen.ui.chain.telemetrySourceLabelResource
 import io.github.sumirenokai.vesqen.ui.chain.segmentChartHistory
 import io.github.sumirenokai.vesqen.ui.components.PaperCard
 import io.github.sumirenokai.vesqen.ui.components.VesqenEmptyState
+import io.github.sumirenokai.vesqen.ui.components.PaperMenu
+import io.github.sumirenokai.vesqen.ui.components.PaperMenuItem
 import io.github.sumirenokai.vesqen.ui.theme.VesqenDataStyle
 import io.github.sumirenokai.vesqen.ui.theme.LocalVesqenColors
 import io.github.sumirenokai.vesqen.ui.theme.VesqenRadii
@@ -1487,14 +1487,15 @@ private fun <T> ChainOptionMenuButton(
             Spacer(Modifier.width(VesqenSpacing.xs))
             Icon(Icons.Filled.KeyboardArrowDown, contentDescription = null, modifier = Modifier.size(16.dp))
         }
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+        PaperMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             options.forEach { (option, optionLabel) ->
-                DropdownMenuItem(
-                    text = { Text(optionLabel) },
+                PaperMenuItem(
+                    label = optionLabel,
                     onClick = {
                         expanded = false
                         onSelected(option)
                     },
+                    selected = optionLabel == value,
                 )
             }
         }
