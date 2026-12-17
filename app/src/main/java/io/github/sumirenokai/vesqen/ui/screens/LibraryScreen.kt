@@ -1006,8 +1006,9 @@ private fun FavoritesSummary(trackCount: Int, editOrderButton: (@Composable () -
 
 // B · Paper & Sound §5: text tabs, the selected one in ink over a 2 dp ink rule, the rest muted; no
 // pills or filled blocks. The labels are 20 dp apart, or closer where that lets all of them show
-// (#498); otherwise the row scrolls sideways and keeps the selection in view. A tab is never narrower
-// than 48 dp, so short labels stand a little further apart than long ones.
+// (#498) or cuts one at the window's end, so that the row reads as more to scroll; it then scrolls
+// sideways and keeps the selection in view. A tab is never narrower than 48 dp, so short labels stand
+// a little further apart than long ones.
 @Composable
 private fun LibraryBrowseTabs(
     browseMode: LibraryBrowseMode,
@@ -1094,8 +1095,9 @@ internal data class LibraryTabRow(val widths: List<Int>, val start: Int, val con
  * Lays out tabs that touch and never overlap: each is its label and one gap wide, and at least
  * [target], with the label in its middle. The first label starts at [margin]. The gap is the widest of
  * [gaps] that shows every label with [endMargin] after the last; six Chinese tabs missed a 360 dp window
- * by 28 dp at the usual gap, which cut only the last one (#498). Labels that fit at none keep the widest
- * gap and scroll.
+ * by 28 dp at the usual gap, which cut only the last one (#498). Labels that fit at none scroll, at the
+ * widest gap where one of them runs into the fade at the window's end: where the window ends between two
+ * labels, the row looks complete, as six Chinese tabs did at 130 % text.
  */
 internal fun libraryTabRow(
     labels: List<Int>,
@@ -1110,7 +1112,19 @@ internal fun libraryTabRow(
         val start = margin - (widths.first() - labels.first()) / 2
         return LibraryTabRow(widths, start, start + widths.sum() - (widths.last() - labels.last()) / 2 + end)
     }
-    return gaps.reversed().asSequence().map { row(it, endMargin) }.firstOrNull { it.contentWidth <= window } ?: row(gaps.last, margin)
+    // Starts before the fade, which is [margin] long, and is still there halfway through it.
+    fun LibraryTabRow.showsACutLabel(): Boolean {
+        var tabStart = start
+        return labels.indices.any { index ->
+            val labelStart = tabStart + (widths[index] - labels[index]) / 2
+            tabStart += widths[index]
+            labelStart <= window - margin && labelStart + labels[index] >= window - margin / 2
+        }
+    }
+    val widestFirst = gaps.reversed().asSequence()
+    return widestFirst.map { row(it, endMargin) }.firstOrNull { it.contentWidth <= window }
+        ?: widestFirst.map { row(it, margin) }.firstOrNull { it.showsACutLabel() }
+        ?: row(gaps.last, margin)
 }
 
 /**

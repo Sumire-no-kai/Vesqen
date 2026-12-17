@@ -113,6 +113,16 @@ class LibraryTabScrollTargetTest {
     }
 
     @Test
+    fun aRowThatWouldEndBetweenTwoLabelsMovesThemCloserSoTheNextOneShows() {
+        // The same labels at 130% text: at the usual gap Genres ended 22 before a 360 window's edge and
+        // only the last 2 of it, faded out, were Playlists.
+        val largeText = listOf(39, 39, 59, 59, 39, 78)
+        assertEquals(LibraryTabRow(listOf(54, 54, 74, 74, 54, 93), start = 17, contentWidth = 437), row(largeText, window = 360))
+        // Genres is cut in the fade at 340 already, so nothing needs to move.
+        assertEquals(59, row(largeText, window = 340).widths.first())
+    }
+
+    @Test
     fun everyTabIsAtLeast48WideAndTheFirstLabelKeepsItsMargin() {
         val short = listOf(24, 18, 30, 45, 12, 60)
         for (labels in listOf(chineseLabels, englishLabels, short)) for (window in 200..500) {
