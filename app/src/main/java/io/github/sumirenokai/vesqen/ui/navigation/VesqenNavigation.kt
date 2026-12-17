@@ -10,10 +10,15 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AccountTree
@@ -28,9 +33,11 @@ import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.WorkspacePremium
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationItemIconPosition
 import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailDefaults
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.ShortNavigationBar
@@ -51,8 +58,10 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import io.github.sumirenokai.vesqen.ui.theme.LocalVesqenColors
 import io.github.sumirenokai.vesqen.ui.theme.rememberVesqenMotionPolicy
@@ -60,8 +69,12 @@ import io.github.sumirenokai.vesqen.ui.theme.rememberVesqenMotionPolicy
 /** The compact bar height before the system navigation inset is applied. */
 internal val CompactNavigationBarContentHeight = 56.dp
 
-/** The rail beside wide windows; destination layouts measure the width left beside it. */
+/** The rail beside wide windows, before its side inset; destination layouts measure the width left beside it. */
 internal val NavigationRailWidth = 96.dp
+
+/** What the rail keeps clear of on its own side; a page beside the rail must not do so again. */
+internal val NavigationRailSideInsets: WindowInsets
+    @Composable get() = NavigationRailDefaults.windowInsets.only(WindowInsetsSides.Start)
 
 private val NavigationSelectionEasing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
 
@@ -74,6 +87,21 @@ private val CompactNavigationLabelOffset = (-6).dp
 private const val CompactNavigationLabelMaxFontScale = 1.2f
 private val CompactNavigationLabelLift = 10.dp
 
+// The bar has room for the mark under one line of Instrument Sans: 0.97 em above the baseline, 0.25 em below.
+// Chinese and Japanese labels use the phone's own font, whose lines are about a fifth taller and would push
+// the mark out. By default Compose does not apply the line height to a single line; Tight holds taller fonts
+// to it and leaves shorter ones as they are.
+private val CompactNavigationLabelLineHeight = 1.22.em
+private val CompactNavigationLabelLineHeightStyle = LineHeightStyle(
+    alignment = LineHeightStyle.Alignment.Center,
+    trim = LineHeightStyle.Trim.Both,
+    mode = LineHeightStyle.Mode.Tight,
+)
+
+// The largest standard text size at which every label fits the rail's width on one line in all four
+// languages. Owner decision, 2026-12-16; may be adjusted later.
+private const val RailLabelMaxFontScale = 1.5f
+
 // B · Paper & Sound §5: paper-nav ground with a top hairline, line icons, the selected item in
 // ink at weight 600 with a 16 × 2 dp Moss mark under its label, and no pill indicator.
 @Composable
@@ -85,7 +113,15 @@ fun VesqenNavigation(
 ) {
     val colors = LocalVesqenColors.current
     if (useNavigationRail) {
-        NavigationRail(modifier = modifier, containerColor = colors.navigation) {
+        NavigationRail(
+            // The side inset comes on top of the width: Material pads for it inside the rail, where a
+            // cutout would take its space from the items.
+            modifier = modifier
+                .background(colors.navigation)
+                .windowInsetsPadding(NavigationRailSideInsets)
+                .width(NavigationRailWidth),
+            containerColor = colors.navigation,
+        ) {
             TopLevelDestinations.forEach { destination ->
                 DestinationRailItem(
                     destination = destination,
@@ -157,7 +193,11 @@ private fun DestinationShortBarItem(
             val fontScale = LocalDensity.current.fontScale
             val labelFontScale = minOf(fontScale, CompactNavigationLabelMaxFontScale)
             Column(
-                modifier = Modifier.offset(y = CompactNavigationLabelOffset - CompactNavigationLabelLift * (labelFontScale - 1f)),
+                modifier = Modifier
+                    .offset(y = CompactNavigationLabelOffset - CompactNavigationLabelLift * (labelFontScale - 1f))
+                    // The item leaves 20 dp below its icon, a little less than a 120 % label and its mark
+                    // need. The offset makes room for them, so the mark must not shrink to fit.
+                    .wrapContentHeight(align = Alignment.Top, unbounded = true),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(1.dp),
             ) {
@@ -166,7 +206,8 @@ private fun DestinationShortBarItem(
                     text = label,
                     style = MaterialTheme.typography.labelMedium.copy(
                         fontSize = (12 * labelScale).sp,
-                        lineHeight = (14 * labelScale).sp,
+                        lineHeight = CompactNavigationLabelLineHeight,
+                        lineHeightStyle = CompactNavigationLabelLineHeightStyle,
                         letterSpacing = 0.sp,
                         fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                     ),
@@ -206,7 +247,22 @@ private fun ColumnScope.DestinationRailItem(
         onClick = onClick,
         icon = { DestinationIcon(destination) },
         label = {
-            Text(label, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal)
+            val fontScale = LocalDensity.current.fontScale
+            val labelScale = minOf(fontScale, RailLabelMaxFontScale) / fontScale
+            val style = LocalTextStyle.current
+            Text(
+                text = label,
+                style = style.copy(
+                    fontSize = style.fontSize * labelScale,
+                    lineHeight = style.lineHeight * labelScale,
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                ),
+                maxLines = 1,
+                softWrap = false,
+                // No ellipsis: on Android 9 rounding makes the Japanese Library label up to 1 dp wider than
+                // the rail at some densities. Only its trailing letter spacing is outside; the word is whole.
+                overflow = TextOverflow.Visible,
+            )
         },
         alwaysShowLabel = true,
         colors = NavigationRailItemDefaults.colors(
