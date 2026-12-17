@@ -329,6 +329,8 @@
     <string name="back">Back</string>
     <string name="search_local_music">Search local music</string>
     <string name="clear_search">Clear search</string>
+    <string name="close_search">Close search</string>
+    <string name="search_favorites">Search favorites</string>
     <string name="no_search_results">No matching music</string>
     <string name="no_search_results_body">Try another title, artist or album.</string>
     <string name="library_load_failed_body">Try scanning again. Nothing in your library was changed.</string>
@@ -1209,6 +1211,8 @@
     <string name="usb_event_interrupted">USB output was interrupted for about %1$.1f seconds.</string>
     <string name="usb_event_duck_ignored">A request to lower the volume was ignored.</string>
     <string name="usb_track_not_strict">This track is not bit-perfect</string>
+    <!-- The same in the mini-player, about 70 dp wide on a 320 dp window: the negation comes early, so an ellipsis never hides it. -->
+    <string name="mini_player_track_not_strict">Not bit-perfect</string>
     <string name="usb_quality_lossy">Lossy source. The decoded PCM is sent unchanged.</string>
     <string name="usb_quality_dsd">Converted DSD output. Playback is not bit-perfect.</string>
     <string name="usb_quality_trial">Your trial ended. Playback is using System output.</string>

@@ -182,11 +182,13 @@ Flat paper by default. Grouping comes from one paper-raised card with a 1 dp hai
 
 ### Library
 
-- Text tabs (Songs, Albums, Artists, Folders, Genres, Playlists) scroll horizontally. The selected tab uses Medium weight, ink text and a 2 dp ink underline. Other tabs use muted ink.
+- Text tabs (Songs, Albums, Artists, Folders, Genres, Playlists) keep their labels 20 dp apart and scroll horizontally. Where all six fit with 12 to 20 dp between them and 16 dp after the last, as the Chinese labels do at 360 dp, they share the width and the row stays still (#498). Each touch target is at least 48 dp wide and meets its neighbours without overlapping, so two short labels stand up to 18 dp apart there. The selected tab uses Medium weight, ink text and a 2 dp ink underline as wide as its label. Other tabs use muted ink.
 - Header actions: search, sort, Favorites (heart) and a menu for adding folders and rescanning.
 - **Sort menu:** the current order gets a trailing check and a selected state; the A–Z index switch sits above the orders, set apart by a divider.
-- The search field is a 48 dp pill: the search icon and the clear button sit on the centres of its ends.
+- Search takes the title's row, so it costs the list no height (#497): an arrow that closes it, the field and the sort menu, with the tabs below. The field is a 48 dp pill: the search icon and the clear button sit on the centres of its ends. The clear button only empties the text and keeps the keyboard; the arrow and Back close the search and return to the scroll position from before it. In Favorites the field says that it searches Favorites.
+- An open album is a page of its own (#489): a back button replaces the title and the tabs, and one paper card holds the 104 dp cover beside the title, the artist, the format and the play button, then the tracks. Where that leaves the title less than 136 dp at 100 % text, scaled with the text size, the cover, title, facts and button stack in the middle. An album opened from a search holds only the matches, so the search row and the tabs stay above it.
 - **A–Z index:** a 24 dp strip along the right edge, 11 dp letters, missing letters at 25 %, the selected letter in Moss. Dragging shows a 56 dp letter bubble beside the finger that takes no layout space. Windows under 420 dp tall, text above 120 % and TalkBack get an "A–Z" button that opens a letter picker with 48 dp rows instead. Shown only in unfiltered Songs sorted by title.
+- Favorites shows the song count and Edit order on one row, and no count while the list is empty (#500).
 - Favorites and playlists show an Edit order action only when there is something to reorder (two or more songs). Reordering uses a 48 dp drag handle and Move up / Move down accessibility actions.
 - Until the catalog has been read once, the library shows loading rows, never the empty state.
 
@@ -196,6 +198,8 @@ Flat paper by default. Grouping comes from one paper-raised card with a 1 dp hai
 - Inner curves share a centre with the capsule ends, 32 dp in from each end: the 44 dp cover is round (the one place a cover is not a 4 dp square), the open-Now press state is a pill inset 4 dp, and the next button sits on the right-hand centre. Previous, play/pause and next draw 40 dp circles inside 48 dp targets. Owner decision, 2026-10-17.
 - At most 560 dp wide; on wider windows it stays centred instead of stretching edge to edge.
 - Above 150 % text only the title shows; the artist is still read out by TalkBack.
+- In every language a line is no taller than one of Instrument Sans (1.22 em), so title and artist both fit up to 150 % although the system fonts behind Chinese and Japanese text have taller lines. Their baselines stay close to those of English lines.
+- When a track plays without strict output, a short notice in Amber takes the artist's place. Its negation comes early ("Not bit-perfect", 本曲未严格输出, 非 bit-perfect), so it still shows where a narrow window or large text cuts the line; Now and Chain keep the full sentence.
 - The title is one line and a title that does not fit ends in an ellipsis; it does not scroll. The full title is in Now, as in common Android players (Huawei Music, NetEase Cloud Music). Owner decision, 2026-10-29 (#143 Q13).
 - On a capsule narrower than 340 dp at 150 % text or more, Previous is left out so the title keeps room; Previous stays in Now. Owner decision, 2026-10-22 (#35).
 
@@ -235,7 +239,7 @@ Header, mark, one plain sentence about the app, a facts card (version, developer
 
 - Track details keep the listening facts visible, in three groups in one card, music, audio format and file, set apart by a full-width hairline. Opened from Now, where Favorite would be the only button, a heart that shows the state sits beside Close and the facts come before the lyrics actions; opened from the Library, Play, Favorite and the queue actions come first. The title is never cut and its lines are balanced (#494). Full information, collapsed by default, reads the file when opened and shows audio facts and then tags, each row only with a value (#240). ReplayGain values are shown and not applied.
 - Queue and track details are bottom sheets that wrap their content. Queue rows play on tap and mark the current track with a Moss dot. A long press lifts a row with a brief haptic, the row follows the finger, the others make room, and the list scrolls near its edges; the drop moves the entry (#211). Rows have no arrow buttons; TalkBack and other services use Move up and Move down actions.
-- The queue's title shares its line with Clear queue and Close while it fits whole. Otherwise Clear queue moves to the line below, its label under the title, as the count has its own line (#35, #165).
+- The queue's title shares its line with Clear queue and Close while it fits whole. Otherwise Clear queue moves to the line below, its label under the title (#165). The song count follows the title while it fits beside the buttons and otherwise has its own line (#35, #500).
 - Clear queue takes one tap. A snackbar where the mini-player was then offers Undo, which puts back the queue, its current track, position and shuffled order, paused. Owner decision, 2026-10-29 (#165).
 - Dialogs carry one primary action. The strict-output failure dialog appears only after a user action, never on a cold start.
 - A stop the listener did not choose is explained by one app-level dialog on any screen (#344): a track Android can't decode or output, or a playback error. Title "Can't play this track", then the reason, naming the track when Android can't decode it. Next track is the primary action and plays; OK keeps playback stopped; a playback error adds Retry playback. While the auto-skip switch is off, a small note under an undecodable track's reason names it. Once per interruption; moving onto such a track while paused shows nothing until Play. Away from the app, a silent notification says the same and opens the app. Now has no problem banner.
@@ -248,8 +252,8 @@ Header, mark, one plain sentence about the app, a facts card (version, developer
 
 ## Navigation
 
-- Compact windows: a 56 dp bar plus the system inset with Library, Now, Chain and Settings (#212, 60 dp before 1.2.0). Labels stay on one line and scale with system text up to 120 %, then stop growing so neither they nor the mark are cut off; every item keeps a 48 dp target.
-- Windows 600 dp and wider use a rail in the same order.
+- Compact windows: a 56 dp bar plus the system inset with Library, Now, Chain and Settings (#212, 60 dp before 1.2.0). Labels stay on one line and scale with system text up to 120 %, then stop growing so neither they nor the mark are cut off; every item keeps a 48 dp target. In every language a label's line is no taller than one of Instrument Sans (1.22 em), so the taller system fonts behind Chinese and Japanese labels do not push the mark out of the bar.
+- Windows 600 dp and wider use a rail in the same order, 96 dp plus the inset of a cutout or system bar on its side. The page beside it does not leave that inset free again. Labels stay on one line and scale with system text up to 150 %, then stop growing so none of them wraps in any of the four languages. Owner decision, 2026-12-16; may be adjusted later.
 - Now with a track yields both the bar and the rail. Chain is a tab; opened in context from Settings it shows a back arrow.
 - Cold start opens Library.
 
@@ -305,8 +309,8 @@ In Chinese, 高级 (Traditional 進階) appears only in 高级功能, the paid t
 - **Touch targets:** 48 dp minimum for every control, including overflow buttons in dense rows and each A–Z picker row.
 - **Labels:** every control has a name TalkBack reads. A checkbox and its label are one toggleable control; icon buttons have content descriptions; state uses state descriptions ("Now playing", "Expanded") rather than colour. The current track's row says "Playing" or "Paused" itself: TalkBack skips a marker icon's description inside a merged row (2026-10-22, TalkBack 16).
 - **Grouping:** a row reads as one unit (title, subtitle, value); custom actions cover reordering (Move up, Move down) instead of drag-only gestures.
-- **Text scaling:** layouts hold at 100, 130, 150 and 200 % and at 320 dp width. Rules above say what changes: settings values move under titles above 130 %, navigation labels stop at 130 %, the mini-player drops the artist above 150 % and Previous on a narrow capsule, the A–Z strip becomes a picker above 120 %.
-- **No mid-word breaks:** when a label would not fit, the layout moves it instead of breaking a word. Paired buttons sit side by side only while both labels fit and otherwise stack (`EqualButtons`); a note beside a value, such as the confidence in the liner notes, moves under the value; a count next to header buttons gets its own line (Queue).
+- **Text scaling:** layouts hold at 100, 130, 150 and 200 % and at 320 dp width. Rules above say what changes: settings values move under titles above 130 %, navigation labels stop at 120 % in the bottom bar and 150 % in the rail, the mini-player drops the artist above 150 % and Previous on a narrow capsule, the A–Z strip becomes a picker above 120 %.
+- **No mid-word breaks:** when a label would not fit, the layout moves it instead of breaking a word. Paired buttons sit side by side only while both labels fit and otherwise stack (`EqualButtons`); a note beside a value, such as the confidence in the liner notes, moves under the value; a count next to header buttons moves to its own line when they would squeeze it (Queue).
 - **Contrast:** see the colour table; disabled controls may drop below 4.5:1, nothing else may.
 - **Motion:** honour the system animation setting (reduced-motion fallbacks above).
 

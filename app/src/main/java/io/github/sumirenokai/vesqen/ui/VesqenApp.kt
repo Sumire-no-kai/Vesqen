@@ -45,7 +45,6 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -119,6 +118,7 @@ import io.github.sumirenokai.vesqen.playback.PlaybackSnapshot
 import io.github.sumirenokai.vesqen.playback.UsbOutputStatus
 import io.github.sumirenokai.vesqen.playback.UsbOutputMode
 import io.github.sumirenokai.vesqen.playback.UsbOutputPhase
+import io.github.sumirenokai.vesqen.playback.failureInterruptsUser
 import io.github.sumirenokai.vesqen.premium.LicenseAccess
 import io.github.sumirenokai.vesqen.premium.PremiumAccess
 import io.github.sumirenokai.vesqen.premium.PremiumState
@@ -137,7 +137,7 @@ import io.github.sumirenokai.vesqen.ui.components.MiniPlayer
 import io.github.sumirenokai.vesqen.ui.components.MiniPlayerHeight
 import io.github.sumirenokai.vesqen.ui.components.QueueClearedSnackbar
 import io.github.sumirenokai.vesqen.ui.navigation.CompactNavigationBarContentHeight
-import io.github.sumirenokai.vesqen.ui.navigation.NavigationRailWidth
+import io.github.sumirenokai.vesqen.ui.navigation.NavigationRailSideInsets
 import io.github.sumirenokai.vesqen.ui.navigation.VesqenDestination
 import io.github.sumirenokai.vesqen.ui.navigation.VesqenNavigation
 import io.github.sumirenokai.vesqen.ui.navigation.VesqenNavigationState
@@ -918,9 +918,15 @@ fun VesqenAppContent(
         )
     } else {
         // A failure waits while any explanation above is open.
+        val outputStatus = state.playback.usbOutputStatus
         StrictUsbFailureDialog(
-            status = playbackInterruption?.strictOutput ?: state.playback.usbOutputStatus,
-            allowFailureDialog = playbackInterruptions == null || playbackInterruption?.strictOutput != null,
+            status = playbackInterruption?.strictOutput ?: outputStatus,
+            allowFailureDialog = if (playbackInterruptions == null) {
+                outputStatus.failureInterruptsUser()
+            } else {
+                playbackInterruption?.strictOutput != null
+            },
+            systemOutputConfirmed = outputStatus.mode == UsbOutputMode.SYSTEM && outputStatus.failure == null,
             onFailureHandled = {
                 playbackInterruption?.let { playbackInterruptions?.acknowledge(it.id) }
             },
@@ -964,9 +970,7 @@ fun VesqenAppContent(
                     selectedDestination = destination,
                     onDestinationSelected = ::selectTopLevel,
                     useNavigationRail = true,
-                    modifier = Modifier
-                        .fillMaxHeight()
-                        .width(NavigationRailWidth),
+                    modifier = Modifier.fillMaxHeight(),
                 )
             }
         }
@@ -1051,7 +1055,15 @@ fun VesqenAppContent(
             isLandscape = isLandscape,
             versionName = versionName,
             versionCode = versionCode,
-            modifier = Modifier.weight(1f),
+            modifier = Modifier
+                .weight(1f)
+                .then(
+                    if (useNavigationRail && !hasFocusedPlayer) {
+                        Modifier.consumeWindowInsets(NavigationRailSideInsets)
+                    } else {
+                        Modifier
+                    },
+                ),
         )
     }
 }

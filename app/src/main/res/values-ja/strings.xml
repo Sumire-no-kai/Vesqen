@@ -322,6 +322,8 @@
     <string name="back">戻る</string>
     <string name="search_local_music">端末内の音楽を検索</string>
     <string name="clear_search">検索をクリア</string>
+    <string name="close_search">検索を終了</string>
+    <string name="search_favorites">お気に入りを検索</string>
     <string name="no_search_results">一致する音楽がありません</string>
     <string name="no_search_results_body">別の曲名、アーティスト名、アルバム名で検索してください。</string>
     <string name="library_load_failed_body">もう一度スキャンしてください。ライブラリの内容は変わっていません。</string>
@@ -1176,6 +1178,7 @@
     <string name="usb_event_interrupted">USB 出力が約 %1$.1f 秒間中断しました。</string>
     <string name="usb_event_duck_ignored">音量を下げる要求を無視しました。</string>
     <string name="usb_track_not_strict">この曲はビットパーフェクトではありません</string>
+    <string name="mini_player_track_not_strict">非 bit-perfect</string>
     <string name="usb_quality_lossy">非可逆音源です。デコード済みの PCM はそのまま出力します。</string>
     <string name="usb_quality_dsd">DSD を変換して出力しています。ビットパーフェクトではありません。</string>
     <string name="usb_quality_trial">試用期間が終了したため、システム出力で再生しています。</string>

@@ -322,6 +322,8 @@
     <string name="back">返回</string>
     <string name="search_local_music">搜索本地音乐</string>
     <string name="clear_search">清除搜索</string>
+    <string name="close_search">退出搜索</string>
+    <string name="search_favorites">搜索我的喜欢</string>
     <string name="no_search_results">没有匹配的音乐</string>
     <string name="no_search_results_body">请尝试其他标题、艺术家或专辑。</string>
     <string name="library_load_failed_body">请重新扫描。曲库中的内容未被改动。</string>
@@ -1176,6 +1178,7 @@
     <string name="usb_event_interrupted">USB 输出中断约 %1$.1f 秒。</string>
     <string name="usb_event_duck_ignored">已忽略降低音量请求。</string>
     <string name="usb_track_not_strict">本曲未严格输出</string>
+    <string name="mini_player_track_not_strict">本曲未严格输出</string>
     <string name="usb_quality_lossy">有损来源，解码数据原样输出。</string>
     <string name="usb_quality_dsd">DSD 转换输出，非 bit-perfect。</string>
     <string name="usb_quality_trial">试用已结束，正在用系统输出。</string>
