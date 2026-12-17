@@ -106,9 +106,29 @@ class NowNotesHeaderUiTest {
     fun theLongestCodeIsWholeAtTheLargestTextOnTheNarrowestPhone() {
         val strings = show(Locale.ENGLISH, 320.dp, 2f, requested)
         assertWhole(strings(R.string.bit_perfect_requested))
+        // The code just fits one line or just misses it, by the screen's density; where it misses, the name gives way.
+        val name = strings(R.string.now_liner_notes)
         compose.onNodeWithTag("vesqen.now.notes-toggle")
-            .assert(hasText(strings(R.string.now_liner_notes)))
-            .assert(hasContentDescription("FLAC 24/96 · BIT-PERFECT REQUESTED"))
+            .assert(hasText(name) or hasContentDescription(name, substring = true))
+            .assert(hasContentDescription("FLAC 24/96 · BIT-PERFECT REQUESTED", substring = true))
+    }
+
+    /**
+     * On a short page the second line was cut at 130 and 150 % text. And a phone without a navigation bar has
+     * no inset under the page, so at 130 % the text ended 1 dp above the screen's edge.
+     */
+    @Test
+    fun theRowIsWholeAndClearOfTheEndOfThePageAtEveryHeightAndTextSize() {
+        for (height in listOf(700.dp, 616.dp, 560.dp, 530.dp)) for (fontScale in listOf(1f, 1.3f, 1.5f, 2f)) {
+            val strings = show(Locale.SIMPLIFIED_CHINESE, 360.dp, fontScale, systemMixed, height)
+            val summary = if (fontScale < 2f) "FLAC 24/96 · SYSTEM MIXED" else strings(R.string.system_mixed)
+            assertWhole(summary)
+            val text = compose.onNodeWithText(summary, useUnmergedTree = true).getUnclippedBoundsInRoot()
+            val page = compose.onNodeWithTag("vesqen.now.player-page").getUnclippedBoundsInRoot()
+            assertTrue("The page $page is at most $height high", page.bottom - page.top <= height + .5.dp)
+            // 6 dp, or a little less where the page only just has room for a cover (NowLayoutTest).
+            assertTrue("At $height and $fontScale the text ends ${page.bottom - text.bottom} above the end of the page", page.bottom - text.bottom >= 3.dp)
+        }
     }
 
     @Test
@@ -141,7 +161,7 @@ class NowNotesHeaderUiTest {
     }
 
     /** Shows Now in [locale] and returns that language's strings. A later call replaces the content. */
-    private fun show(locale: Locale, width: Dp, fontScale: Float, output: UsbOutputStatus): (Int) -> String {
+    private fun show(locale: Locale, width: Dp, fontScale: Float, output: UsbOutputStatus, height: Dp = 640.dp): (Int) -> String {
         val base = InstrumentationRegistry.getInstrumentation().targetContext
         val localized = base.createConfigurationContext(Configuration(base.resources.configuration).apply { setLocale(locale) })
         val track = AudioTrack(
@@ -160,19 +180,22 @@ class NowNotesHeaderUiTest {
                             LocalDensity provides Density(density * minOf(1f, 360f / width.value), fontScale),
                         ) {
                             VesqenTheme(darkTheme = false) {
-                                Box(Modifier.size(width, 640.dp)) {
-                                    NowScreen(
-                                        snapshot = PlaybackSnapshot(
-                                            isControllerReady = true, isPlaying = true, trackId = 1, title = track.title, artist = track.artist,
-                                            album = track.album, durationMs = track.durationMs, queueSize = 1, usbOutputStatus = output,
-                                        ),
-                                        currentTrack = track, artworkTrack = null, onBackToLibrary = {}, onOpenChain = {},
-                                        onCyclePlaybackOrder = {}, onPrevious = {}, onPlayPause = {}, onNext = {},
-                                        onSeek = { _, _ -> }, onPlayQueueIndex = {}, onRemoveQueueItem = {},
-                                        onMoveQueueItem = { _, _ -> }, onClearQueue = {},
-                                        onToggleOrientation = {}, showOrientationToggle = false, isLandscape = false,
-                                        motionPolicy = VesqenMotionPolicy(reduceMotion = true),
-                                    )
+                                // The root stretches its only child to the window; inside another box the size holds.
+                                Box {
+                                    Box(Modifier.size(width, height)) {
+                                        NowScreen(
+                                            snapshot = PlaybackSnapshot(
+                                                isControllerReady = true, isPlaying = true, trackId = 1, title = track.title, artist = track.artist,
+                                                album = track.album, durationMs = track.durationMs, queueSize = 1, usbOutputStatus = output,
+                                            ),
+                                            currentTrack = track, artworkTrack = null, onBackToLibrary = {}, onOpenChain = {},
+                                            onCyclePlaybackOrder = {}, onPrevious = {}, onPlayPause = {}, onNext = {},
+                                            onSeek = { _, _ -> }, onPlayQueueIndex = {}, onRemoveQueueItem = {},
+                                            onMoveQueueItem = { _, _ -> }, onClearQueue = {},
+                                            onToggleOrientation = {}, showOrientationToggle = false, isLandscape = false,
+                                            motionPolicy = VesqenMotionPolicy(reduceMotion = true),
+                                        )
+                                    }
                                 }
                             }
                         }
