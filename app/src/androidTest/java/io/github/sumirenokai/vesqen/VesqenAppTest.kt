@@ -453,9 +453,14 @@ class VesqenAppTest {
         composeRule.onNodeWithTag("vesqen.settings.premium").performClick()
         val form = composeRule.onNodeWithTag("vesqen.premium")
         val input = composeRule.onNodeWithTag("vesqen.premium.activation.input")
+        // Below the current code and the field, Activate starts off screen on a 360 dp phone.
+        fun tapActivate() {
+            form.performScrollToNode(hasTestTag("vesqen.premium.activation.activate"))
+            composeRule.onNodeWithTag("vesqen.premium.activation.activate").performClick()
+        }
         form.performScrollToNode(hasTestTag("vesqen.premium.activation.input"))
         input.performTextInput("wrong")
-        composeRule.onNodeWithTag("vesqen.premium.activation.activate").performClick()
+        tapActivate()
         composeRule.runOnIdle {
             assertEquals(LicenseState.Active(original, 4), codes.state.value)
             codes.offerLinkCode(replacement)
@@ -465,7 +470,7 @@ class VesqenAppTest {
             assertEquals(listOf(original, "wrong"), codes.requests)
             assertEquals(LicenseState.Active(original, 4), codes.state.value)
         }
-        composeRule.onNodeWithTag("vesqen.premium.activation.activate").performClick()
+        tapActivate()
         composeRule.runOnIdle { assertEquals(LicenseState.Active(replacement, 4), codes.state.value) }
     }
 
@@ -1385,6 +1390,8 @@ class VesqenAppTest {
             .assert(hasText(context.getString(R.string.settings_usage_paused)))
             .performClick()
         composeRule.onNodeWithText(context.getString(R.string.usage_paused)).performScrollTo().assertIsDisplayed()
+        // The header scrolls with the page, so on a 360 dp phone Back is off screen by now.
+        composeRule.onNodeWithTag("vesqen.usage").performScrollToNode(hasTestTag("vesqen.usage.back"))
         composeRule.onNodeWithTag("vesqen.usage.back").performClick()
         composeRule.runOnIdle { usage.emit(usage.snapshot.value.copy(service = ServiceState.RETIRED)) }
         composeRule.onAllNodesWithTag("vesqen.settings.usage-statistics").assertCountEquals(0)
@@ -2089,8 +2096,16 @@ class VesqenAppTest {
         }
 
         // Each chip is one merged TalkBack stop, so its decorative cue icon exists only in the unmerged tree.
-        listOf("route", "availability", "requested", "activity", "verified", "failure").forEach { cue ->
+        listOf("route", "availability", "requested", "activity", "verified").forEach { cue ->
             composeRule.onNodeWithTag("vesqen.output-status.cue.$cue", useUnmergedTree = true).assertIsDisplayed()
+        }
+        // #427 Q20: a track that plays on without being bit-perfect carries the same warning cue as a
+        // stop, so the two labels tell them apart.
+        val warnings = composeRule.onAllNodesWithTag("vesqen.output-status.cue.failure", useUnmergedTree = true)
+        warnings.assertCountEquals(2)
+        repeat(2) { warnings[it].assertIsDisplayed() }
+        listOf(R.string.bit_perfect_failed, R.string.usb_track_not_strict).forEach { label ->
+            composeRule.onNodeWithText(context.getString(label)).assertIsDisplayed()
         }
     }
 

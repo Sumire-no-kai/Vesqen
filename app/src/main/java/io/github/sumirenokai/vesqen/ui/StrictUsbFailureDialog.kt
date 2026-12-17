@@ -5,6 +5,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -90,6 +91,8 @@ internal fun StrictUsbFailureDialog(
     onOpenPremium: (() -> Unit)? = null,
     onSkipTrack: (() -> Unit)? = null,
     allowFailureDialog: Boolean = status.failureInterruptsUser(),
+    /** Whether the service reports System output now; [status] may be the stop it is still explaining. */
+    systemOutputConfirmed: Boolean = false,
     onFailureHandled: () -> Unit = {},
     onResumeAfterOutputChange: () -> Unit = {},
     onAnswerUsbOutputConsent: (UsbOutputStatus, Boolean) -> Unit = { _, _ -> },
@@ -173,6 +176,11 @@ internal fun StrictUsbFailureDialog(
         dismissedFailure = failureKey
         onFailureHandled()
     }
+    // Asking for System output is not success: the explanation stays until the service confirms it.
+    var systemOutputRequested by rememberSaveable(failureKey) { mutableStateOf(false) }
+    LaunchedEffect(systemOutputRequested, systemOutputConfirmed) {
+        if (systemOutputRequested && systemOutputConfirmed) acknowledge()
+    }
     val skip = onSkipTrack?.takeIf { status.isFormatRefusal() }
     // #119: an ended trial is not fixed by another DAC; offer Pro features instead of keeping strict.
     val openPremium = onOpenPremium?.takeIf { failure == UsbOutputFailure.TRIAL_ENDED }
@@ -201,7 +209,7 @@ internal fun StrictUsbFailureDialog(
         confirmButton = {
             TextButton(
                 onClick = {
-                    acknowledge()
+                    systemOutputRequested = true
                     onSetUsbOutputMode(UsbOutputMode.SYSTEM)
                     if (status.isFormatRefusal()) onResumeAfterOutputChange()
                 },
