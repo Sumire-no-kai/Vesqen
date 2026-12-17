@@ -12,6 +12,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -48,6 +49,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.FirstBaseline
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -57,11 +59,17 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.sumirenokai.vesqen.R
+import io.github.sumirenokai.vesqen.library.isSupportedDsdRate
 import io.github.sumirenokai.vesqen.playback.DSD_MAX_GAIN_DB
 import io.github.sumirenokai.vesqen.playback.DSD_MIN_GAIN_DB
 import io.github.sumirenokai.vesqen.playback.DSD_GAIN_STEP_DB
@@ -72,6 +80,7 @@ import io.github.sumirenokai.vesqen.playback.UsbOutputMode
 import io.github.sumirenokai.vesqen.playback.UsbOutputPhase
 import io.github.sumirenokai.vesqen.playback.UsbOutputStatus
 import io.github.sumirenokai.vesqen.playback.dsdGainStep
+import io.github.sumirenokai.vesqen.playback.dsdOutputRate
 import io.github.sumirenokai.vesqen.ui.LocalScreenOffKeepAlive
 import io.github.sumirenokai.vesqen.ui.components.OutputStatusChip
 import io.github.sumirenokai.vesqen.ui.components.PaperDivider
@@ -83,6 +92,7 @@ import io.github.sumirenokai.vesqen.ui.theme.VesqenRadii
 import io.github.sumirenokai.vesqen.ui.theme.VesqenSpacing
 import io.github.sumirenokai.vesqen.ui.theme.rememberVesqenMotionPolicy
 import java.util.Locale
+import kotlin.math.roundToInt
 
 /** The DSD settings, provided by the activity; null where nothing provides them (tests, previews). */
 internal val LocalDsdConversionSettings = staticCompositionLocalOf<DsdConversionSettings?> { null }
@@ -154,13 +164,7 @@ fun AudioOutputScreen(
                             title = stringResource(R.string.settings_strict_usb_output),
                             description = unsupportedPlatform?.let {
                                 stringResource(R.string.settings_strict_usb_platform_unavailable, it.androidRelease, it.apiLevel)
-                            } ?: stringResource(
-                                if (outputStatus.directUsbAvailable) {
-                                    R.string.settings_strict_usb_output_body_direct
-                                } else {
-                                    R.string.settings_strict_usb_output_body
-                                },
-                            ),
+                            } ?: stringResource(R.string.settings_strict_usb_output_summary),
                             selected = strictSelected,
                             enabled = outputModeSelectionEnabled && unsupportedPlatform == null,
                             onClick = { onSetUsbOutputMode(UsbOutputMode.STRICT_BIT_PERFECT) },
@@ -242,7 +246,7 @@ private fun DsdRateGroup() {
         Column(Modifier.selectableGroup()) {
             SettingsRadioRow(
                 title = stringResource(R.string.settings_dsd_rate_uniform),
-                description = stringResource(R.string.settings_dsd_rate_uniform_body),
+                details = { DsdRateTable(DsdOutputRateMode.UNIFORM) },
                 selected = values.rateMode == DsdOutputRateMode.UNIFORM,
                 enabled = true,
                 onClick = { settings.setRateMode(DsdOutputRateMode.UNIFORM) },
@@ -251,12 +255,123 @@ private fun DsdRateGroup() {
             PaperDivider()
             SettingsRadioRow(
                 title = stringResource(R.string.settings_dsd_rate_multiple),
-                description = stringResource(R.string.settings_dsd_rate_multiple_body),
+                details = { DsdRateTable(DsdOutputRateMode.MULTIPLE) },
                 selected = values.rateMode == DsdOutputRateMode.MULTIPLE,
                 enabled = true,
                 onClick = { settings.setRateMode(DsdOutputRateMode.MULTIPLE) },
                 modifier = Modifier.testTag("vesqen.audio-output.dsd-rate.multiple"),
             )
+        }
+    }
+}
+
+/** What files of DSD[first] to DSD[last] convert to, by sample rate family. */
+internal data class DsdRateRow(val first: Int, val last: Int, val family44Hz: Int, val family48Hz: Int) {
+    /** "DSD64" or "DSD128–512". */
+    val label: String get() = if (first == last) "DSD$first" else "DSD$first–$last"
+}
+
+/**
+ * The lines of one option's table, read from the conversion rule itself ([dsdOutputRate]) for every
+ * rate Vesqen plays, so the page cannot state another rate than playback uses (#496). Neighbouring
+ * rates with the same results share a line.
+ */
+internal fun dsdRateRows(mode: DsdOutputRateMode): List<DsdRateRow> =
+    generateSequence(64) { it * 2 }
+        .takeWhile { isSupportedDsdRate(it * FAMILY_44_HZ) }
+        .map { DsdRateRow(it, it, dsdOutputRate(it * FAMILY_44_HZ, mode), dsdOutputRate(it * FAMILY_48_HZ, mode)) }
+        .fold(emptyList()) { rows, row ->
+            val above = rows.lastOrNull()
+            if (above != null && above.family44Hz == row.family44Hz && above.family48Hz == row.family48Hz) {
+                rows.dropLast(1) + above.copy(last = row.last)
+            } else {
+                rows + row
+            }
+        }
+
+private const val FAMILY_44_HZ = 44_100
+private const val FAMILY_48_HZ = 48_000
+
+/** A rate whose number and unit stay on one line. */
+private fun rateText(rateHz: Int): String = formatKilohertz(rateHz).replace(' ', '\u00A0')
+
+/**
+ * The conversions of [mode] as a table: DSD rates down, sample rate families across. Both options
+ * measure the widest entry of either, so their columns line up. Where a family name does not fit on
+ * one line it breaks before its last word; where three columns do not fit at all (large text), each
+ * DSD rate lists its families below it. TalkBack reads one sentence per DSD rate, not loose cells.
+ */
+@Composable
+private fun DsdRateTable(mode: DsdOutputRateMode) {
+    val family44 = stringResource(R.string.settings_dsd_rate_family, rateText(FAMILY_44_HZ))
+    val family48 = stringResource(R.string.settings_dsd_rate_family, rateText(FAMILY_48_HZ))
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum")
+    val nameStyle = style.copy(fontSize = 12.sp, lineHeight = 16.sp)
+    val measurer = rememberTextMeasurer(cacheSize = 32)
+    val density = LocalDensity.current
+    fun widest(texts: List<String>, textStyle: TextStyle = style): Dp =
+        with(density) { texts.maxOf { measurer.measure(it, textStyle, softWrap = false).size.width }.toDp() }
+    fun column(name: List<String>, values: List<String>): Dp = maxOf(widest(name, nameStyle), widest(values))
+
+    val bothModes = DsdOutputRateMode.entries.flatMap(::dsdRateRows)
+    val labelWidth = widest(bothModes.map(DsdRateRow::label))
+    val values44 = bothModes.map { rateText(it.family44Hz) }
+    val values48 = bothModes.map { rateText(it.family48Hz) }
+    BoxWithConstraints(Modifier.padding(top = VesqenSpacing.xxs)) {
+        val room = maxWidth - labelWidth - VesqenSpacing.xs * 2
+        val oneLine = column(listOf(family44), values44) to column(listOf(family48), values48)
+        val twoLines = column(family44.split(' '), values44) to column(family48.split(' '), values48)
+        val columns = listOf(oneLine, twoLines).firstOrNull { it.first + it.second <= room }
+        val nameWidth = widest(listOf(family44, family48), nameStyle)
+        val valueBeside = nameWidth + VesqenSpacing.sm + widest(values44 + values48) <= maxWidth
+        Column(verticalArrangement = Arrangement.spacedBy(if (columns != null) 2.dp else VesqenSpacing.xs)) {
+            if (columns != null) {
+                Row(
+                    Modifier.clearAndSetSemantics {},
+                    horizontalArrangement = Arrangement.spacedBy(VesqenSpacing.xs),
+                    verticalAlignment = Alignment.Bottom,
+                ) {
+                    Spacer(Modifier.width(labelWidth))
+                    for ((name, width) in listOf(family44 to columns.first, family48 to columns.second)) {
+                        Text(if (columns == oneLine) name else name.replace(' ', '\n'), Modifier.width(width), muted, style = nameStyle)
+                    }
+                }
+            }
+            for (row in dsdRateRows(mode)) {
+                val results = listOf(family44 to rateText(row.family44Hz), family48 to rateText(row.family48Hz))
+                val rates = if (row.first == row.last) {
+                    row.label
+                } else {
+                    stringResource(R.string.settings_dsd_rate_range_spoken, row.first, row.last)
+                }
+                val spoken = stringResource(
+                    R.string.settings_dsd_rate_spoken, rates, results[0].first, results[0].second, results[1].first, results[1].second,
+                )
+                val oneSentence = Modifier.clearAndSetSemantics { text = AnnotatedString(spoken) }
+                if (columns != null) {
+                    Row(oneSentence, horizontalArrangement = Arrangement.spacedBy(VesqenSpacing.xs)) {
+                        Text(row.label, Modifier.width(labelWidth), muted, style = style)
+                        Text(results[0].second, Modifier.width(columns.first), style = style)
+                        Text(results[1].second, Modifier.width(columns.second), style = style)
+                    }
+                } else {
+                    Column(oneSentence) {
+                        Text(row.label, style = style)
+                        for ((name, value) in results) {
+                            if (valueBeside) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(VesqenSpacing.sm)) {
+                                    Text(name, Modifier.width(nameWidth).alignByBaseline(), muted, style = nameStyle)
+                                    Text(value, Modifier.alignByBaseline(), style = style)
+                                }
+                            } else {
+                                Text(name, color = muted, style = nameStyle)
+                                Text(value, Modifier.padding(start = VesqenSpacing.sm), style = style)
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -341,16 +456,22 @@ private fun DsdGainSlider(gainDb: Float, onSet: (Float) -> Unit) {
 /** "+3.0": the gain is always added, so it carries its sign. */
 internal fun dsdGainNumber(gainDb: Float): String = String.format(Locale.getDefault(), "%+.1f", gainDb)
 
+/**
+ * One option; the whole row selects it. The radio mark is centred on the title's first line, so it
+ * stays beside the title however long [description] and [details] grow (#496).
+ */
 @Composable
 private fun SettingsRadioRow(
     title: String,
-    description: String,
     selected: Boolean,
     enabled: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    description: String? = null,
     onUnavailableClick: (() -> Unit)? = null,
+    details: @Composable () -> Unit = {},
 ) {
+    val titleSize = with(LocalDensity.current) { MaterialTheme.typography.bodyLarge.fontSize.roundToPx() }
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -364,11 +485,12 @@ private fun SettingsRadioRow(
             .heightIn(min = 64.dp)
             .padding(horizontal = VesqenSpacing.md, vertical = VesqenSpacing.sm)
             .alpha(if (enabled) 1f else .56f),
-        verticalAlignment = Alignment.CenterVertically,
     ) {
         RadioButton(
             selected = selected,
             onClick = null,
+            // Letters and ideographs are centred about 0.36 em above the baseline.
+            modifier = Modifier.alignBy { it.measuredHeight / 2 + (titleSize * .36f).roundToInt() }.testTag("vesqen.settings.radio-mark"),
             enabled = enabled,
             colors = RadioButtonDefaults.colors(
                 selectedColor = MaterialTheme.colorScheme.primary,
@@ -376,7 +498,10 @@ private fun SettingsRadioRow(
             ),
         )
         Spacer(Modifier.width(VesqenSpacing.sm))
-        SettingsRowText(title, description, Modifier.weight(1f))
+        Column(Modifier.weight(1f).alignBy(FirstBaseline)) {
+            SettingsRowText(title, description)
+            details()
+        }
     }
 }
 
@@ -449,7 +574,10 @@ private fun OutputModeStatusBox(
     }
 }
 
-/** The first-use facts remain available after the service has remembered the decision. */
+/**
+ * Which path strict output takes (#496), then the first-use facts, which remain available after the
+ * service has remembered the decision.
+ */
 @Composable
 private fun DirectUsbInformationRow() {
     var show by rememberSaveable { mutableStateOf(false) }
@@ -464,7 +592,11 @@ private fun DirectUsbInformationRow() {
             onDismissRequest = { show = false },
             title = { Text(stringResource(R.string.usb_direct_intro_title)) },
             text = {
-                ScrollableDialogBody { Text(stringResource(R.string.usb_direct_intro_body)) }
+                // Apart as far as the blank lines inside the second text.
+                ScrollableDialogBody(verticalArrangement = Arrangement.spacedBy(VesqenSpacing.lg)) {
+                    Text(stringResource(R.string.usb_direct_info_path))
+                    Text(stringResource(R.string.usb_direct_intro_body))
+                }
             },
             confirmButton = {
                 TextButton(onClick = { show = false }, modifier = Modifier.heightIn(min = 48.dp)) {

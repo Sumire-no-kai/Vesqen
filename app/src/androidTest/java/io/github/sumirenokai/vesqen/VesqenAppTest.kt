@@ -574,8 +574,8 @@ class VesqenAppTest {
         )
         composeRule.onNodeWithTag("vesqen.nav.settings").performClick()
         composeRule.onNodeWithTag("vesqen.settings.audio-output").performClick()
-        // 4d: Audio output describes both paths instead of asking for Android 14.
-        composeRule.onNodeWithText(context.getString(R.string.settings_strict_usb_output_body_direct)).assertIsDisplayed()
+        // 4d: Audio output describes the mode instead of asking for Android 14.
+        composeRule.onNodeWithText(context.getString(R.string.settings_strict_usb_output_summary)).assertIsDisplayed()
         composeRule.onNodeWithTag("vesqen.settings.output.strict-usb").assertIsEnabled().performClick()
         composeRule.onNodeWithTag("vesqen.output.unavailable-dialog").assertDoesNotExist()
         composeRule.runOnIdle { assertEquals(listOf(UsbOutputMode.STRICT_BIT_PERFECT), modes) }
@@ -1185,7 +1185,7 @@ class VesqenAppTest {
         composeRule.onNodeWithTag("vesqen.nav.settings").performClick()
         listOf(
             "vesqen.settings.section.playback-output",
-            "vesqen.settings.section.audio-proof",
+            "vesqen.settings.playback-chain",
             "vesqen.settings.section.updates",
             "vesqen.settings.section.application",
             "vesqen.settings.privacy-policy",

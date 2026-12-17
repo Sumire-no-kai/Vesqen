@@ -214,11 +214,12 @@ class PlaybackProblemUiTest {
             }
         }
 
-        assertFalse(settings.skip.value)
-        compose.onNodeWithTag("vesqen.settings.skip-unplayable").performScrollTo().assertIsOff().performClick()
-        compose.onNodeWithTag("vesqen.settings.skip-unplayable").assertIsOn()
+        // Q21 (#428): on until the listener turns it off.
         assertTrue(settings.skip.value)
-        assertTrue(UnplayableTrackSettings(context).skip.value)
+        compose.onNodeWithTag("vesqen.settings.skip-unplayable").performScrollTo().assertIsOn().performClick()
+        compose.onNodeWithTag("vesqen.settings.skip-unplayable").assertIsOff()
+        assertFalse(settings.skip.value)
+        assertFalse(UnplayableTrackSettings(context).skip.value)
         // Inside the Playback output group.
         val group = compose.onNodeWithTag("vesqen.settings.section.playback-output").fetchSemanticsNode().boundsInRoot
         val row = compose.onNodeWithTag("vesqen.settings.skip-unplayable").fetchSemanticsNode().boundsInRoot

@@ -66,13 +66,11 @@
     <string name="destination_chain">鏈路</string>
     <string name="destination_settings">設定</string>
     <string name="settings_playback_output">播放輸出</string>
-    <string name="settings_audio_proof">音訊證據</string>
     <string name="settings_application">應用程式資訊</string>
     <string name="settings_system_output">系統輸出</string>
     <string name="settings_system_output_body">依 Android 的一般方式播放。系統可能混音、重新取樣，手機音量照常可調。</string>
     <string name="settings_strict_usb_output">嚴格 USB 輸出</string>
-    <string name="settings_strict_usb_output_body">透過 Android 官方 bit-perfect 通路輸出至相容的 USB DAC。無法嚴格輸出但可以繼續播放的曲目，會在播放頁和鏈路頁註明原因。</string>
-    <string name="settings_strict_usb_output_body_direct">優先使用 Android 官方 bit-perfect 通路。若無法使用該通路，Vesqen 可將 PCM 直接送往 DAC。有損或需要轉換的曲目會註明。播放到 DAC 不支援的格式時暫停。</string>
+    <string name="settings_strict_usb_output_summary">輸出至 USB DAC，不經系統混音和重新取樣。DAC 未連接或格式不受支援時暫停。</string>
     <string name="settings_strict_usb_waiting">開始播放時，Vesqen 會檢查這支手機和 USB DAC 能否嚴格輸出。</string>
     <string name="settings_strict_usb_platform_unavailable">這支手機執行 Android %1$s（API %2$d），系統沒有提供官方通道。輕觸查看原因。</string>
     <string name="strict_usb_unavailable_title">無法使用嚴格 USB</string>
@@ -174,7 +172,7 @@
     <string name="settings_device_report">匯出裝置報告</string>
     <string name="settings_library">音樂庫</string>
     <string name="settings_full_scan">掃描整個儲存空間</string>
-    <string name="settings_full_scan_body">在手機儲存空間、記憶卡和 USB 隨身碟中尋找音樂，不需要逐一加入資料夾。</string>
+    <string name="settings_full_scan_body">在手機、記憶卡和 USB 隨身碟中尋找音樂。</string>
     <string name="settings_full_scan_scanning">正在掃描整個儲存空間…</string>
     <string name="settings_full_scan_permission_off">所有檔案存取權已關閉。重新允許之前，掃描找到的曲目不會顯示。</string>
     <string name="settings_full_scan_storage_permission_off">儲存空間存取權限已關閉。重新允許之前，掃描找到的曲目不會顯示。</string>
@@ -192,7 +190,7 @@
     <string name="full_scan_turn_off">關閉</string>
     <string name="full_scan_settings_unavailable">無法開啟系統設定。</string>
     <string name="settings_artist_split">藝人拆分</string>
-    <string name="settings_artist_split_body">「藝人」頁會將多位藝人合寫的標籤分開顯示。音樂檔案中的標籤不會變更。</string>
+    <string name="settings_artist_split_body">在「藝人」頁分開列出合寫的藝人，不變更音樂檔案。</string>
     <string name="settings_artist_separators">分隔符號</string>
     <string name="settings_artist_separators_body">以空格分隔。含字母的分隔符號（例如 feat.）僅在前後均有空格時拆分。</string>
     <string name="settings_artist_kept_names">不拆分的名稱</string>
@@ -450,19 +448,20 @@
     <string name="playback_problem_notification_unplayable">Android 無法解碼或輸出這首曲目，播放已暫停。</string>
     <string name="playback_problem_channel">播放問題</string>
     <string name="settings_skip_unplayable_title">自動略過無法解碼的曲目</string>
-    <string name="settings_skip_unplayable_body">Android 無法解碼或輸出某首曲目時，跳到下一首能播放的曲目。關閉時，播放會在該曲目處暫停並說明原因。</string>
+    <string name="settings_skip_unplayable_body">無法解碼或輸出時跳到下一首可播放的曲目。關閉時暫停並說明原因。</string>
     <string name="settings_audio_output">音訊輸出</string>
     <string name="settings_dsd_gain_group">DSD 增益</string>
     <string name="settings_dsd_gain">增加增益</string>
     <string name="settings_dsd_gain_body">提高 DSD 轉換後的音量。關閉時依檔案原有電平播放。</string>
     <string name="settings_dsd_gain_level">DSD 增益</string>
-    <string name="settings_dsd_gain_note">增益在 +3 dB 以內時，符合 SACD 電平標準的錄音不會削波。更高的增益可能使電平很高的錄音削波。</string>
+    <string name="settings_dsd_gain_note">增益在 +3\u00A0dB 以內時，符合 SACD 電平標準的錄音不會削波。更高的增益可能使電平很高的錄音削波。</string>
     <string name="settings_dsd_rate_group">DSD 輸出取樣率</string>
     <string name="settings_dsd_rate_uniform">統一取樣率</string>
-    <string name="settings_dsd_rate_uniform_body">DSD64 至 DSD512 都轉換為 88.2 kHz；48 kHz 系列轉換為 96 kHz。</string>
     <string name="settings_dsd_rate_multiple">依 DSD 倍數</string>
-    <string name="settings_dsd_rate_multiple_body">DSD64 轉換為 88.2 kHz，DSD128 以上轉換為 176.4 kHz；48 kHz 系列分別為 96 kHz 和 192 kHz。</string>
-    <string name="settings_dsd_note">Vesqen 會在播放時將 DSD 轉換為 PCM。嚴格 USB 模式可將轉換後的 PCM 傳送至相容的 USB DAC，並標示這並非 bit-perfect 輸出。若要在 DSD 曲目處暫停，請開啟「無法嚴格輸出時暫停」。DSD 設定的變更從下一首 DSD 曲目開始生效。</string>
+    <string name="settings_dsd_rate_family">%1$s 系列</string>
+    <string name="settings_dsd_rate_range_spoken">DSD%1$d 至 DSD%2$d</string>
+    <string name="settings_dsd_rate_spoken">%1$s：%2$s轉換為 %3$s，%4$s轉換為 %5$s</string>
+    <string name="settings_dsd_note">DSD 在播放時轉換為 PCM，在兩種輸出模式下均不屬於 bit-perfect。使用系統輸出時，系統可能再次重新取樣。DSD 設定的變更從下一首 DSD 曲目起生效。</string>
     <string name="player_output_settings">音訊輸出設定</string>
     <string name="detail_album_artist">專輯藝人</string>
     <string name="detail_track_number">曲號／碟號</string>
@@ -1153,7 +1152,8 @@
     <string name="usb_direct_intro_title">USB 直接輸出</string>
     <string name="usb_direct_intro_body">Vesqen 會獨佔使用 DAC。在釋放裝置之前，其他應用程式和通知可能無法發聲。來電鈴聲和鬧鐘從哪裡發聲，因手機而異。\n\nAndroid 會要求 USB 存取授權。帶麥克風輸入的 DAC 可能每次重新插入都需要授權；在系統中關閉麥克風存取可能導致 USB 授權遭拒。Vesqen 不申請錄音權限。\n\n嚴格輸出維持曲目原有取樣率，不使用軟體音量。支援時可在 Vesqen 中調整 DAC 硬體音量，否則請使用 DAC 或擴大機上的音量控制。開始前請先調低音量。</string>
     <string name="usb_direct_intro_accept">繼續</string>
-    <string name="usb_direct_info_summary">獨佔使用、音量和 USB 授權</string>
+    <string name="usb_direct_info_summary">通路、獨佔使用、音量和 USB 授權</string>
+    <string name="usb_direct_info_path">嚴格 USB 輸出優先使用 Android 官方 bit-perfect 通路。該通路無法使用時，Vesqen 會將 PCM 直接送往 DAC，以下說明適用於這種情況。</string>
     <string name="usb_output_waiting_title">等待 USB 音訊</string>
     <string name="usb_output_waiting">DAC 已就緒，尚未開始播放或已暫停。</string>
     <string name="usb_output_permission_requested">正在等待 Android 的 USB 授權結果，播放維持停止。</string>
@@ -1183,7 +1183,7 @@
     <string name="usb_quality_dsd">DSD 轉換輸出，非 bit-perfect。</string>
     <string name="usb_quality_trial">試用已結束，正在使用系統輸出。</string>
     <string name="usb_pause_for_quality">無法嚴格輸出時暫停</string>
-    <string name="usb_pause_for_quality_body">遇到有損曲目、需要轉換的曲目，或嚴格輸出試用結束時，暫停播放。</string>
+    <string name="usb_pause_for_quality_body">遇到有損、DSD 曲目或試用結束時暫停。關閉時繼續播放並註明原因。</string>
     <string name="usb_skip_incompatible">跳過這首</string>
     <string name="usb_pause_notification">嚴格 USB 輸出已暫停。開啟 Vesqen 查看原因。</string>
 </resources>
