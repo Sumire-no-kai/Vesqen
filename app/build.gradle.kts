@@ -409,6 +409,30 @@ val checkThirdPartyLicenses by tasks.registering {
 }
 tasks.named("check") { dependsOn(checkThirdPartyLicenses) }
 
+/**
+ * The Android jars of the API levels the unit tests run on (23, 28, 30, 32, 35), as Robolectric's
+ * DefaultSdkProvider names them: a new Robolectric version, or an API level new to the tests, changes
+ * this list. Gradle resolves them, so they are retried, cached and kept between CI runs like every
+ * other dependency. Robolectric's own download, inside the tests, does none of that.
+ */
+val robolectricAndroidJars = listOf(
+    "6.0.1_r3-robolectric-r1-i7",
+    "9-robolectric-4913185-2-i7",
+    "11-robolectric-6757853-i7",
+    "12.1-robolectric-8229987-i7",
+    "15-robolectric-13954326-i7",
+).map { "org.robolectric:android-all-instrumented:$it" }
+
+/** Robolectric reads the jars' paths from this file and downloads nothing. */
+val writeRobolectricJarPaths by tasks.registering(WriteProperties::class) {
+    destinationFile = layout.buildDirectory.file("robolectric/robolectric-deps.properties")
+    robolectricAndroidJars.forEach { jar ->
+        // One configuration each, or Gradle would keep only the newest version.
+        val file = configurations.detachedConfiguration(dependencies.create(jar)).elements
+        property(jar, file.map { it.single().asFile.path })
+    }
+}
+
 androidComponents {
     beforeVariants(selector().withBuildType("debug")) {
         it.hostTests[com.android.build.api.variant.HostTestBuilder.UNIT_TEST_TYPE]?.enable = true
@@ -484,6 +508,9 @@ androidComponents {
                     "licenses.generatedFile",
                     generateLicenses.get().outputDirectory.file("licenses/third-party.xml").get().asFile.absolutePath,
                 )
+                val jarPaths = writeRobolectricJarPaths.flatMap { it.destinationFile }
+                test.inputs.file(jarPaths)
+                test.systemProperty("robolectric-deps.properties", jarPaths.get().asFile.path)
             }
         }
         val packagePrivacyPolicy = tasks.register<PackagePrivacyPolicyTask>(

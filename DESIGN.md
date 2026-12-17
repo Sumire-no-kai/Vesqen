@@ -247,8 +247,8 @@ Header, mark, one plain sentence about the app, a facts card (version, developer
 
 ## Navigation
 
-- Compact windows: a 56 dp bar plus the system inset with Library, Now, Chain and Settings (#212, 60 dp before 1.2.0). Labels stay on one line and scale with system text up to 120 %, then stop growing so neither they nor the mark are cut off; every item keeps a 48 dp target.
-- Windows 600 dp and wider use a rail in the same order.
+- Compact windows: a 56 dp bar plus the system inset with Library, Now, Chain and Settings (#212, 60 dp before 1.2.0). Labels stay on one line and scale with system text up to 120 %, then stop growing so neither they nor the mark are cut off; every item keeps a 48 dp target. In every language a label's line is no taller than one of Instrument Sans (1.22 em), so the taller system fonts behind Chinese and Japanese labels do not push the mark out of the bar.
+- Windows 600 dp and wider use a rail in the same order, 96 dp plus the inset of a cutout or system bar on its side. The page beside it does not leave that inset free again. Labels stay on one line and scale with system text up to 150 %, then stop growing so none of them wraps in any of the four languages. Owner decision, 2026-12-16; may be adjusted later.
 - Now with a track yields both the bar and the rail. Chain is a tab; opened in context from Settings it shows a back arrow.
 - Cold start opens Library.
 
@@ -304,7 +304,7 @@ In Chinese, 高级 (Traditional 進階) appears only in 高级功能, the paid t
 - **Touch targets:** 48 dp minimum for every control, including overflow buttons in dense rows and each A–Z picker row.
 - **Labels:** every control has a name TalkBack reads. A checkbox and its label are one toggleable control; icon buttons have content descriptions; state uses state descriptions ("Now playing", "Expanded") rather than colour. The current track's row says "Playing" or "Paused" itself: TalkBack skips a marker icon's description inside a merged row (2026-10-22, TalkBack 16).
 - **Grouping:** a row reads as one unit (title, subtitle, value); custom actions cover reordering (Move up, Move down) instead of drag-only gestures.
-- **Text scaling:** layouts hold at 100, 130, 150 and 200 % and at 320 dp width. Rules above say what changes: settings values move under titles above 130 %, navigation labels stop at 130 %, the mini-player drops the artist above 150 % and Previous on a narrow capsule, the A–Z strip becomes a picker above 120 %.
+- **Text scaling:** layouts hold at 100, 130, 150 and 200 % and at 320 dp width. Rules above say what changes: settings values move under titles above 130 %, navigation labels stop at 120 % in the bottom bar and 150 % in the rail, the mini-player drops the artist above 150 % and Previous on a narrow capsule, the A–Z strip becomes a picker above 120 %.
 - **No mid-word breaks:** when a label would not fit, the layout moves it instead of breaking a word. Paired buttons sit side by side only while both labels fit and otherwise stack (`EqualButtons`); a note beside a value, such as the confidence in the liner notes, moves under the value; a count next to header buttons moves to its own line when they would squeeze it (Queue).
 - **Contrast:** see the colour table; disabled controls may drop below 4.5:1, nothing else may.
 - **Motion:** honour the system animation setting (reduced-motion fallbacks above).

@@ -26,7 +26,12 @@ import org.robolectric.annotation.LooperMode
 import org.robolectric.util.ReflectionHelpers
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = VesqenApplication::class)
+@Config(
+    sdk = [35],
+    application = VesqenApplication::class,
+    shadows = [ClockedAudioTrackShadow::class],
+    instrumentedPackages = ["androidx.media3.common.util"],
+)
 @LooperMode(LooperMode.Mode.PAUSED)
 @androidx.annotation.OptIn(UnstableApi::class)
 class PlaybackServiceSleepTimerTest {
@@ -38,6 +43,8 @@ class PlaybackServiceSleepTimerTest {
         MediaLibraryInfo.INTERFACE_VERSION, true, Bundle.EMPTY, true,
     )
     private val session = checkNotNull(service.onGetSession(controller))
+    private val player = session.player.let { (it as? DeviceVolumeSessionPlayer)?.wrappedPlayer ?: it }
+        .let { (it as PlayOrderSessionPlayer).exoPlayer }
     private val main = shadowOf(Looper.getMainLooper())
 
     @After
@@ -77,7 +84,7 @@ class PlaybackServiceSleepTimerTest {
         assertEquals("Countdown while waiting for consent", original, timerState())
 
         // Deliver the post-consent status and resume at the same player boundary as the USB coordinator.
-        main.idleFor(Duration.ofSeconds(10))
+        advanceClock(Duration.ofSeconds(10))
         publish(UsbOutputPhase.APPLYING, "direct_usb.configuring")
         session.player.play()
         main.idle()
@@ -85,16 +92,29 @@ class PlaybackServiceSleepTimerTest {
         assertEquals("Countdown after resuming", original, timerState())
 
         val deadline = checkNotNull(original.deadlineElapsedRealtimeMs)
-        main.idleFor(Duration.ofMillis(deadline - SystemClock.elapsedRealtime() - 1))
+        advanceClock(Duration.ofMillis(deadline - SystemClock.elapsedRealtime() - 1))
         assertTrue(session.player.playWhenReady)
         main.idleFor(Duration.ofMillis(1))
         assertFalse(session.player.playWhenReady)
         assertEquals(SleepTimerMode.OFF, timerState().mode)
     }
 
+    /**
+     * Moves the clock in steps that the playback thread follows. Media3 stops a player whose position
+     * stands still for 10 s, which is how one long jump looks when that thread has not run in between.
+     */
+    private fun advanceClock(duration: Duration) {
+        val playback = shadowOf(player.playbackLooper)
+        var left = duration
+        while (left > Duration.ZERO) {
+            val step = minOf(left, Duration.ofSeconds(1))
+            main.idleFor(step)
+            playback.idle()
+            left -= step
+        }
+    }
+
     private fun startCountdown(): SleepTimerState {
-        val wrapped = (session.player as? DeviceVolumeSessionPlayer)?.wrappedPlayer ?: session.player
-        val player = (wrapped as PlayOrderSessionPlayer).exoPlayer
         player.setMediaSource(SilenceMediaSource(120_000_000L))
         player.prepare()
         player.play()
