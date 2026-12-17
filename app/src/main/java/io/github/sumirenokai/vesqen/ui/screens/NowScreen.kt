@@ -280,6 +280,8 @@ internal data class NowPortraitLayout(
     val artwork: Dp,
     val notesArtwork: Dp,
     val compact: Boolean,
+    /** Above and below the two lines of the liner-notes header; see [NotesTwoLinePadding]. */
+    val notesPadding: Dp,
 )
 
 internal fun nowPortraitLayout(height: Dp, width: Dp, fontScale: Float, volumeBar: Boolean = false): NowPortraitLayout {
@@ -287,16 +289,23 @@ internal fun nowPortraitLayout(height: Dp, width: Dp, fontScale: Float, volumeBa
     val volumeRow = if (volumeBar) DirectUsbVolumeBarHeight.value else 0f
     val roomy = 236f + 78f * fontScale + maxOf(56f, 46f * fontScale) + volumeRow
     val compact = height.value < roomy + 64f
-    // Measured on the compact page (2026-11-10): its rows need 228 + 52 x font scale. The earlier sum was
-    // about 25 dp short at normal text, which squeezed the liner-notes row under a cover.
-    val compactRows = maxOf(164f + 43f * fontScale + maxOf(48f, 40f * fontScale), 228f + 52f * fontScale)
-    val fixed = if (compact) compactRows + volumeRow else roomy
-    val available = height.value - fixed
+    // The liner-notes header's two lines and the rule above them, and what the page reserves for them.
+    val notesLines = 3f + 41f * fontScale
+    val notesRow = maxOf(56f, if (compact) notesLines else 46f * fontScale)
+    // The compact page's other rows, measured on Android 9 and 16 (2026-12-17). An earlier sum was up to
+    // 7 dp short at 130 and 150 % text, which cut the header's second line. From 200 % on the artist is hidden.
+    val compactRows = 181f + 49f * fontScale - if (fontScale >= 2f) 18f * fontScale else 0f
+    val unpadded = height.value - if (compact) compactRows + notesRow + volumeRow else roomy
+    // The header's padding may make the cover smaller, but it neither drops the cover nor pushes the rows
+    // off the page. Where it takes all it may, rounding must not leave the cover a hair under its minimum.
+    val smallestCover = if (unpadded >= 64f) 64f else 0f
+    val notesPadding = ((notesRow - notesLines + unpadded - smallestCover) / 2).coerceIn(0f, NotesTwoLinePadding.value)
+    val available = (unpadded - (notesLines + 2 * notesPadding - notesRow).coerceAtLeast(0f)).coerceAtLeast(smallestCover)
     // Budget the three evidence rows and the claim chip; the rest of the open notes scrolls.
     val notesContent = 3 * maxOf(42f, 38f * fontScale) + 60f * fontScale
     val artwork = if (available >= 64f) minOf(available, width.value, COVER_MAX_DP.toFloat()) else 0f
     val notesArtwork = (available - notesContent).let { room -> if (room >= 96f) room.coerceAtMost(164f) else 0f }
-    return NowPortraitLayout(artwork.dp, notesArtwork.dp, compact)
+    return NowPortraitLayout(artwork.dp, notesArtwork.dp, compact, notesPadding.dp)
 }
 
 /** "FLAC 24/96" style file summary from catalog metadata; null when the file reports nothing. */
@@ -711,6 +720,7 @@ private fun NowPortraitPage(
                     telemetry = telemetry,
                     motionPolicy = motionPolicy,
                     actions = actions,
+                    headerPadding = layout.notesPadding,
                     modifier = Modifier.padding(top = if (layout.compact) VesqenSpacing.xs else VesqenSpacing.md),
                 )
             }
@@ -1182,6 +1192,7 @@ private fun NowLinerNotes(
     telemetry: PlaybackTelemetry?,
     motionPolicy: VesqenMotionPolicy,
     actions: NowActions,
+    headerPadding: Dp,
     modifier: Modifier = Modifier,
 ) {
     Column(modifier = modifier.fillMaxWidth().testTag("vesqen.now.notes")) {
@@ -1190,6 +1201,7 @@ private fun NowLinerNotes(
             snapshot = snapshot,
             open = open,
             compact = false,
+            twoLinePadding = headerPadding,
             motionPolicy = motionPolicy,
             onToggle = actions.onToggleNotes,
         )
@@ -1218,6 +1230,7 @@ private fun NowLinerNotesHeader(
     compact: Boolean,
     motionPolicy: VesqenMotionPolicy,
     onToggle: () -> Unit,
+    twoLinePadding: Dp = 0.dp,
 ) {
     val hairline = LocalVesqenColors.current.hairline
     val name = stringResource(R.string.now_liner_notes)
@@ -1260,7 +1273,10 @@ private fun NowLinerNotesHeader(
                         Text(summary, style = summaryStyle, color = summaryColor, maxLines = 1)
                     }
                     NotesHeaderForm.SUMMARY_BELOW, NotesHeaderForm.DECLARATION_BELOW -> Column(
-                        modifier = Modifier.fillMaxWidth().heightIn(min = if (compact) 0.dp else 56.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = if (compact) 0.dp else 56.dp)
+                            .padding(vertical = twoLinePadding),
                         verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
                     ) {
                         Text(name, Modifier.semantics { heading() }, style = nameStyle)
@@ -1291,6 +1307,13 @@ private fun NowLinerNotesHeader(
         }
     }
 }
+
+/**
+ * Above and below the two lines of the liner notes' header, where the page has the room. At default text
+ * the header's 56 dp hold it anyway; at large text the lines fill them, and where no navigation bar
+ * follows, the last one stood on the screen's edge.
+ */
+private val NotesTwoLinePadding = 6.dp
 
 /** How the liner notes' header shows their name, the file's format and the output declaration. */
 internal enum class NotesHeaderForm { ONE_LINE, SUMMARY_BELOW, DECLARATION_BELOW, DECLARATION_ALONE }

@@ -2855,7 +2855,8 @@ class VesqenAppTest {
     }
 
     private fun assertDecoderIdentifierLayout(fontScale: Float, maximumLines: Int) {
-        val name = "c2.android.flac.decoder"
+        // Long enough not to fit beside the metric's name in any language.
+        val name = "OMX.qti.audio.decoder.flac"
         val snapshot = chainTelemetrySnapshot().let { snapshot ->
             snapshot.copy(metrics = snapshot.metrics + TelemetryMetric(
                 id = TelemetryMetricCatalog.DECODER_NAME,

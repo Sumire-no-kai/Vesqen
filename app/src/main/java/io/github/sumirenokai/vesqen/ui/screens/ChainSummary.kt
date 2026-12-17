@@ -1376,11 +1376,12 @@ private fun ChainPinnedCard(
             // The line above the track already says nothing is playing (owner, 2026-10-16), or that the
             // readings of this playback are still on their way.
             if (detailLine) Text(
-                text = content.detail.orEmpty(),
+                text = content.detail ?: PinnedDetailStandIn,
                 style = MaterialTheme.typography.bodySmall,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.testTag("vesqen.chain.pinned-detail.${reading.tag}").heldBlank(state.kept || state == ChainPageState.SAMPLING),
+                modifier = Modifier.testTag("vesqen.chain.pinned-detail.${reading.tag}")
+                    .heldBlank(content.detail == null || state.kept || state == ChainPageState.SAMPLING),
             )
             if (!state.unplayed) Text(
                 text = when {
@@ -1400,6 +1401,13 @@ private fun ChainPinnedCard(
         }
     }
 }
+
+/**
+ * Holds the detail line of a card without one. The source's and the handoff's details, for which the line
+ * waits, are units and encodings in every language, and with Huawei's fonts an empty line stands 2 dp
+ * taller than a line of Latin text.
+ */
+private const val PinnedDetailStandIn = "kHz"
 
 /**
  * Neither draws nor announces the line, but leaves it laid out. An empty string would not hold the

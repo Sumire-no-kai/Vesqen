@@ -57,6 +57,41 @@ class NowLayoutTest {
     }
 
     @Test
+    fun theNotesHeaderTakesItsPaddingFromTheCoverButNeverTheCoverOrTheRoomyPage() {
+        // At default text the header's 56 dp hold the padding, so the cover keeps its size.
+        val default = nowPortraitLayout(616.dp, 312.dp, 1f)
+        assertEquals(6.dp, default.notesPadding)
+        assertEquals(246.dp, default.artwork)
+        // At 200 % text the roomy page starts at 548 dp with a 64 dp cover. The header already has 7 dp to
+        // spare there, and what is above the smallest cover adds to it.
+        for (height in 548..553) {
+            val layout = nowPortraitLayout(height.dp, 312.dp, 2f)
+            assertFalse("$height is roomy", layout.compact)
+            assertTrue("$height keeps a cover of ${layout.artwork}", layout.artwork >= 64.dp)
+            assertTrue("$height pads the header by ${layout.notesPadding}", layout.notesPadding >= 3.5.dp)
+        }
+        assertTrue(nowPortraitLayout(547.dp, 312.dp, 2f).compact)
+        assertEquals(6.dp, nowPortraitLayout(547.dp, 312.dp, 2f).notesPadding)
+        // What the compact page's other rows took on the phones measured, without the header: at 150 % the
+        // earlier budget left the header 7 dp short.
+        for ((fontScale, rows) in listOf(1.3f to 243.6f, 1.5f to 253.3f, 2f to 237.5f)) {
+            val layout = nowPortraitLayout(420.dp, 312.dp, fontScale)
+            val header = 420f - layout.artwork.value - rows
+            assertTrue("At $fontScale the header gets $header", header >= 3f + 41f * fontScale + 2 * layout.notesPadding.value)
+        }
+        // Where not even the rows fit, the padding would cut the last one.
+        assertEquals(0.dp, nowPortraitLayout(300.dp, 272.dp, 2f).notesPadding)
+    }
+
+    @Test
+    fun aTallerPageNeverLosesTheCover() {
+        for (fontScale in listOf(1f, 1.15f, 1.3f, 1.5f, 1.8f, 2f)) {
+            val covered = (300..900).filter { nowPortraitLayout(it.dp, 312.dp, fontScale).artwork >= 64.dp }
+            assertEquals("At $fontScale", (covered.first()..900).toList(), covered)
+        }
+    }
+
+    @Test
     fun formatSummaryUsesCatalogMetadataOnly() {
         val flac = track(codec = "FLAC", bitDepth = 24, sampleRateHz = 96_000)
         assertEquals("FLAC 24/96", nowFormatSummary(flac))
