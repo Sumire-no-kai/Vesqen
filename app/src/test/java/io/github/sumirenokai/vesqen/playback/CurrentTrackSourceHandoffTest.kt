@@ -37,7 +37,12 @@ import org.robolectric.annotation.LooperMode
 import org.robolectric.util.ReflectionHelpers
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = VesqenApplication::class)
+@Config(
+    sdk = [35],
+    application = VesqenApplication::class,
+    shadows = [ClockedAudioTrackShadow::class],
+    instrumentedPackages = ["androidx.media3.common.util"],
+)
 @LooperMode(LooperMode.Mode.PAUSED)
 @androidx.annotation.OptIn(UnstableApi::class)
 class CurrentTrackSourceHandoffTest {
@@ -128,8 +133,18 @@ class CurrentTrackSourceHandoffTest {
         startPlayback()
         val before = player.currentTimeline.getUidOfPeriod(player.currentPeriodIndex)
         val position = player.currentPosition
+        val playingChanges = mutableListOf<Boolean>()
+        player.addListener(object : Player.Listener {
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                playingChanges += isPlaying
+            }
+        })
         handOff()
+        // Let the playback thread apply the handoff and report back.
+        shadowOf(player.playbackLooper).idle()
+        main.idle()
         assertTrue(player.isPlaying)
+        assertEquals("playback was interrupted", emptyList<Boolean>(), playingChanges)
         assertEquals(before, player.currentTimeline.getUidOfPeriod(player.currentPeriodIndex))
         assertTrue(player.currentPosition >= position)
         assertQueue()
