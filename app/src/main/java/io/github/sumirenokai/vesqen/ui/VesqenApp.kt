@@ -119,6 +119,7 @@ import io.github.sumirenokai.vesqen.playback.PlaybackSnapshot
 import io.github.sumirenokai.vesqen.playback.UsbOutputStatus
 import io.github.sumirenokai.vesqen.playback.UsbOutputMode
 import io.github.sumirenokai.vesqen.playback.UsbOutputPhase
+import io.github.sumirenokai.vesqen.playback.failureInterruptsUser
 import io.github.sumirenokai.vesqen.premium.LicenseAccess
 import io.github.sumirenokai.vesqen.premium.PremiumAccess
 import io.github.sumirenokai.vesqen.premium.PremiumState
@@ -918,9 +919,15 @@ fun VesqenAppContent(
         )
     } else {
         // A failure waits while any explanation above is open.
+        val outputStatus = state.playback.usbOutputStatus
         StrictUsbFailureDialog(
-            status = playbackInterruption?.strictOutput ?: state.playback.usbOutputStatus,
-            allowFailureDialog = playbackInterruptions == null || playbackInterruption?.strictOutput != null,
+            status = playbackInterruption?.strictOutput ?: outputStatus,
+            allowFailureDialog = if (playbackInterruptions == null) {
+                outputStatus.failureInterruptsUser()
+            } else {
+                playbackInterruption?.strictOutput != null
+            },
+            systemOutputConfirmed = outputStatus.mode == UsbOutputMode.SYSTEM && outputStatus.failure == null,
             onFailureHandled = {
                 playbackInterruption?.let { playbackInterruptions?.acknowledge(it.id) }
             },

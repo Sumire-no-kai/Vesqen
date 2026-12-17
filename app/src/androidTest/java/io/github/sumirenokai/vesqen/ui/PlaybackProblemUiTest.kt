@@ -17,8 +17,11 @@ import io.github.sumirenokai.vesqen.R
 import io.github.sumirenokai.vesqen.playback.PlaybackInterruption
 import io.github.sumirenokai.vesqen.playback.PlaybackInterruptions
 import io.github.sumirenokai.vesqen.playback.PlaybackProblem
+import io.github.sumirenokai.vesqen.playback.PlaybackSnapshot
 import io.github.sumirenokai.vesqen.playback.TRIAL_SYSTEM_OUTPUT
 import io.github.sumirenokai.vesqen.playback.UnplayableTrackSettings
+import io.github.sumirenokai.vesqen.playback.UsbOutputFailure
+import io.github.sumirenokai.vesqen.playback.UsbOutputFailureOrigin
 import io.github.sumirenokai.vesqen.playback.UsbOutputMode
 import io.github.sumirenokai.vesqen.playback.UsbOutputPhase
 import io.github.sumirenokai.vesqen.playback.UsbOutputStatus
@@ -27,6 +30,7 @@ import io.github.sumirenokai.vesqen.ui.theme.VesqenTheme
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -115,13 +119,17 @@ class PlaybackProblemUiTest {
         compose.onNodeWithTag("vesqen.playback-problem.ok").assertIsDisplayed()
     }
 
-    @Test fun theForegroundAppShowsEachPauseOnce() {
-        val interruptions = PlaybackInterruptions()
+    /** The app as MainActivity hosts it, with the service's interruptions. */
+    private fun showApp(
+        interruptions: PlaybackInterruptions,
+        playback: () -> PlaybackSnapshot = { PlaybackSnapshot() },
+        onSetUsbOutputMode: (UsbOutputMode) -> Unit = {},
+    ) {
         compose.setContent {
             VesqenTheme(darkTheme = false) {
                 CompositionLocalProvider(LocalPlaybackInterruptions provides interruptions) {
                     VesqenAppContent(
-                        state = VesqenUiState(),
+                        state = VesqenUiState(playback = playback()),
                         onRequestMusicAccess = {},
                         onOpenAppSettings = {},
                         onOpenNotificationSettings = {},
@@ -132,16 +140,62 @@ class PlaybackProblemUiTest {
                         onNext = {},
                         onSeek = { _, _ -> },
                         onCyclePlaybackOrder = {},
+                        onSetUsbOutputMode = onSetUsbOutputMode,
                     )
                 }
             }
         }
+    }
+
+    @Test fun theForegroundAppShowsEachPauseOnce() {
+        val interruptions = PlaybackInterruptions()
+        showApp(interruptions)
 
         compose.runOnIdle { interruptions.interrupted(PlaybackProblem.SOURCE_UNAVAILABLE, "entry", "Night Voyage") }
         compose.onNodeWithText(context.getString(R.string.playback_problem_source)).assertIsDisplayed()
         compose.onNodeWithTag("vesqen.playback-problem.ok").performClick()
         compose.runOnIdle { interruptions.interrupted(PlaybackProblem.SOURCE_UNAVAILABLE, "entry", "Night Voyage") }
         compose.onNodeWithTag("vesqen.playback-problem").assertDoesNotExist()
+    }
+
+    @Test fun aStrictStopStaysExplainedUntilTheServiceConfirmsSystemOutput() {
+        val interruptions = PlaybackInterruptions()
+        val modes = mutableListOf<UsbOutputMode>()
+        fun failed(failure: UsbOutputFailure, generation: Long) = UsbOutputStatus(
+            mode = UsbOutputMode.STRICT_BIT_PERFECT,
+            phase = UsbOutputPhase.FAILED,
+            failure = failure,
+            generation = generation,
+            failureOrigin = UsbOutputFailureOrigin.USER_MODE_CHANGE,
+        )
+        val output = mutableStateOf(failed(UsbOutputFailure.NO_USB_AUDIO_DEVICE, generation = 1))
+        // As the service does: the app's state and the pause to explain come from one status.
+        fun publish(status: UsbOutputStatus) = compose.runOnIdle {
+            output.value = status
+            interruptions.strictPaused(status, item = null)
+        }
+        showApp(
+            interruptions,
+            playback = {
+                PlaybackSnapshot(isControllerReady = true, canSetUsbOutputMode = true, usbOutputStatus = output.value)
+            },
+            onSetUsbOutputMode = { modes += it },
+        )
+        publish(output.value)
+
+        compose.onNodeWithTag("vesqen.output.use-system").performClick()
+        compose.runOnIdle { assertEquals(listOf(UsbOutputMode.SYSTEM), modes) }
+        compose.onNodeWithTag("vesqen.output.failure-dialog").assertIsDisplayed()
+
+        // The switch failed: the new reason replaces the old one, and the earlier tap does not close it.
+        publish(failed(UsbOutputFailure.MIXER_CLEAR_FAILED, generation = 2))
+        compose.onNodeWithText(context.getString(R.string.usb_failure_clear)).assertIsDisplayed()
+
+        compose.onNodeWithTag("vesqen.output.use-system").performClick()
+        compose.onNodeWithTag("vesqen.output.failure-dialog").assertIsDisplayed()
+        publish(UsbOutputStatus(generation = 3))
+        compose.onNodeWithTag("vesqen.output.failure-dialog").assertDoesNotExist()
+        compose.runOnIdle { assertNull("the pause is explained", interruptions.current.value) }
     }
 
     @Test fun theSkipSwitchIsLastInPlaybackOutputAndSavesTheChoice() {

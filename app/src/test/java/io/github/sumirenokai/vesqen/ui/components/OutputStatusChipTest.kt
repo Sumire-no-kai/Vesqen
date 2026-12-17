@@ -6,7 +6,7 @@ import org.junit.Test
 
 class OutputStatusChipTest {
     @Test
-    fun `every output declaration has a distinct evidence cue`() {
+    fun `every output declaration has its evidence cue`() {
         assertEquals(OutputStatusCue.ROUTE, outputStatusVisualSpec(OutputDeclaration.SYSTEM_MIXED).cue)
         assertEquals(
             OutputStatusCue.AVAILABILITY,
@@ -19,6 +19,8 @@ class OutputStatusChipTest {
         assertEquals(OutputStatusCue.ACTIVITY, outputStatusVisualSpec(OutputDeclaration.BIT_PERFECT_ACTIVE).cue)
         assertEquals(OutputStatusCue.VERIFIED, outputStatusVisualSpec(OutputDeclaration.BIT_PERFECT_VERIFIED).cue)
         assertEquals(OutputStatusCue.FAILURE, outputStatusVisualSpec(OutputDeclaration.BIT_PERFECT_FAILED).cue)
+        // #427 Q20: shares the stop's warning cue; only the label differs.
+        assertEquals(OutputStatusCue.FAILURE, outputStatusVisualSpec(OutputDeclaration.TRACK_NOT_STRICT).cue)
     }
 
     @Test
@@ -30,6 +32,7 @@ class OutputStatusChipTest {
         assertEquals(OutputStatusTreatment.SIGNAL_FILL, treatments[OutputDeclaration.BIT_PERFECT_ACTIVE])
         assertEquals(OutputStatusTreatment.SIGNAL_OUTLINE, treatments[OutputDeclaration.BIT_PERFECT_VERIFIED])
         assertEquals(OutputStatusTreatment.WARNING, treatments[OutputDeclaration.BIT_PERFECT_FAILED])
+        assertEquals(OutputStatusTreatment.WARNING, treatments[OutputDeclaration.TRACK_NOT_STRICT])
     }
 
     @Test
