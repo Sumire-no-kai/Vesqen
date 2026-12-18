@@ -137,7 +137,8 @@ fun PremiumScreen(
                 )
             }
             // Someone arriving with a purchase link has bought already: one primary action, Confirm.
-            if (licenseAccess != null && state.forSale && link == null) item { BuyEntry() }
+            val offersPurchase = licenseAccess != null && state.forSale && link == null
+            if (offersPurchase) item { BuyEntry() }
             item {
                 SettingsGroup(stringResource(R.string.premium_included_title), Modifier.testTag("vesqen.premium.included")) {
                     PremiumFeatureRow(stringResource(R.string.settings_strict_usb_output))
@@ -163,6 +164,9 @@ fun PremiumScreen(
                         .testTag("vesqen.premium.terms"),
                 )
             }
+            // What happens after Buy, read before paying; it sits above Restore purchase, which takes
+            // the same link and code from the purchase email.
+            if (offersPurchase) item { PurchaseSteps() }
             if (licenseAccess != null && activation != null) {
                 val onEntry: (String) -> Unit = { redeem(RedeemOrigin.ENTRY, it) }
                 val entryRedeeming = redeeming && origin == RedeemOrigin.ENTRY
@@ -384,6 +388,52 @@ private fun BuyEntry() {
                 modifier = Modifier.padding(horizontal = VesqenSpacing.xxs),
             )
         }
+    }
+}
+
+/** The purchase from paying to unlocking, so nobody pays without knowing how to unlock (#277). */
+@Composable
+private fun PurchaseSteps() {
+    // Only builds that link to the purchase page explain it.
+    purchasePageUrl(LocalContext.current) ?: return
+    SettingsGroup(
+        title = stringResource(R.string.premium_steps_title),
+        modifier = Modifier.testTag("vesqen.premium.steps"),
+        footer = {
+            Text(
+                text = stringResource(R.string.premium_steps_note),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = VesqenSpacing.xxs, end = VesqenSpacing.xxs, top = VesqenSpacing.sm),
+            )
+        },
+    ) {
+        PurchaseStep(1, stringResource(R.string.premium_step_pay))
+        PaperDivider()
+        PurchaseStep(2, stringResource(R.string.premium_step_done))
+        PaperDivider()
+        PurchaseStep(3, stringResource(R.string.premium_step_confirm))
+    }
+}
+
+@Composable
+private fun PurchaseStep(number: Int, text: String) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .semantics(mergeDescendants = true) {}
+            .heightIn(min = 56.dp)
+            .padding(horizontal = VesqenSpacing.md, vertical = VesqenSpacing.sm),
+        horizontalArrangement = Arrangement.spacedBy(VesqenSpacing.sm),
+    ) {
+        // The number shares the first line's baseline, and wrapped lines stay clear of it.
+        Text(
+            text = number.toString(),
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.alignByBaseline().widthIn(min = 12.dp),
+        )
+        Text(text = text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.alignByBaseline().weight(1f))
     }
 }
 

@@ -1105,6 +1105,11 @@
     <string name="premium_link_already">このスマートフォンはこの購入でロック解除済みです。確認は不要です。</string>
     <string name="premium_unlocked_one_left">この購入は直近 1 年間であと 1 回有効化できます。</string>
     <string name="premium_unlocked_none_left">この購入の直近 1 年間の有効化回数が上限に達しました。今後、機種変更や再インストールの際は vesqen@sumirenokai.com までメールでご連絡いただければ、無料で復元します。再購入の必要はありません。</string>
+    <string name="premium_steps_title">購入とロック解除の手順</string>
+    <string name="premium_step_pay">「Pro 機能を購入」をタップし、Vesqen ウェブサイトの購入ページで支払います。購入確認メールは、支払い時に入力したメールアドレスに届きます。</string>
+    <string name="premium_step_done">支払い後は、支払い完了ページが表示されるまでページを閉じないでください。このスマートフォンで支払った場合は、完了ページの「Vesqen でロック解除」をタップします。パソコンで支払った場合は、完了ページの QR コードをこのスマートフォンのカメラで読み取ります。</string>
+    <string name="premium_step_confirm">Vesqen が開いたら、「確認してロック解除」をタップします。ロック解除にはインターネット接続が必要です。</string>
+    <string name="premium_steps_note">支払い完了ページが表示されなかった場合は、購入確認メールのリンクまたは予備のアクティベーションコードでロック解除できます。下の「購入を復元」をご覧ください。</string>
     <string name="premium_restore_title">購入を復元</string>
     <string name="premium_restore_body">Pro 機能を購入済みの場合は、このスマートフォンで購入確認メールを開き、「Vesqen でロック解除」をタップしてください。リンクを開けない場合は、メールに記載の予備のアクティベーションコードを入力できます。</string>
     <string name="premium_restore_enter">アクティベーションコードを入力</string>

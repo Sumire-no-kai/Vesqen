@@ -545,8 +545,16 @@ class VesqenAppTest {
                 .assertTextEquals(context.getString(R.string.premium_buy))
                 .assertHasClickAction()
                 .assertIsDisplayed()
+            // The steps from paying to unlocking can be read before paying.
+            composeRule.onNodeWithTag("vesqen.premium").performScrollToNode(hasTestTag("vesqen.premium.steps"))
+            composeRule.onNodeWithTag("vesqen.premium.steps").assertIsDisplayed()
+            for (step in listOf(R.string.premium_step_pay, R.string.premium_step_done, R.string.premium_step_confirm)) {
+                composeRule.onNode(hasText(context.getString(step)) and hasAnyAncestor(hasTestTag("vesqen.premium.steps")))
+                    .assertExists()
+            }
         } else {
             composeRule.onAllNodesWithTag("vesqen.premium.buy").assertCountEquals(0)
+            composeRule.onAllNodesWithTag("vesqen.premium.steps").assertCountEquals(0)
         }
         // Arriving with a purchase link leaves one primary action, Confirm and unlock.
         composeRule.runOnIdle { codes.offerLinkCode("ABCDE-FGHJK") }
@@ -558,6 +566,7 @@ class VesqenAppTest {
         // The status card already says so, and four activations are left: no second line.
         composeRule.onAllNodesWithTag("vesqen.premium.unlocked").assertCountEquals(0)
         composeRule.onAllNodesWithTag("vesqen.premium.buy").assertCountEquals(0)
+        composeRule.onAllNodesWithTag("vesqen.premium.steps").assertCountEquals(0)
     }
 
     @Test
@@ -571,6 +580,7 @@ class VesqenAppTest {
         composeRule.onNodeWithTag("vesqen.settings.premium").performClick()
         composeRule.onNodeWithTag("vesqen.premium").performScrollToNode(hasTestTag("vesqen.premium.terms"))
         composeRule.onAllNodesWithTag("vesqen.premium.buy").assertCountEquals(0)
+        composeRule.onAllNodesWithTag("vesqen.premium.steps").assertCountEquals(0)
     }
 
     /** Opens Restore purchase's folded field on the Pro page and submits [code]. */

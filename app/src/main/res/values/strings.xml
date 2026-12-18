@@ -1134,6 +1134,11 @@
     <string name="premium_link_already">This phone is already unlocked with this purchase. There is nothing to confirm.</string>
     <string name="premium_unlocked_one_left">This purchase has one activation left for the past 365 days.</string>
     <string name="premium_unlocked_none_left">This purchase has used all of its activations for the past 365 days. If you change phones or reinstall later, email vesqen@sumirenokai.com and we will restore it for free. You do not need to buy it again.</string>
+    <string name="premium_steps_title">How to buy and unlock</string>
+    <string name="premium_step_pay">Tap “Buy Pro features” and pay on the purchase page of the Vesqen website. The purchase email is sent to the email address you enter when paying.</string>
+    <string name="premium_step_done">After paying, stay on the page until the payment confirmation page appears. If you paid on this phone, tap “Unlock in Vesqen” on that page. If you paid on a computer, scan the QR code on that page with this phone’s camera.</string>
+    <string name="premium_step_confirm">When Vesqen opens, tap “Confirm and unlock”. Unlocking requires an internet connection.</string>
+    <string name="premium_steps_note">If the payment confirmation page does not appear, you can unlock with the link or the backup activation code in the purchase email. See “Restore purchase” below.</string>
     <string name="premium_restore_title">Restore purchase</string>
     <string name="premium_restore_body">If you have bought Pro features, open the purchase email on this phone and tap “Unlock in Vesqen”. If the link does not open, enter the backup activation code from the email.</string>
     <string name="premium_restore_enter">Enter activation code</string>
