@@ -125,13 +125,19 @@ fun PremiumScreen(
                 )
             }
             item { PremiumStatusCard(state) }
-            if (linkResult == LicenseResult.ACTIVATED && activation is LicenseState.Active) item {
+            // The status card above already reads Unlocked where Pro features are sold, so only the
+            // activations left, when one or none remain, are added; a free beta still says it here.
+            if (linkResult == LicenseResult.ACTIVATED && activation is LicenseState.Active &&
+                (state != PremiumState.Unlocked || activation.remaining <= 1)
+            ) item {
                 ActivationOutcome(
                     remaining = activation.remaining,
+                    sayUnlocked = state != PremiumState.Unlocked,
                     modifier = Modifier.padding(horizontal = VesqenSpacing.lg + VesqenSpacing.xxs, vertical = VesqenSpacing.xs),
                 )
             }
-            if (licenseAccess != null && state.forSale) item { BuyEntry() }
+            // Someone arriving with a purchase link has bought already: one primary action, Confirm.
+            if (licenseAccess != null && state.forSale && link == null) item { BuyEntry() }
             item {
                 SettingsGroup(stringResource(R.string.premium_included_title), Modifier.testTag("vesqen.premium.included")) {
                     PremiumFeatureRow(stringResource(R.string.settings_strict_usb_output))
@@ -185,7 +191,11 @@ private fun PremiumStatusCard(state: PremiumState) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .semantics(mergeDescendants = true) { heading() }
+                // An unlock from the link card changes this card; TalkBack reads the change.
+                .semantics(mergeDescendants = true) {
+                    heading()
+                    liveRegion = LiveRegionMode.Polite
+                }
                 .testTag("vesqen.premium.status")
                 .padding(VesqenSpacing.md),
             verticalArrangement = Arrangement.spacedBy(VesqenSpacing.xxs),
@@ -327,7 +337,7 @@ private fun LinkConfirmation(
 
 /** Says Pro features are unlocked before anything about the activations left (#277). */
 @Composable
-private fun ActivationOutcome(remaining: Int, modifier: Modifier = Modifier) {
+private fun ActivationOutcome(remaining: Int, modifier: Modifier = Modifier, sayUnlocked: Boolean = true) {
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -335,7 +345,7 @@ private fun ActivationOutcome(remaining: Int, modifier: Modifier = Modifier) {
             .testTag("vesqen.premium.unlocked"),
         verticalArrangement = Arrangement.spacedBy(VesqenSpacing.xxs),
     ) {
-        Text(stringResource(R.string.premium_status_unlocked), style = MaterialTheme.typography.bodyLarge)
+        if (sayUnlocked) Text(stringResource(R.string.premium_status_unlocked), style = MaterialTheme.typography.bodyLarge)
         when (remaining) {
             1 -> PremiumNote(stringResource(R.string.premium_unlocked_one_left))
             0 -> PremiumNote(stringResource(R.string.premium_unlocked_none_left))
@@ -437,7 +447,7 @@ private fun ManagePurchase(
                     text = active.code,
                     style = MaterialTheme.typography.bodyLarge.copy(fontFamily = FontFamily.Monospace),
                     modifier = Modifier
-                        .padding(start = VesqenSpacing.md, end = VesqenSpacing.md, bottom = VesqenSpacing.md)
+                        .padding(start = VesqenSpacing.md, end = VesqenSpacing.md, top = VesqenSpacing.xxs, bottom = VesqenSpacing.md)
                         .testTag("vesqen.premium.activation.code"),
                 )
             }

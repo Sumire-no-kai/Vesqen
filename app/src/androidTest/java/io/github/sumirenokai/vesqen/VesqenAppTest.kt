@@ -548,7 +548,15 @@ class VesqenAppTest {
         } else {
             composeRule.onAllNodesWithTag("vesqen.premium.buy").assertCountEquals(0)
         }
-        composeRule.runOnIdle { codes.redeem("ABCDE-FGHJK") }
+        // Arriving with a purchase link leaves one primary action, Confirm and unlock.
+        composeRule.runOnIdle { codes.offerLinkCode("ABCDE-FGHJK") }
+        composeRule.onNodeWithTag("vesqen.premium").performScrollToNode(hasTestTag("vesqen.premium.confirm"))
+        composeRule.onAllNodesWithTag("vesqen.premium.buy").assertCountEquals(0)
+        composeRule.onNodeWithTag("vesqen.premium.confirm.unlock").performClick()
+        composeRule.onNodeWithTag("vesqen.premium.status")
+            .assertTextContains(context.getString(R.string.settings_premium_unlocked))
+        // The status card already says so, and four activations are left: no second line.
+        composeRule.onAllNodesWithTag("vesqen.premium.unlocked").assertCountEquals(0)
         composeRule.onAllNodesWithTag("vesqen.premium.buy").assertCountEquals(0)
     }
 
