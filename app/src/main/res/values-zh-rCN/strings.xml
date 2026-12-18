@@ -300,6 +300,7 @@
     <string name="about_version_value">%1$s（%2$d）</string>
     <string name="about_license">开源许可</string>
     <string name="about_license_value">Apache-2.0</string>
+    <string name="about_feedback">反馈与建议</string>
     <string name="about_support">支持开发</string>
     <string name="support_prompt_title">支持 Vesqen 的开发</string>
     <string name="support_prompt_body">Vesqen 1.x 免费且无广告。如果 Vesqen 对你有帮助，可以通过 Buy Me a Coffee 提供支持。收到的支持将用于后续开发：\n\n• 自研 USB 输出引擎：使没有官方 bit-perfect 通道的手机也能将音频原样输出到 USB DAC。\n• 从底层适配更多手机和 DAC：购买测试设备，逐台测试和修正。\n\n支持出于自愿，不会解锁任何功能。</string>
@@ -316,6 +317,7 @@
     <string name="privacy_policy_unavailable">无法载入隐私政策。</string>
     <string name="privacy_policy_asset">privacy/zh-CN.md</string>
     <string name="privacy_policy_url">https://vesqen.sumirenokai.com/zh/privacy/</string>
+    <string name="feedback_url">https://vesqen.sumirenokai.com/zh/feedback/</string>
     <string name="privacy_policy_table_separator">：</string>
     <string name="back">返回</string>
     <string name="search_local_music">搜索本地音乐</string>

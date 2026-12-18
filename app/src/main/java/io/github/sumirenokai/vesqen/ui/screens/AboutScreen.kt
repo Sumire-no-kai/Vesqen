@@ -35,7 +35,8 @@ import io.github.sumirenokai.vesqen.ui.theme.VesqenSpacing
 /**
  * B · Paper & Sound About (#35): the mark and one plain sentence, the facts in one card, then
  * what stays on this phone. #39: nothing is backed up or moved to a new phone, so the page says so.
- * The GitHub build adds "Support development" to the facts (Buy Me a Coffee); the Play build cannot.
+ * Both builds link to the website's feedback form (2026-12-18). The GitHub build also adds "Support
+ * development" (Buy Me a Coffee); the Play build cannot.
  */
 @Composable
 fun AboutScreen(
@@ -46,7 +47,11 @@ fun AboutScreen(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
-    var browserUnavailable by rememberSaveable { mutableStateOf(false) }
+    // The row whose link found no browser, so the note appears under that row.
+    var browserUnavailableRow by rememberSaveable { mutableStateOf<String?>(null) }
+    fun open(row: String, url: String) {
+        browserUnavailableRow = if (openInBrowser(context, url)) null else row
+    }
     Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         LazyColumn(
             modifier = Modifier
@@ -94,22 +99,23 @@ fun AboutScreen(
                         title = stringResource(R.string.about_license),
                         value = stringResource(R.string.about_license_value),
                     )
+                    PaperDivider()
+                    val feedbackUrl = stringResource(R.string.feedback_url)
+                    SettingsRow(
+                        title = stringResource(R.string.about_feedback),
+                        onClick = { open(FEEDBACK_ROW, feedbackUrl) },
+                        modifier = Modifier.testTag("vesqen.about.feedback"),
+                    )
+                    if (browserUnavailableRow == FEEDBACK_ROW) BrowserUnavailableNote()
                     supportDevelopmentUrl?.let { url ->
                         PaperDivider()
                         SettingsRow(
                             title = stringResource(R.string.about_support),
                             value = stringResource(R.string.about_support_value),
-                            onClick = { browserUnavailable = !openInBrowser(context, url) },
+                            onClick = { open(SUPPORT_ROW, url) },
                             modifier = Modifier.testTag("vesqen.about.support"),
                         )
-                        if (browserUnavailable) {
-                            Text(
-                                text = stringResource(R.string.privacy_policy_no_browser),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.error,
-                                modifier = Modifier.padding(horizontal = VesqenSpacing.md, vertical = VesqenSpacing.xs),
-                            )
-                        }
+                        if (browserUnavailableRow == SUPPORT_ROW) BrowserUnavailableNote()
                     }
                 }
             }
@@ -133,4 +139,17 @@ fun AboutScreen(
             }
         }
     }
+}
+
+private const val FEEDBACK_ROW = "feedback"
+private const val SUPPORT_ROW = "support"
+
+@Composable
+private fun BrowserUnavailableNote() {
+    Text(
+        text = stringResource(R.string.privacy_policy_no_browser),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.error,
+        modifier = Modifier.padding(horizontal = VesqenSpacing.md, vertical = VesqenSpacing.xs),
+    )
 }

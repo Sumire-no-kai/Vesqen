@@ -2010,6 +2010,23 @@ class VesqenAppTest {
     }
 
     @Test
+    fun both_builds_link_to_the_website_feedback_form_in_about() {
+        render(grantedState())
+
+        composeRule.onNodeWithTag("vesqen.nav.settings").performClick()
+        composeRule.onNodeWithTag("vesqen.settings")
+            .performScrollToNode(hasTestTag("vesqen.settings.about"))
+        composeRule.onNodeWithTag("vesqen.settings.about").performClick()
+
+        // The form is a web page, so the Play build offers it too (2026-12-18).
+        composeRule.onNodeWithTag("vesqen.about").performScrollToNode(hasTestTag("vesqen.about.feedback"))
+        composeRule.onNodeWithTag("vesqen.about.feedback")
+            .assert(hasText(context.getString(R.string.about_feedback)))
+            .assert(hasClickAction())
+            .assertIsDisplayed()
+    }
+
+    @Test
     fun about_opens_the_packaged_privacy_policy_and_back_unwinds_both_levels() {
         render(grantedState())
 

@@ -144,6 +144,9 @@ class PrivacyPolicyDocumentTest {
             val url = Regex("""<string name="privacy_policy_url">([^<]+)</string>""").find(strings)?.groupValues?.get(1)
             assertEquals(resourceDirectory, "privacy/$language.md", asset)
             assertEquals(resourceDirectory, "https://vesqen.sumirenokai.com/${route}privacy/", url)
+            // Settings → About → Feedback opens the website's form in the same language (2026-12-18).
+            val feedback = Regex("""<string name="feedback_url">([^<]+)</string>""").find(strings)?.groupValues?.get(1)
+            assertEquals(resourceDirectory, "https://vesqen.sumirenokai.com/${route}feedback/", feedback)
             val policy = if (language == "en") "PRIVACY_POLICY.md" else "PRIVACY_POLICY.$language.md"
             assertTrue("$resourceDirectory policy is missing", File("../docs/$policy").isFile)
         }

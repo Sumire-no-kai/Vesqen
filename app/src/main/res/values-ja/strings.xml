@@ -300,6 +300,7 @@
     <string name="about_version_value">%1$s（%2$d）</string>
     <string name="about_license">ライセンス</string>
     <string name="about_license_value">Apache-2.0</string>
+    <string name="about_feedback">ご意見・ご要望</string>
     <string name="about_support">開発を支援</string>
     <string name="support_prompt_title">Vesqen の開発を支援</string>
     <string name="support_prompt_body">Vesqen 1.x は無料で、広告もありません。Vesqen がお役に立っている場合は、Buy Me a Coffee でご支援いただけます。ご支援は次の開発に充てます。\n\n• 独自の USB 出力エンジン：公式の bit-perfect 経路がないスマートフォンでも、音声をそのまま USB DAC に送れるようにします。\n• より多くのスマートフォンと DAC への低レベルの対応：テスト用の機器を購入し、1 台ずつテストして修正します。\n\nご支援は任意で、どの機能もロック解除されません。</string>
@@ -316,6 +317,7 @@
     <string name="privacy_policy_unavailable">プライバシーポリシーを読み込めませんでした。</string>
     <string name="privacy_policy_asset">privacy/ja.md</string>
     <string name="privacy_policy_url">https://vesqen.sumirenokai.com/ja/privacy/</string>
+    <string name="feedback_url">https://vesqen.sumirenokai.com/ja/feedback/</string>
     <string name="privacy_policy_table_separator">：</string>
     <string name="back">戻る</string>
     <string name="search_local_music">端末内の音楽を検索</string>
