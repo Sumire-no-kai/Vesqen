@@ -1,7 +1,7 @@
 # Vesqen Privacy Policy
 
 - Effective date: September 26, 2026
-- Last updated: December 5, 2026
+- Last updated: December 18, 2026
 
 This policy explains what information the Vesqen Android app handles, where that information stays, what the app sends over the network, and what we receive when you contact us or join a test. It applies to every build of Vesqen we distribute, including Google Play and GitHub Releases, and to the Vesqen website.
 
@@ -12,7 +12,7 @@ This policy explains what information the Vesqen Android app handles, where that
 - From version 1.0.0-beta.2, Vesqen uses the network for a usage statistics message at most once a day and for device reports that you choose to upload. The GitHub version also checks for updates. Each is described below, and you can turn each of them off.
 - Usage statistics carry no install or device ID, and never include your location, your music or what you listen to. In the EU, the European Economic Area, the UK, mainland China and South Korea, Vesqen asks before sending them. Elsewhere they are on by default, and the first screen lets you turn them off.
 - We also receive what you choose to send us, such as a support email, or your email address if you join a test.
-- The Vesqen website has no advertising or tracking cookies. It counts visits with Cloudflare Web Analytics, which uses no cookies, and uses a cookie to remember your language only if you allow it.
+- The Vesqen website has no advertising or tracking cookies. It counts visits with Cloudflare Web Analytics, which uses no cookies, and uses a cookie to remember your language only if you allow it. Feedback sent through its feedback form is kept for 12 months, and the form uses Cloudflare Turnstile to stop automated submissions.
 
 ## Network requests at a glance
 
@@ -99,6 +99,7 @@ When you turn on Scan all storage and grant the required access, Vesqen looks fo
 ## Information we receive
 
 - **Emails you send us.** If you contact us, we receive your email address and whatever you include in your message, including any device report you attach. We use it only to reply to you. Mail to our sumirenokai.com addresses is forwarded by Cloudflare's email routing and stored in our Microsoft Outlook mailbox.
+- **Feedback sent through the website.** If you use the feedback form, we receive what you enter: the type of feedback and your message and, if you fill them in, your email address, app version, phone model and Android version, and DAC or headphones. We also record the time and the language of the page. We use this only to improve Vesqen and to reply to you. "The Vesqen website" below explains how it is stored.
 - **Statistics and reports.** From usage statistics we see only daily totals. From device reports we see the reports you upload, for the 7 days we keep them.
 - **Closed testing.** If you join a test of Vesqen on Google Play, the email address of your Google account is added to the test's tester list in Google Play Console, so Google can give you access. We also see any feedback you send through Google Play. We use this only to run the test.
 - **Purchases.** Vesqen has no in-app purchases yet. If a later version adds one, we will update this policy before that version is released.
@@ -108,11 +109,14 @@ When you turn on Scan all storage and grant the required access, Vesqen looks fo
 
 ## The Vesqen website
 
-The Vesqen website (vesqen.sumirenokai.com) is hosted by Cloudflare. It has no accounts, forms or advertising. It also serves the version files and the status file that the app reads.
+The Vesqen website (vesqen.sumirenokai.com) is hosted by Cloudflare. It has no accounts or advertising, and its only form is the feedback form. It also serves the version files and the status file that the app reads.
 
 - **Serving the site.** To deliver pages and files and protect the site from abuse, Cloudflare processes each request, including your IP address, browser information and the address of the page. Cloudflare does this on our behalf, and it may also use this network data to protect its own services, as its privacy policy describes. Cloudflare shows us statistics, such as the number of requests by country or region, and the sampled request records described under "Cloudflare request records". We do not use this information to identify visitors.
 - **Choosing a language.** When you open the home page, the site shows English, Simplified Chinese, Traditional Chinese or Japanese based on your browser's language setting. If that does not decide it, the site uses the country or region Cloudflare estimates from your IP address. This check runs on each visit and stores nothing.
 - **Visit statistics.** The site counts visits with Cloudflare Web Analytics. A small Cloudflare script on each page reports the address of the page, the page you came from and how quickly the page loaded, and Cloudflare adds the country or region and the type of browser and device. The script uses no cookies and stores nothing in your browser. We only see aggregated statistics, which Cloudflare shows us for up to six months. Visits through Cloudflare's data centers in the EU, the European Economic Area and the UK are not counted.
+- **Feedback form.** The feedback page (vesqen.sumirenokai.com/feedback/) sends what you enter to our website's service on Cloudflare, which stores it in a Cloudflare D1 database. We read it ourselves and do not share it with anyone else. If you add an email address, we use it only to reply to that feedback. The form does not accept attachments. Each message is deleted 12 months after it was sent.
+- **Checking for automated submissions.** Only the feedback page loads Cloudflare Turnstile, from challenges.cloudflare.com. Turnstile uses signals from your browser and connection, such as your IP address, TLS details and browser type, to tell people from automated programs, and gives the form a single-use token that our service checks with Cloudflare. Our service does not send your IP address with that check, and Turnstile does not read what you type in the form. As Cloudflare's Turnstile privacy addendum (cloudflare.com/turnstile-privacy-policy) explains, Cloudflare processes these signals on our behalf to detect automated programs, and also uses them for its own purpose of improving that detection.
+- **Daily limit.** Each IP address can send up to 5 messages a day (UTC). To count them, our service stores the date, the count and a code calculated from the date and your IP address with a secret key. It does not store your IP address. The code changes every day, cannot be matched with an IP address without the key, and is deleted the next day.
 - **Cookies.** On your first visit, the site asks whether it may remember your language. It sets at most two cookies, and neither is used for tracking:
 
 | Cookie | Purpose | Kept for |
@@ -120,17 +124,17 @@ The Vesqen website (vesqen.sumirenokai.com) is hosted by Cloudflare. It has no a
 | `vesqen-consent` | Remembers whether you accepted or rejected cookies, so the site does not ask again. | 6 months |
 | `vesqen-lang` | Remembers your language. Set only after you accept. | 6 months |
 
-You can change your answer at any time with "Cookie settings" at the bottom of each page. If you reject, the site deletes `vesqen-lang`. If Cloudflare needs to check that a visit is not automated, it may set its own security cookies, such as `__cf_bm` or `cf_clearance`. Cloudflare needs these cookies to run the service, and they are not used to track you. Neither the app nor the website tracks you across other sites or apps, so a browser's Do Not Track setting changes nothing here.
+You can change your answer at any time with "Cookie settings" at the bottom of each page. If you reject, the site deletes `vesqen-lang`. If Cloudflare needs to check that a visit is not automated, it may set its own security cookies, such as `__cf_bm` or `cf_clearance`. Cloudflare needs these cookies to run the service, and they are not used to track you. Neither the app nor the website tracks you across other sites or apps, so a browser's Do Not Track setting changes nothing here. The feedback page sets no cookies of its own. Turnstile runs in a frame from challenges.cloudflare.com, and Cloudflare's Turnstile privacy addendum applies to it.
 
 ## Service providers and international transfers
 
 | Provider | What it does for Vesqen | Where |
 | --- | --- | --- |
-| Cloudflare, Inc. | Hosts the website, the statistics and report service and the version files, and forwards our email | United States, with data centers worldwide |
+| Cloudflare, Inc. | Hosts the website, the statistics and report service and the version files, stores feedback sent through the website and checks it with Turnstile, and forwards our email | United States, with data centers worldwide |
 | Microsoft Corporation | Stores our mailbox | United States and other countries |
 | GitHub, Inc. | Hosts the app's downloads under its own privacy statement | United States |
 
-Cloudflare acts as our service provider for the website, the statistics and report service and email forwarding. It is certified under the EU-U.S. Data Privacy Framework, its UK Extension and the Swiss-U.S. Data Privacy Framework, and its data processing terms include the EU Standard Contractual Clauses. Information in this policy may be processed outside your country, including in the United States. It reaches these providers over encrypted connections when you use a feature that needs them, and each provider's privacy policy explains how to contact it. If you do not wish to use these services, turn statistics and automatic checks off and do not upload reports. Playback and your library keep working.
+Cloudflare acts as our service provider for the website, including the feedback form, the statistics and report service and email forwarding. For Turnstile, Cloudflare also uses the signals it collects for its own purpose of improving its detection of automated programs, as its Turnstile privacy addendum describes. It is certified under the EU-U.S. Data Privacy Framework, its UK Extension and the Swiss-U.S. Data Privacy Framework, and its data processing terms include the EU Standard Contractual Clauses. Information in this policy may be processed outside your country, including in the United States. It reaches these providers over encrypted connections when you use a feature that needs them, and each provider's privacy policy explains how to contact it. If you do not wish to use these services, turn statistics and automatic checks off and do not upload reports. Playback and your library keep working.
 
 **Cloudflare request records.** Cloudflare processes every request to the website and to our statistics and report service. Its dashboard shows us a sample of these requests for up to 31 days. Each sampled record has the time, the IP address, the domain and path requested, the browser or app type, and the country or region Cloudflare estimates; the dashboard also shows statistics made from these records. Cloudflare uses this data to protect the services as well: when one IP address sends more than 5 statistics or report requests within 10 seconds, it is blocked from them for 10 seconds. We access these records only to keep the services working and to stop abuse. We do not match them with statistics, reports or emails, and we do not use them to identify you.
 
@@ -144,20 +148,22 @@ Cloudflare acts as our service provider for the website, the statistics and repo
 | Usage statistics | Daily totals for 90 days |
 | Uploaded device reports | 7 days |
 | Support emails | Up to 12 months after the conversation ends |
+| Feedback sent through the website | 12 months |
+| Daily counts for the feedback form | Until the next day (UTC) |
 | Test tester list | Up to 2 months after the test ends |
 | Website visit statistics | Shown to us for up to 6 months |
 | Cloudflare's sampled request records | Shown to us for up to 31 days |
 
 - **On your device.** When you remove a music folder, Vesqen deletes only the library records for tracks that no other library source can find. You can also delete playlists and remove favorites in the app. To delete all app data, open Android Settings → Apps → Vesqen → Storage and clear storage, or uninstall Vesqen.
-- **Information held by our service.** Expired statistics and reports are deleted within about an hour of the time shown above. Cloudflare's database keeps its own point-in-time backups for up to 30 days, after which deleted records are gone from those backups too.
-- **Deletion on request.** We delete emails, tester entries and uploaded reports sooner if you ask.
+- **Information held by our service.** Expired statistics and reports are deleted within about an hour of the time shown above. Cloudflare's database keeps its own point-in-time backups for up to 30 days, after which deleted records are gone from those backups too. A daily task deletes feedback once it is 12 months old, and each daily count on the following day.
+- **Deletion on request.** We delete emails, feedback, tester entries and uploaded reports sooner if you ask. For feedback, tell us roughly when you sent it and the email address you gave or part of the message, so we can find it.
 
 ## Security
 
 - Data on your device is kept in Vesqen's private storage, protected by Android's app sandbox. The app sends only the network messages described in this policy.
 - All network requests use HTTPS. Vesqen installs an update only after checking its SHA-256 and that it is signed with the same key as the installed app.
 - Vesqen's access to your music folders is read-only.
-- Our statistics and report service writes no IP addresses or request logs to its database. Cloudflare's own request records are described under "Cloudflare request records".
+- Our statistics and report service and the website's feedback service write no IP addresses or request logs to their databases. The feedback form's daily limit uses the keyed code described under "The Vesqen website". Cloudflare's own request records are described under "Cloudflare request records".
 - Our support mailbox is protected with two-step verification.
 
 ## Children
@@ -169,7 +175,7 @@ Vesqen is not directed at children, and we do not knowingly collect personal inf
 - **In the app.** You control everything Vesqen stores on your device, as described above. You can turn usage statistics off in Settings → Privacy & data → Usage statistics, and, in the GitHub version, automatic update checks off in Settings → Updates. Uploading a report is always your choice.
 - **Your rights.** You can ask us to confirm whether we hold information about you, to access, copy, correct or delete it, to explain how we use it and who we share it with, to restrict or object to that use, or to withdraw consent. Email vesqen@sumirenokai.com. We respond within 15 working days.
 - **Complaints.** You can complain to us at the same address. We acknowledge a complaint within 30 days and inform you of the action taken. You can also complain to the data protection authority where you live, such as the Information Commissioner's Office in the UK or the ANPD in Brazil.
-- **Legal bases.** Where EU or UK data protection law applies, we rely on your consent for usage statistics, the language cookie and the reports you upload. In mainland China and South Korea, usage statistics also rely on your consent. Where Brazilian law applies to statistics, we rely on our legitimate interest in learning which phones and Android versions Vesqen runs on, and you can object at any time by turning statistics off. For update checks, answering you, running tests, and keeping the website and our service available and secure, we rely on our legitimate interests in those things.
+- **Legal bases.** Where EU or UK data protection law applies, we rely on your consent for usage statistics, the language cookie and the reports you upload. In mainland China and South Korea, usage statistics also rely on your consent, and so does feedback sent through the website: by sending it, you consent to its handling as this policy describes. Where Brazilian law applies to statistics, we rely on our legitimate interest in learning which phones and Android versions Vesqen runs on, and you can object at any time by turning statistics off. Otherwise, for update checks, answering you, handling feedback you send through the website, running tests, and keeping the website and our service available and secure, including stopping automated submissions, we rely on our legitimate interests in those things.
 
 ## Changes to this policy
 
