@@ -22,7 +22,7 @@ function setup({ingest = 'open', stripe = {}, cards = {}, refund = () => Respons
   const env = {...environment(), ACTIVATION_INGEST:ingest, ACTIVATION_ORIGIN:'https://vesqen.sumirenokai.com',
     STRIPE_WEBHOOK_SECRET:secret, STRIPE_SECRET_KEY:'rk_test_fixture', STRIPE_MODE:'test',
     STRIPE_PAYMENT_LINK:'plink_vesqen', STRIPE_PAYMENT_LINK_URL:'https://buy.stripe.com/test_checkout',
-    SALES_UNAVAILABLE_URL:'https://vesqen.sumirenokai.com/sales-unavailable/', CODE_KEY:codeKey};
+    SALES_OPEN:'open', CODE_KEY:codeKey};
   env.ACTIVATION_LIMITER = {limit:async argument => {env.calls.push(argument); return {success:true};}};
   const requests = [];
   const fetcher = async (url, init) => {
@@ -70,7 +70,7 @@ test('parallel Stripe events and the success page share a purchase and a stable 
   assert.ok(!JSON.stringify(purchase).includes(displayed));
   const beforeRefresh = requests.length;
   const refresh = await deliver(lookup(order.id));
-  assert.deepEqual(await refresh.json(), {code:displayed});
+  assert.deepEqual(await refresh.json(), {code:displayed, emailStatus:'skipped'});
   assert.equal(refresh.headers.get('access-control-allow-origin'), env.ACTIVATION_ORIGIN);
   assert.equal(refresh.headers.get('cache-control'), 'no-store');
   assert.equal(requests.length, beforeRefresh);
@@ -191,9 +191,10 @@ test('sales region policy covers the EU, separately coded territories, EEA and U
 
 test('buy redirects by country, allows unknown or Tor, and never caches the answer', async t => {
   const {env, deliver} = setup(); t.after(() => env.DB.close());
-  for (const [country, target] of [['DE', env.SALES_UNAVAILABLE_URL], ['gb', env.SALES_UNAVAILABLE_URL],
-    ['AU', env.STRIPE_PAYMENT_LINK_URL], ['XX', env.STRIPE_PAYMENT_LINK_URL],
-    ['T1', env.STRIPE_PAYMENT_LINK_URL], [null, env.STRIPE_PAYMENT_LINK_URL]]) {
+  const unavailable = env.ACTIVATION_ORIGIN + '/pro/?region=unavailable';
+  const stripe = env.STRIPE_PAYMENT_LINK_URL + '?locale=en';
+  for (const [country, target] of [['DE', unavailable], ['gb', unavailable],
+    ['AU', stripe], ['XX', stripe], ['T1', stripe], [null, stripe]]) {
     const headers = country ? {'CF-IPCountry':country} : {};
     const response = await deliver(new Request('https://example.invalid/v1/buy', {headers}));
     assert.equal(response.status, 302);
@@ -265,9 +266,54 @@ test('the migration preserves payment revocations without turning leaked codes i
   });
 });
 
-test('sales are closed by default and validation precedes Stripe or D1 access', async t => {
+test('buy localizes both closed states and preserves configured Stripe parameters', async t => {
+  const {env, deliver} = setup(); t.after(() => env.DB.close());
+  env.STRIPE_PAYMENT_LINK_URL += '?source=site&locale=fr';
+  for (const [lang, path, locale] of [['en','','en'], ['ja','/ja','ja'], ['zh','/zh','zh'],
+    ['zh-hant','/zh-hant','zh-TW'], ['constructor','','en'], ['it','','en']]) {
+    const buy = async country => {
+      const response = await deliver(new Request('https://example.invalid/v1/buy?lang=' + lang,
+        {headers:{'CF-IPCountry':country}}));
+      assert.equal(response.status, 302);
+      assert.equal(response.headers.get('cache-control'), 'no-store');
+      return response.headers.get('location');
+    };
+    env.SALES_OPEN = 'open';
+    assert.equal(await buy('AU'), 'https://buy.stripe.com/test_checkout?source=site&locale=' + locale);
+    assert.equal(await buy('GB'), env.ACTIVATION_ORIGIN + path + '/pro/?region=unavailable');
+    for (const value of ['closed', undefined, 'typo']) {
+      env.SALES_OPEN = value;
+      assert.equal(await buy('GB'), env.ACTIVATION_ORIGIN + path + '/pro/?sales=closed');
+      assert.equal(await buy('AU'), env.ACTIVATION_ORIGIN + path + '/pro/?sales=closed');
+    }
+  }
+  env.ACTIVATION_ORIGIN = 'http://example.invalid';
+  assert.equal((await deliver(new Request('https://example.invalid/v1/buy'))).status, 503);
+});
+
+test('a sales pause preserves fulfillment and an ingestion pause never sends buyers to checkout', async t => {
+  const {env, deliver} = setup(); t.after(() => env.DB.close());
+  const buy = () => deliver(new Request('https://example.invalid/v1/buy'));
+  const order = session('cs_test_aaaaaaaaaaaa');
+  env.SALES_OPEN = 'closed';
+  assert.equal((await deliver(event('checkout.session.completed', order))).status, 200);
+  const response = await deliver(lookup(order.id));
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('access-control-allow-origin'), env.ACTIVATION_ORIGIN);
+  assert.equal((await response.json()).emailStatus, 'skipped');
+  env.ACTIVATION_INGEST = 'closed';
+  assert.equal((await buy()).headers.get('location'), env.ACTIVATION_ORIGIN + '/pro/?sales=closed');
+  env.SALES_OPEN = 'open';
+  assert.equal((await buy()).status, 503);
+  const paused = await deliver(lookup(order.id));
+  assert.equal(paused.status, 503);
+  assert.deepEqual(await paused.json(), {error:'SERVICE_PAUSED'});
+  assert.equal(paused.headers.get('access-control-allow-origin'), env.ACTIVATION_ORIGIN);
+});
+
+test('ingestion is closed by default and validation precedes Stripe or D1 access', async t => {
   for (const ingest of [undefined, 'closed', 'typo']) {
-    const env = {ACTIVATION_INGEST:ingest};
+    const env = {ACTIVATION_INGEST:ingest, SALES_OPEN:'open'};
     for (const request of [event('checkout.session.completed', session('cs_test_aaaaaaaaaaaa')),
       lookup('cs_test_aaaaaaaaaaaa'), new Request('https://example.invalid/v1/buy')])
       assert.equal((await handle(request, env, now)).status, 503);
@@ -298,4 +344,15 @@ test('the API host verifies the activation link and sends browsers on to the web
   const chinese = await handle(new Request('https://example.invalid/activate/', {headers:{'accept-language':'zh-CN,zh;q=0.9,en;q=0.8'}}), env, now);
   assert.equal(chinese.headers.get('location'), 'https://vesqen.sumirenokai.com/zh/activate/');
   assert.equal((await handle(new Request('https://example.invalid/activate', {method:'POST'}), env, now)).status, 405);
+});
+
+test('activation fallback matches the website language without consuming the code fragment', async () => {
+  for (const [header, path] of [['zh-TW','/zh-hant'], ['zh-Hant-HK','/zh-hant'], ['zh-MO','/zh-hant'],
+    ['zh-Hans-TW','/zh'], ['zh-CN','/zh'], ['ja-JP','/ja'], ['en-US',''], ['', ''],
+    ['fr,ja;q=0.7,zh;q=0.4','/ja'], ['ja;q=0,zh-HK;q=0.6','/zh-hant'], ['en,ja','']]) {
+    const request = new Request('https://example.invalid/activate', {headers:{'accept-language':header}});
+    const response = await handle(request, {}, now);
+    assert.equal(response.headers.get('location'), 'https://vesqen.sumirenokai.com' + path + '/activate/', header);
+    assert.equal(response.headers.get('vary'), 'accept-language');
+  }
 });

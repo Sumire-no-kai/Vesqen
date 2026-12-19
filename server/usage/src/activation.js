@@ -1,6 +1,7 @@
 import {InvalidRequest, readBoundedText} from './validation.js';
 import {codeFingerprint, deriveCode, displayCode, randomLicenseId} from './purchase-code.js';
 import {salesUnavailable} from './sales-regions.js';
+import {languagePath} from './app-links.js';
 import {blockedCheckout, eligibleCheckout, refundBlockedPurchase, retrieveCheckout, SESSION_ID,
   stripeId, stripeModeMatches, validPaymentIntent} from './stripe-purchases.js';
 
@@ -19,14 +20,17 @@ export async function handleActivation(request, env, now, fetcher) {
   const url = new URL(request.url);
   const cors = url.pathname === '/v1/activation' && env.ACTIVATION_ORIGIN
     ? {'access-control-allow-origin':env.ACTIVATION_ORIGIN, vary:'origin'} : {};
-  if (env.ACTIVATION_INGEST !== 'open') return reply(503, {error:'SERVICE_PAUSED'}, cors);
   try {
+    if (url.pathname === '/v1/buy') {
+      if (request.method !== 'GET') return reply(405, {error:'METHOD_NOT_ALLOWED'});
+      return buyRedirect(request, url, env);
+    }
+    if (env.ACTIVATION_INGEST !== 'open') return reply(503, {error:'SERVICE_PAUSED'}, cors);
     if (url.pathname === '/v1/stripe/webhook') {
       if (request.method !== 'POST') return reply(405, {error:'METHOD_NOT_ALLOWED'});
       return await webhook(request, env, now, fetcher);
     }
     if (request.method !== 'GET') return reply(405, {error:'METHOD_NOT_ALLOWED'}, cors);
-    if (url.pathname === '/v1/buy') return buyRedirect(request, env);
     return await activationPage(url, env, now, fetcher, cors);
   } catch (error) {
     if (error instanceof InvalidRequest) return reply(error.status, {error:'INVALID_REQUEST'}, cors);
@@ -34,10 +38,18 @@ export async function handleActivation(request, env, now, fetcher) {
   }
 }
 
-function buyRedirect(request, env) {
-  const target = salesUnavailable(request.headers.get('CF-IPCountry'))
-    ? env.SALES_UNAVAILABLE_URL : env.STRIPE_PAYMENT_LINK_URL;
-  const location = new URL(target);
+function buyRedirect(request, url, env) {
+  const lang = url.searchParams.get('lang');
+  const closed = env.SALES_OPEN !== 'open';
+  let location;
+  if (closed || salesUnavailable(request.headers.get('CF-IPCountry'))) {
+    location = new URL(languagePath(lang) + '/pro/', env.ACTIVATION_ORIGIN);
+    location.search = closed ? 'sales=closed' : 'region=unavailable';
+  } else {
+    if (env.ACTIVATION_INGEST !== 'open') return reply(503, {error:'SERVICE_PAUSED'});
+    location = new URL(env.STRIPE_PAYMENT_LINK_URL);
+    location.searchParams.set('locale', lang === 'zh-hant' ? 'zh-TW' : ['zh', 'ja'].includes(lang) ? lang : 'en');
+  }
   if (location.protocol !== 'https:' || location.username || location.password)
     return reply(503, SERVICE_UNAVAILABLE);
   return new Response(null, {status:302, headers:{location:location.href, 'cache-control':'no-store', vary:'CF-IPCountry'}});
@@ -68,7 +80,8 @@ async function activationPage(url, env, now, fetcher, cors) {
   const current = await purchaseFor(env, session);
   if (current?.revoked_at != null) return revoked(current, cors);
   if (current?.code_fingerprint !== fingerprint) return reply(503, SERVICE_UNAVAILABLE, cors);
-  return reply(200, {code:displayCode(code)}, cors);
+  // No delivery attempt until the purchase email service is enabled.
+  return reply(200, {code:displayCode(code), emailStatus:'skipped'}, cors);
 }
 
 async function webhook(request, env, now, fetcher) {

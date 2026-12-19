@@ -3,7 +3,7 @@ import {test} from 'node:test';
 import signer from '../../signer/src/worker.js';
 import {DAY, MAX_REVOCATIONS_BYTES, unsignedLicense} from '../../signer/src/license-format.js';
 import {deriveCode, displayCode} from '../src/purchase-code.js';
-import {handle} from '../src/worker.js';
+import {handle, prune} from '../src/worker.js';
 import {environment} from './database.js';
 import {codeKey, installation, now, paidPurchase, proof, purchaseId, redeemRequest, signatureValid, signingEnv} from './license-fixtures.js';
 
@@ -81,7 +81,7 @@ test('a clock skew response contains the server time and reserves no slot', asyn
   assert.equal((await redeem(proof(code, install, now - 600000))).status, 200);
 });
 
-test('sales and a fixed-key limiter short-circuit redemption before reading the body', async t => {
+test('the ingestion switch and a fixed-key limiter short-circuit redemption before reading the body', async t => {
   const {env, redeem} = await setup(t);
   env.ACTIVATION_INGEST = 'closed';
   assert.deepEqual(await (await redeem({})).json(), {error:'SERVICE_PAUSED'});
@@ -129,7 +129,7 @@ test('the rolling window includes its boundary and honors administrative resets'
   let index = 0;
   for (const date of [at - 1, at, now - DAY, now - DAY, now - DAY, now - DAY]) {
     const hex = (++index).toString(16);
-    await env.DB.prepare('INSERT INTO activations(id,purchase_id,public_key_fingerprint,created_at) VALUES(?,?,?,?)')
+    await env.DB.prepare("INSERT INTO activations(id,purchase_id,public_key_fingerprint,created_at,signed_license) VALUES(?,?,?,?,'issued')")
       .bind(hex.repeat(24), purchaseId, hex.repeat(64), date).run();
   }
   assert.equal((await redeem(proof(code, installation()))).status, 429);
@@ -140,21 +140,101 @@ test('the rolling window includes its boundary and honors administrative resets'
   assert.equal(licenseRows(env).length, 7);
 });
 
-test('signer failure reserves one activation and an idempotent retry completes it', async t => {
+const hold = 15 * 60 * 1000;
+
+test('a failed signature keeps its reservation for a retry within fifteen minutes', async t => {
   const {env, code, redeem} = await setup(t);
   env.SIGNER.fetch = async () => new Response('do not reflect', {status:503});
-  const request = proof(code, installation());
+  const install = installation();
+  const request = proof(code, install);
   const failed = await redeem(request);
   assert.equal(failed.status, 503);
   assert.deepEqual(await failed.json(), {error:'SERVICE_UNAVAILABLE'});
   const [pending] = licenseRows(env);
   assert.equal(pending.signed_license, null);
   env.SIGNER.fetch = signInternally;
-  const retry = await redeem(request);
+  const at = now + hold - 1;
+  const retry = await redeem(proof(code, install, at), at);
   assert.equal(retry.status, 200);
   assert.equal((await retry.json()).remaining, 4);
   assert.equal(licenseRows(env).length, 1);
   assert.equal(licenseRows(env)[0].id, pending.id);
+  assert.equal(licenseRows(env)[0].created_at, now);
+});
+
+test('unsigned holds constrain concurrent installs but do not reduce the issued license balance', async t => {
+  const {env, code, redeem} = await setup(t);
+  env.SIGNER.fetch = async () => new Response(null, {status:503});
+  const original = installation();
+  assert.equal((await redeem(proof(code, original))).status, 503);
+  env.SIGNER.fetch = signInternally;
+  for (let i = 1; i <= 4; i++)
+    assert.equal((await (await redeem(proof(code, installation()))).json()).remaining, 5 - i);
+
+  const before = now + hold - 1;
+  assert.equal((await redeem(proof(code, installation(), before), before)).status, 429);
+  const at = now + hold;
+  const results = await Promise.all(Array.from({length:6}, () => redeem(proof(code, installation(), at), at)));
+  assert.equal(results.filter(r => r.status === 200).length, 1);
+  assert.equal(results.filter(r => r.status === 429).length, 5);
+  const denied = await redeem(proof(code, original, at), at);
+  assert.equal(denied.status, 429);
+  assert.deepEqual(await denied.json(), {error:'ACTIVATION_LIMIT', remaining:0});
+  assert.equal(licenseRows(env).filter(row => row.signed_license).length, 5);
+});
+
+test('concurrent retries reclaim one expired reservation and a late signature cannot overwrite it', async t => {
+  const {env, code, redeem} = await setup(t);
+  for (let i = 0; i < 4; i++) assert.equal((await redeem(proof(code, installation()))).status, 200);
+  const install = installation();
+  const at = now + hold + 1;
+  let fresh;
+  env.SIGNER.fetch = async (...args) => {
+    env.SIGNER.fetch = signInternally;
+    const replies = await Promise.all([1, 2, 3].map(() => redeem(proof(code, install, at), at)));
+    const bodies = await Promise.all(replies.map(r => r.json()));
+    assert.ok(replies.every(r => r.status === 200));
+    assert.equal(new Set(bodies.map(b => b.license)).size, 1);
+    fresh = bodies[0];
+    return signInternally(...args);
+  };
+  const late = await redeem(proof(code, install));
+  assert.equal(late.status, 200);
+  assert.deepEqual(await late.json(), fresh);
+  assert.equal(licenseRows(env).length, 5);
+  assert.equal(licenseRows(env).find(row => row.public_key_fingerprint === install.fingerprint).created_at, at);
+});
+
+test('a delayed signer cannot issue a sixth license after another install claims the expired slot', async t => {
+  const {env, code, redeem} = await setup(t);
+  for (let i = 0; i < 4; i++) assert.equal((await redeem(proof(code, installation()))).status, 200);
+  const at = now + hold;
+  let replacement;
+  env.SIGNER.fetch = async (...args) => {
+    env.SIGNER.fetch = signInternally;
+    replacement = await redeem(proof(code, installation(), at), at);
+    return signInternally(...args);
+  };
+  const late = await redeem(proof(code, installation()));
+  assert.equal(replacement.status, 200);
+  assert.equal(late.status, 429);
+  assert.equal(licenseRows(env).filter(row => row.signed_license).length, 5);
+});
+
+test('scheduled cleanup only deletes expired unsigned unrevoked reservations', async t => {
+  const {env, code, redeem} = await setup(t);
+  assert.equal((await redeem(proof(code, installation()))).status, 200);
+  env.SIGNER.fetch = async () => new Response(null, {status:503});
+  const revoked = installation();
+  assert.equal((await redeem(proof(code, revoked))).status, 503);
+  await env.DB.prepare('UPDATE activations SET revoked_at=? WHERE public_key_fingerprint=?').bind(now, revoked.fingerprint).run();
+  assert.equal((await redeem(proof(code, installation()))).status, 503);
+  assert.equal((await redeem(proof(code, installation(), now + 1), now + 1)).status, 503);
+  await prune(env, now + hold);
+  assert.equal(licenseRows(env).length, 3);
+  assert.ok(licenseRows(env).some(r => r.revoked_at === now));
+  assert.ok(licenseRows(env).some(r => r.signed_license));
+  assert.ok(licenseRows(env).some(r => r.created_at === now + 1));
 });
 
 test('license and purchase revocation block retries, and revocation during signing prevents delivery', async t => {

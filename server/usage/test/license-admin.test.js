@@ -40,7 +40,8 @@ test('owner selectors show purchase status, activation timestamps and whether si
   const expected = db.rows(purchaseStatusSql('id', purchaseId));
   assert.deepEqual(db.rows(purchaseStatusSql('checkout_session', `cs_test_${purchaseId}`)), expected);
   assert.deepEqual(db.rows(purchaseStatusSql('code_fingerprint', await codeFingerprint(code))), expected);
-  assert.deepEqual(expected.map(row => [row.activated_at, row.license_issued]), [[now, 0], [now + 1, 1]]);
+  assert.deepEqual(expected.map(row => [row.reserved_at, row.activated_at, row.license_issued]),
+    [[now, null, 0], [now + 1, now + 1, 1]]);
   assert.ok(!JSON.stringify(expected).includes('stored-license'));
   assert.throws(() => purchaseStatusSql('id', "' OR '1'='1"));
   assert.throws(() => purchaseStatusSql('other', purchaseId));

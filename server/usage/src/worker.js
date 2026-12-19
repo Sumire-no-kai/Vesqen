@@ -3,7 +3,7 @@ import {validateReport} from './report-schema.js';
 import {updateManifests} from './updates.js';
 import {snapshotDownloads} from './downloads.js';
 import {handleActivation, isActivationPath} from './activation.js';
-import {handleLicenses, isLicensePath} from './licenses.js';
+import {handleLicenses, isLicensePath, pruneReservations} from './licenses.js';
 import {handleAppLink, isAppLinkPath} from './app-links.js';
 // The main module may export only handlers, so the limit lives in its own module.
 import {DISTINCT_VALUES_PER_DAY} from './limits.js';
@@ -27,6 +27,7 @@ export async function prune(env, now) {
   const aggregateDays = retention(env.AGGREGATE_RETENTION_DAYS, 365);
   const cutoff = new Date(now - (aggregateDays - 1) * DAY).toISOString().slice(0,10);
   await env.DB.batch([
+    pruneReservations(env.DB, now),
     env.DB.prepare('DELETE FROM reports WHERE expires_at <= ? OR received_at <= ?').bind(now, now - reportDays * DAY),
     env.DB.prepare('DELETE FROM daily_dimensions WHERE day < ?').bind(cutoff),
     env.DB.prepare('DELETE FROM daily_dimension_sizes WHERE day < ?').bind(cutoff),

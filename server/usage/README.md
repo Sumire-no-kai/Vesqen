@@ -115,7 +115,8 @@ they are ever unwanted.
 
 ## Website purchases (#120, #222, #277)
 
-`GET /v1/buy` redirects to Stripe or to the sales-unavailable page. The signed
+`GET /v1/buy?lang=zh-hant` redirects to a localized Stripe checkout or back to
+the website with `sales=closed` or `region=unavailable`. The signed
 `POST /v1/stripe/webhook` and the Stripe-backed fallback in
 `GET /v1/activation?session=...` share the same Payment Link, live/test mode and
 sales-region checks. Eligible purchases return one 16-character activation code.
@@ -123,7 +124,10 @@ The database stores its SHA-256 fingerprint and generation, along with Stripe's
 order/payment identifiers. Migration 0005 adds the purchase and installation
 records without importing the historical pre-signed codes.
 
-Both payment endpoints and the buy redirect require `ACTIVATION_INGEST=open`.
+Enable `ACTIVATION_INGEST=open` for fulfillment and redemption before opening
+checkout with `SALES_OPEN=open`. Both default to closed. To pause sales, close
+only the latter and deactivate the Payment Link in Stripe. Existing buyers can
+still redeem. Activation lookup returns `emailStatus: "skipped"` pending the mail implementation.
 Keep the link's Checkout quantity fixed at one. See the
 [license design](../../docs/LICENSES.md) and the isolated
 [test configuration template](wrangler.test.example.jsonc).
@@ -134,7 +138,9 @@ are closed.
 
 `POST /v1/licenses/redeem` verifies an installation's P-256 proof before reserving
 one of five activations per purchase in a rolling 365-day window. An installation
-retry recovers its stored license or completes an interrupted signature. Revoking
+retry recovers its stored license or completes an interrupted signature within
+15 minutes. Expired unsigned reservations are reclaimed atomically on redemption
+and pruned hourly. Only signed licenses count toward the reported usage. Revoking
 an individual license frees its slot. The revoked installation key cannot
 redeem again for that purchase.
 
