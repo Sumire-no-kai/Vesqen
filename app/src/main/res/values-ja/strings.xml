@@ -102,9 +102,9 @@
     <string name="usb_failure_dsd">厳格出力は DSD ファイルに対応していません。</string>
     <string name="usb_failure_query">DAC の対応形式を Android から取得できませんでした。</string>
     <string name="usb_failure_no_profile">この DAC の bit-perfect 出力は、この曲の形式に対応していません。</string>
-    <string name="usb_failure_no_bit_perfect">多くのスマートフォンと同じく、この機種は USB DAC への bit-perfect 出力を提供していません。</string>
+    <string name="usb_failure_no_bit_perfect">この機種は USB DAC への Android 公式の bit-perfect 出力を提供していません。多くのスマートフォンも同様です。</string>
     <string name="usb_failure_request">Android が bit-perfect 出力のリクエストを拒否しました。</string>
-    <string name="usb_failure_readback">Android が bit-perfect 出力の設定を保持しませんでした。</string>
+    <string name="usb_failure_readback">Android から読み戻したミキサー設定が、Vesqen が要求した bit-perfect 設定と一致しません。</string>
     <string name="usb_failure_clear">Android が bit-perfect の設定を元に戻せなかったため、再生は停止したままです。再度システム出力に切り替えると、再試行できます。</string>
     <string name="usb_failure_track_format">実際に送られた音声の形式が、DAC の bit-perfect 出力形式と一致しません。</string>
     <string name="usb_failure_preferred_device">選択した USB デバイスに、Android が音声を出力しませんでした。</string>
@@ -290,7 +290,7 @@
     <string name="update_failure_storage">ストレージに書き込めませんでした。</string>
     <string name="update_failure_hash">ダウンロードしたファイルの整合性を確認できなかったため、削除しました。</string>
     <string name="update_failure_apk">パッケージを読み込めなかったため、削除しました。</string>
-    <string name="update_failure_package">Vesqen のインストールパッケージではないため、削除しました。</string>
+    <string name="update_failure_package">パッケージのアプリ ID が Vesqen と一致しないため、削除しました。</string>
     <string name="update_failure_version">パッケージのバージョンがアップデート情報と一致しないため、削除しました。</string>
     <string name="update_failure_signature">パッケージの署名がこのアプリと一致しないため、削除しました。</string>
     <string name="update_failure_cancelled">インストールをキャンセルしました。</string>
@@ -363,11 +363,11 @@
     <string name="chain_strict_available_title">対応する厳格出力が見つかりました</string>
     <string name="chain_strict_available_body">%1$s はこの曲を bit-perfect で再生できますが、まだ再生には使われていません。</string>
     <string name="chain_strict_applying_title">厳格 USB 出力を準備中</string>
-    <string name="chain_strict_applying_body">Vesqen は Media3 の AudioTrack を再作成し、ミキサー設定の読み戻し結果と実際の出力先を確認しています。</string>
+    <string name="chain_strict_applying_body">Vesqen は AudioTrack を再作成し、Android から読み戻したミキサー設定と実際の出力先を確認しています。</string>
     <string name="chain_strict_applying_body_direct">Vesqen は %1$s を占有し、サンプルレートと音量を設定しています。</string>
     <string name="chain_strict_active_title">厳格 USB 出力が有効</string>
-    <string name="chain_strict_active_body">%1$s は %2$s を使用中で、AudioTrack、ミキサーの優先設定、出力先が一致しています。再生開始、シーク、形式の切り替えの直後 20 ミリ秒にはフェードインが入ります。出力信号の外部検証は、これとは別の根拠です。</string>
-    <string name="chain_strict_active_body_direct">%1$s は Vesqen の直接出力を %2$sで受信しています。Android のミキシング、リサンプリング、ソフトウェア音量調整は経由していません。出力信号の外部検証は、これとは別の根拠です。</string>
+    <string name="chain_strict_active_body">%1$s は %2$s を使用中で、AudioTrack、ミキサーの優先設定、出力先が一致しています。再生開始、シーク、形式の切り替えの直後 20 ミリ秒にはフェードインが入ります。DAC が実際に出力する信号は、外部測定でしか確認できません。</string>
+    <string name="chain_strict_active_body_direct">%1$s は Vesqen の直接出力を %2$sで受信しています。Android のミキシング、リサンプリング、ソフトウェア音量調整は経由していません。DAC が実際に出力する信号は、外部測定でしか確認できません。</string>
     <string name="chain_verified_title">外部で検証済みの出力</string>
     <string name="chain_verified_body">記録 %1$s は、このアプリのビルド、スマートフォンと ROM、DAC、ソース形式、出力形式がすべて一致する構成での検証結果です。検証方法：%2$s。</string>
     <string name="chain_strict_failed_title">再生を停止しました</string>
@@ -524,13 +524,13 @@
     <string name="chain_path">再生経路</string>
     <string name="chain_sampling_starting_short">収集中…</string>
     <string name="chain_sampling_failed">観測が中断されました</string>
-    <string name="chain_sampling_failed_body">テレメトリのスナップショットはまだありません。再生中にもう一度試してください。</string>
-    <string name="chain_sampling_failed_preserved">最後に取得したスナップショットを、古いデータであることを示して表示しています。再試行すると観測を再開します。</string>
-    <string name="chain_snapshot_stale">スナップショットが古くなっています</string>
+    <string name="chain_sampling_failed_body">再生データをまだ取得していません。再生中にもう一度試してください。</string>
+    <string name="chain_sampling_failed_preserved">前回取得したデータを、古いことを示して表示しています。再試行すると更新します。</string>
+    <string name="chain_snapshot_stale">データが古くなっています</string>
     <string name="chain_snapshot_stale_body">これらの値は前回の更新時のもので、現在の経路を表していない可能性があります。</string>
     <string name="chain_partial_title">一部の指標を利用できません</string>
     <plurals name="chain_partial_body">
-        <item quantity="other">要求した指標のうち %1$d 件を利用できません。各カードに根拠の範囲を説明しています。</item>
+        <item quantity="other">%1$d 件の指標を取得できません。理由は各カードに記載しています。</item>
     </plurals>
     <string name="chain_live_title">リアルタイムで観測中</string>
     <string name="chain_live_body">値が更新されるのは、この経路画面が表示されている間だけです。</string>
