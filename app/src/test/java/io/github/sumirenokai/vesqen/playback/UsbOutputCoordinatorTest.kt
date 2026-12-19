@@ -22,13 +22,15 @@ import android.os.Handler
 import android.os.HandlerThread
 import android.os.Looper
 import androidx.core.content.edit
-import androidx.media3.common.Player
 import androidx.media3.common.C
 import androidx.media3.common.Format
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.PlaybackParameters
+import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.ExoPlaybackException
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.source.SilenceMediaSource
@@ -56,6 +58,7 @@ import io.github.sumirenokai.vesqen.usb.engine.UsbStreamEngine
 import io.github.sumirenokai.vesqen.usb.session.UsbStreamFactory
 import io.github.sumirenokai.vesqen.usb.plan.UsbBusSpeed
 import java.io.File
+import java.io.IOException
 import java.lang.reflect.InvocationTargetException
 import java.lang.reflect.Proxy
 import java.nio.ByteBuffer
@@ -123,11 +126,13 @@ class UsbOutputCoordinatorTest {
     /** Robolectric cannot play an item to its end, so a natural change sets the period Media3 would report. */
     private var playingPeriodIndex: Int? = null
     private var reportedPlaybackState: Int? = null
+    private var reportedPlayerError: ExoPlaybackException? = null
     private val player = recordingPlayer(
         realPlayer,
         playerCalls,
         periodIndex = { playingPeriodIndex },
         playbackState = { reportedPlaybackState },
+        playerError = { reportedPlayerError },
     )
     private val dac = audioDevice(id = 11)
     private var strictAllowed = true
@@ -1346,6 +1351,41 @@ class UsbOutputCoordinatorTest {
 
         output.play()
         idle()
+        assertStatus(UsbOutputPhase.APPLYING, "strict_usb.configured_not_playing")
+        assertFalse(output.write(pcm(), 1, 0))
+    }
+
+    @Test
+    fun `the end of the queue closes the official gate without a pause callback`() {
+        val output = reachActive()
+        reportedPlaybackState = Player.STATE_ENDED
+        coordinator.onPlaybackStateChanged(Player.STATE_ENDED)
+
+        assertTrue(player.playWhenReady)
+        assertStatus(UsbOutputPhase.APPLYING, "strict_usb.configured_not_playing")
+        assertFalse(output.write(pcm(), 1, 0))
+    }
+
+    @Test
+    fun `a player error closes the official gate before the idle callback`() {
+        val output = reachActive()
+        coordinator.onPlayerError(PlaybackException("source error", null, PlaybackException.ERROR_CODE_IO_UNSPECIFIED))
+
+        assertTrue(player.playWhenReady)
+        assertStatus(UsbOutputPhase.APPLYING, "strict_usb.configured_not_playing")
+        assertFalse(output.write(pcm(), 1, 0))
+    }
+
+    @Test
+    fun `a route callback cannot keep official output active after a player error`() {
+        val output = reachActive()
+        reportedPlayerError = ExoPlaybackException.createForSource(
+            IOException(), PlaybackException.ERROR_CODE_IO_UNSPECIFIED,
+        )
+        ShadowAudioTrack.setRoutedDevice(null)
+        ShadowAudioTrack.setRoutedDevice(dac)
+        idle()
+
         assertStatus(UsbOutputPhase.APPLYING, "strict_usb.configured_not_playing")
         assertFalse(output.write(pcm(), 1, 0))
     }
@@ -4688,6 +4728,7 @@ class UsbOutputCoordinatorTest {
             calls: MutableList<String>,
             periodIndex: () -> Int?,
             playbackState: () -> Int?,
+            playerError: () -> ExoPlaybackException?,
         ): ExoPlayer =
             Proxy.newProxyInstance(
                 ExoPlayer::class.java.classLoader,
@@ -4695,6 +4736,7 @@ class UsbOutputCoordinatorTest {
             ) { _, method, arguments ->
                 if (method.name == "getCurrentPeriodIndex") periodIndex()?.let { return@newProxyInstance it }
                 if (method.name == "getPlaybackState") playbackState()?.let { return@newProxyInstance it }
+                if (method.name == "getPlayerError") playerError()?.let { return@newProxyInstance it }
                 when (method.name) {
                     in RECORDED_COMMANDS -> calls += method.name
                     "setPreferredAudioDevice" ->
