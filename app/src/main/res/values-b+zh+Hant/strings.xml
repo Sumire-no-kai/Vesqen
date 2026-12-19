@@ -1106,12 +1106,12 @@
     <string name="premium_unlocked_one_left">這筆購買近一年還能啟用 1 次。</string>
     <string name="premium_unlocked_none_left">這筆購買近一年的啟用次數已用完。日後更換手機或重新安裝時，寄電子郵件至 vesqen@sumirenokai.com 即可免費恢復，無需重新購買。</string>
     <string name="premium_steps_title">購買和解鎖步驟</string>
-    <string name="premium_step_pay">點選「購買進階功能」，在 Vesqen 官網的購買頁面付款。購買憑證郵件會寄到付款時填寫的電子郵件地址。</string>
-    <string name="premium_step_done">付款後請停留在頁面上，直到顯示付款完成頁面。在這支手機上付款時，點選完成頁面上的「在 Vesqen 中解鎖」；在電腦上付款時，用這支手機的相機掃描完成頁面上的 QR 碼。</string>
-    <string name="premium_step_confirm">Vesqen 開啟後，點選「確認解鎖」。解鎖時需要連線。</string>
+    <string name="premium_step_pay">輕觸「購買進階功能」，在 Vesqen 官網的購買頁面付款。購買憑證郵件會寄到付款時填寫的電子郵件地址。</string>
+    <string name="premium_step_done">付款後請停留在頁面上，直到顯示付款完成頁面。在這支手機上付款時，輕觸完成頁面上的「在 Vesqen 中解鎖」；在電腦上付款時，用這支手機的相機掃描完成頁面上的 QR 碼。</string>
+    <string name="premium_step_confirm">Vesqen 開啟後，輕觸「確認解鎖」。解鎖時需要連線。</string>
     <string name="premium_steps_note">沒有顯示付款完成頁面時，可以使用購買憑證郵件中的連結或備用啟用碼解鎖，請見下方的「恢復購買」。</string>
     <string name="premium_restore_title">恢復購買</string>
-    <string name="premium_restore_body">已購買進階功能時，請在這支手機上開啟購買憑證郵件，點選「在 Vesqen 中解鎖」。無法開啟連結時，可以輸入郵件中的備用啟用碼。</string>
+    <string name="premium_restore_body">已購買進階功能時，請在這支手機上開啟購買憑證郵件，輕觸「在 Vesqen 中解鎖」。無法開啟連結時，可以輸入郵件中的備用啟用碼。</string>
     <string name="premium_restore_enter">輸入啟用碼</string>
     <string name="premium_unlock">解鎖</string>
     <string name="premium_manage_title">購買管理</string>

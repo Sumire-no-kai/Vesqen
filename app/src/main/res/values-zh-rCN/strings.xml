@@ -1106,12 +1106,12 @@
     <string name="premium_unlocked_one_left">这笔购买近一年还能激活 1 次。</string>
     <string name="premium_unlocked_none_left">这笔购买近一年的激活次数已用完。以后更换手机或重新安装时，发送邮件至 vesqen@sumirenokai.com 即可免费恢复，无需重新购买。</string>
     <string name="premium_steps_title">购买和解锁步骤</string>
-    <string name="premium_step_pay">点“购买高级功能”，在 Vesqen 官网的购买页付款。购买凭证邮件会发到付款时填写的邮箱。</string>
-    <string name="premium_step_done">付款后请停留在页面上，直到显示付款完成页。在这台手机上付款时，点完成页上的“在 Vesqen 中解锁”；在电脑上付款时，用这台手机的相机扫描完成页上的二维码。</string>
-    <string name="premium_step_confirm">Vesqen 打开后，点“确认解锁”。解锁时需要联网。</string>
+    <string name="premium_step_pay">轻触“购买高级功能”，在 Vesqen 官网的购买页付款。购买凭证邮件会发到付款时填写的邮箱。</string>
+    <string name="premium_step_done">付款后请停留在页面上，直到显示付款完成页。在这台手机上付款时，轻触完成页上的“在 Vesqen 中解锁”；在电脑上付款时，用这台手机的相机扫描完成页上的二维码。</string>
+    <string name="premium_step_confirm">Vesqen 打开后，轻触“确认解锁”。解锁时需要联网。</string>
     <string name="premium_steps_note">没有显示付款完成页时，可以用购买凭证邮件中的链接或备用激活码解锁，见下方“恢复购买”。</string>
     <string name="premium_restore_title">恢复购买</string>
-    <string name="premium_restore_body">已购买高级功能时，请在这台手机上打开购买凭证邮件，点“在 Vesqen 中解锁”。无法打开链接时，可以输入邮件中的备用激活码。</string>
+    <string name="premium_restore_body">已购买高级功能时，请在这台手机上打开购买凭证邮件，轻触“在 Vesqen 中解锁”。无法打开链接时，可以输入邮件中的备用激活码。</string>
     <string name="premium_restore_enter">输入激活码</string>
     <string name="premium_unlock">解锁</string>
     <string name="premium_manage_title">购买管理</string>
