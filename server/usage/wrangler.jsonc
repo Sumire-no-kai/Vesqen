@@ -35,12 +35,13 @@
     // Secrets: STRIPE_WEBHOOK_SECRET, CODE_KEY (32 random bytes in standard base64),
     // STRIPE_SECRET_KEY (restricted: read Checkout Sessions, PaymentIntents and Payment Methods,
     // and create refunds). Set them per environment. The Payment Link must have quantity fixed at 1.
+    // Pause new checkouts independently of fulfillment and existing installations.
+    "SALES_OPEN": "closed",
     "ACTIVATION_INGEST": "closed",
     "ACTIVATION_ORIGIN": "https://vesqen.sumirenokai.com",
     "STRIPE_MODE": "live",
     "STRIPE_PAYMENT_LINK": "",
-    "STRIPE_PAYMENT_LINK_URL": "",
-    "SALES_UNAVAILABLE_URL": ""
+    "STRIPE_PAYMENT_LINK_URL": ""
   },
   "triggers": { "crons": ["0 * * * *"] }
 }

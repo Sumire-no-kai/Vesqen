@@ -20,7 +20,8 @@ export function purchaseStatusSql(column, value) {
   if (!Object.hasOwn(columns, column)) throw new Error('Invalid purchase selector.');
   return `SELECT p.id AS purchase_id,p.checkout_session,p.payment_intent,p.created_at AS purchased_at,
     p.revoked_at AS purchase_revoked_at,p.revoke_reason,p.code_generation,p.activation_count_from,
-    p.region_refund_submitted_at,a.id AS license_id,a.created_at AS activated_at,a.revoked_at AS license_revoked_at,
+    p.region_refund_submitted_at,a.id AS license_id,a.created_at AS reserved_at,
+    CASE WHEN a.signed_license IS NOT NULL THEN a.created_at END AS activated_at,a.revoked_at AS license_revoked_at,
     a.signed_license IS NOT NULL AS license_issued
     FROM purchases p LEFT JOIN activations a ON p.id=a.purchase_id
     WHERE p.${column}=${quoted(value, columns[column])} ORDER BY a.created_at,a.id;`;
