@@ -1088,7 +1088,7 @@
     <string name="premium_activation_replace">コードを変更</string>
     <string name="premium_activation_connection">ロック解除にはインターネット接続が必要です。</string>
     <string name="premium_activation_in_progress">ロックを解除しています…</string>
-    <string name="premium_activation_other_installation">このライセンスは別のインストールに紐付いています。このスマートフォンで購入を復元してください。</string>
+    <string name="premium_activation_other_installation">既存のライセンスは以前のインストールに紐付いています。このスマートフォンで購入を復元してください。</string>
     <string name="premium_activation_limit">この購入の直近 1 年間の有効化回数が上限に達しました。再購入の必要はありません。vesqen@sumirenokai.com までメールでご連絡いただければ、無料で復元します。</string>
     <string name="premium_activation_rate_limited">有効化のリクエストが集中しています。しばらくしてから、もう一度お試しください。</string>
     <string name="premium_activation_paused">有効化サービスを一時停止しています。時間をおいて、もう一度お試しください。</string>
@@ -1099,8 +1099,8 @@
     <string name="premium_buy">Pro 機能を購入</string>
     <string name="premium_buy_note">ブラウザで Vesqen ウェブサイトの購入ページを開きます。</string>
     <string name="premium_link_title">このスマートフォンで Pro 機能のロックを解除</string>
-    <string name="premium_link_body">確認すると、Vesqen はインターネットに接続して購入を確認し、このスマートフォン用のライセンスを発行します。発行に成功した場合はこの購入の有効化 1 回として数え、失敗した場合は数えません。</string>
-    <string name="premium_link_body_replace">このスマートフォンでは Pro 機能のロックが解除されています。確認すると、リンクの購入に切り替えます。発行に成功した場合はその購入の有効化 1 回として数え、失敗した場合は数えません。</string>
+    <string name="premium_link_body">確認すると、Vesqen はインターネットに接続して購入を確認し、このスマートフォン用のライセンスを発行します。発行に成功すると、有効化 1 回として数えます。</string>
+    <string name="premium_link_body_replace">このスマートフォンでは Pro 機能のロックが解除されています。確認すると、リンクの購入に切り替えます。発行に成功すると、その購入の有効化 1 回として数えます。</string>
     <string name="premium_link_confirm">確認してロック解除</string>
     <string name="premium_link_already">このスマートフォンはこの購入でロック解除済みです。確認は不要です。</string>
     <string name="premium_unlocked_one_left">この購入は直近 1 年間であと 1 回有効化できます。</string>
@@ -1111,11 +1111,11 @@
     <string name="premium_step_confirm">Vesqen が開いたら、「確認してロック解除」をタップします。ロック解除にはインターネット接続が必要です。</string>
     <string name="premium_steps_note">支払い完了ページが表示されなかった場合は、購入確認メールのリンクまたは予備のアクティベーションコードでロック解除できます。下の「購入を復元」をご覧ください。</string>
     <string name="premium_restore_title">購入を復元</string>
-    <string name="premium_restore_body">Pro 機能を購入済みの場合は、このスマートフォンで購入確認メールを開き、「Vesqen でロック解除」をタップしてください。リンクを開けない場合は、メールに記載の予備のアクティベーションコードを入力できます。</string>
+    <string name="premium_restore_body">このスマートフォンで購入確認メールを開き、「Vesqen でロック解除」をタップしてください。リンクを開けない場合は、メールに記載の予備のアクティベーションコードを入力してください。</string>
     <string name="premium_restore_enter">アクティベーションコードを入力</string>
     <string name="premium_unlock">ロック解除</string>
     <string name="premium_manage_title">購入の管理</string>
-    <string name="premium_manage_body">購入確認メールには、有効化リンクと予備のアクティベーションコードが記載されています。機種変更や Vesqen の再インストールの際に、購入の復元に使用します。</string>
+    <string name="premium_manage_body">Vesqen の再インストールや機種変更の後は、購入確認メールの有効化リンクまたは予備のアクティベーションコードで購入を復元できます。</string>
     <string name="premium_manage_show_code">アクティベーションコードを表示</string>
     <string name="premium_open">Pro 機能を見る</string>
     <string name="player_trial_ended_body">%1$s\n\nPro 機能を確認するか、システム出力に切り替えてください。</string>

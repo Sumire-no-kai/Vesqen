@@ -1088,7 +1088,7 @@
     <string name="premium_activation_replace">更換啟用碼</string>
     <string name="premium_activation_connection">解鎖時需要連線。</string>
     <string name="premium_activation_in_progress">正在解鎖…</string>
-    <string name="premium_activation_other_installation">此授權屬於其他安裝，需要在這支手機上恢復購買。</string>
+    <string name="premium_activation_other_installation">原有的授權屬於先前的安裝，請在這支手機上恢復購買。</string>
     <string name="premium_activation_limit">這筆購買近一年的啟用次數已用完，無需重新購買。請寄電子郵件至 vesqen@sumirenokai.com，我們會免費為你恢復。</string>
     <string name="premium_activation_rate_limited">啟用請求過於頻繁。請稍後重試。</string>
     <string name="premium_activation_paused">啟用服務已暫停。請稍後重試。</string>
@@ -1099,8 +1099,8 @@
     <string name="premium_buy">購買進階功能</string>
     <string name="premium_buy_note">將在瀏覽器中開啟 Vesqen 官網的購買頁面。</string>
     <string name="premium_link_title">在這支手機上解鎖進階功能</string>
-    <string name="premium_link_body">確認後，Vesqen 會連線核對這筆購買，為這支手機簽發授權。簽發成功計為這筆購買的一次啟用，未成功不計。</string>
-    <string name="premium_link_body_replace">這支手機已解鎖進階功能。確認後將改用連結中的這筆購買，簽發成功計為這筆購買的一次啟用，未成功不計。</string>
+    <string name="premium_link_body">確認後，Vesqen 會連線核對這筆購買，為這支手機簽發授權。簽發成功後計為一次啟用。</string>
+    <string name="premium_link_body_replace">這支手機已解鎖進階功能。確認後將改用連結中的這筆購買，簽發成功後計為這筆購買的一次啟用。</string>
     <string name="premium_link_confirm">確認解鎖</string>
     <string name="premium_link_already">這支手機已用這筆購買解鎖進階功能，無需再次確認。</string>
     <string name="premium_unlocked_one_left">這筆購買近一年還能啟用 1 次。</string>
@@ -1111,11 +1111,11 @@
     <string name="premium_step_confirm">Vesqen 開啟後，輕觸「確認解鎖」。解鎖時需要連線。</string>
     <string name="premium_steps_note">沒有顯示付款完成頁面時，可以使用購買憑證郵件中的連結或備用啟用碼解鎖，請見下方的「恢復購買」。</string>
     <string name="premium_restore_title">恢復購買</string>
-    <string name="premium_restore_body">已購買進階功能時，請在這支手機上開啟購買憑證郵件，輕觸「在 Vesqen 中解鎖」。無法開啟連結時，可以輸入郵件中的備用啟用碼。</string>
+    <string name="premium_restore_body">在這支手機上開啟購買憑證郵件，輕觸「在 Vesqen 中解鎖」。如連結無法開啟，請輸入郵件中的備用啟用碼。</string>
     <string name="premium_restore_enter">輸入啟用碼</string>
     <string name="premium_unlock">解鎖</string>
     <string name="premium_manage_title">購買管理</string>
-    <string name="premium_manage_body">購買憑證郵件中有啟用連結和備用啟用碼。更換手機或重新安裝 Vesqen 時，用它們恢復購買。</string>
+    <string name="premium_manage_body">重新安裝 Vesqen 或更換手機後，可以用購買憑證郵件中的啟用連結或備用啟用碼恢復購買。</string>
     <string name="premium_manage_show_code">查看啟用碼</string>
     <string name="premium_open">查看進階功能</string>
     <string name="player_trial_ended_body">%1$s\n\n可查看進階功能或改用系統輸出。</string>

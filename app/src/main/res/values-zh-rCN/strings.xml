@@ -1088,7 +1088,7 @@
     <string name="premium_activation_replace">替换激活码</string>
     <string name="premium_activation_connection">解锁时需要联网。</string>
     <string name="premium_activation_in_progress">正在解锁…</string>
-    <string name="premium_activation_other_installation">此许可证属于另一次安装，需要在这台手机上恢复购买。</string>
+    <string name="premium_activation_other_installation">原有的许可证属于之前的安装，请在这台手机上恢复购买。</string>
     <string name="premium_activation_limit">这笔购买近一年的激活次数已用完，无需重新购买。请发送邮件至 vesqen@sumirenokai.com，我们会免费为你恢复。</string>
     <string name="premium_activation_rate_limited">激活请求过于频繁。请稍后重试。</string>
     <string name="premium_activation_paused">激活服务已暂停。请稍后重试。</string>
@@ -1099,8 +1099,8 @@
     <string name="premium_buy">购买高级功能</string>
     <string name="premium_buy_note">将在浏览器中打开 Vesqen 官网的购买页。</string>
     <string name="premium_link_title">在这台手机上解锁高级功能</string>
-    <string name="premium_link_body">确认后，Vesqen 会联网核对这笔购买，为这台手机签发许可证。签发成功计为这笔购买的一次激活，未成功不计。</string>
-    <string name="premium_link_body_replace">这台手机已解锁高级功能。确认后将改用链接中的这笔购买，签发成功计为这笔购买的一次激活，未成功不计。</string>
+    <string name="premium_link_body">确认后，Vesqen 会联网核对这笔购买，为这台手机签发许可证。签发成功后计为一次激活。</string>
+    <string name="premium_link_body_replace">这台手机已解锁高级功能。确认后将改用链接中的这笔购买，签发成功后计为这笔购买的一次激活。</string>
     <string name="premium_link_confirm">确认解锁</string>
     <string name="premium_link_already">这台手机已用这笔购买解锁高级功能，无需再次确认。</string>
     <string name="premium_unlocked_one_left">这笔购买近一年还能激活 1 次。</string>
@@ -1111,11 +1111,11 @@
     <string name="premium_step_confirm">Vesqen 打开后，轻触“确认解锁”。解锁时需要联网。</string>
     <string name="premium_steps_note">没有显示付款完成页时，可以用购买凭证邮件中的链接或备用激活码解锁，见下方“恢复购买”。</string>
     <string name="premium_restore_title">恢复购买</string>
-    <string name="premium_restore_body">已购买高级功能时，请在这台手机上打开购买凭证邮件，轻触“在 Vesqen 中解锁”。无法打开链接时，可以输入邮件中的备用激活码。</string>
+    <string name="premium_restore_body">在这台手机上打开购买凭证邮件，轻触“在 Vesqen 中解锁”。如链接无法打开，请输入邮件中的备用激活码。</string>
     <string name="premium_restore_enter">输入激活码</string>
     <string name="premium_unlock">解锁</string>
     <string name="premium_manage_title">购买管理</string>
-    <string name="premium_manage_body">购买凭证邮件中有激活链接和备用激活码。更换手机或重新安装 Vesqen 时，用它们恢复购买。</string>
+    <string name="premium_manage_body">重新安装 Vesqen 或更换手机后，可以用购买凭证邮件中的激活链接或备用激活码恢复购买。</string>
     <string name="premium_manage_show_code">查看激活码</string>
     <string name="premium_open">查看高级功能</string>
     <string name="player_trial_ended_body">%1$s\n\n可查看高级功能或改用系统输出。</string>
