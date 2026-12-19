@@ -41,7 +41,7 @@
         <item quantity="other">GitHub 版のスキャンで見つかった %1$d 曲は、このバージョンでは開けません。曲のあるフォルダを追加すると元に戻ります。</item>
     </plurals>
     <string name="no_local_music">音楽が見つかりません</string>
-    <string name="no_local_music_body">このスマートフォンに音楽ファイルが見つかりませんでした。音楽フォルダを追加するか、音楽をスマートフォンにコピーしてからもう一度スキャンしてください。</string>
+    <string name="no_local_music_body">端末内の音楽が見つかりませんでした。音楽フォルダを追加するか、音楽をスマートフォンにコピーしてからもう一度スキャンしてください。</string>
     <string name="library_no_access_title">まだ音楽がありません</string>
     <string name="library_no_access_body">端末内の音楽へのアクセスを Vesqen に許可するか、音楽フォルダを追加してください。</string>
     <string name="rescan_library">ライブラリを再スキャン</string>
@@ -78,7 +78,7 @@
     <string name="settings_strict_usb_available">%1$s は厳格出力に対応しています。</string>
     <string name="settings_strict_usb_applying">%1$s の厳格出力を準備中…</string>
     <string name="settings_strict_usb_active">%1$s で有効：%2$s。Android から取得した情報に基づく状態で、外部検証は行っていません。</string>
-    <string name="settings_strict_usb_active_direct">%1$s で有効：%2$s。Vesqen によるデバイスの設定と読み戻しに基づく状態で、外部検証は行っていません。音量バーと音量ボタンは %1$s のハードウェア音量を調整します。スマートフォンのメディア音量はこの出力には反映されません。</string>
+    <string name="settings_strict_usb_active_direct">%1$s で有効：%2$s。Vesqen によるデバイスの設定と読み戻しに基づく状態で、外部検証は行っていません。音量バーと音量ボタンで %1$s のハードウェア音量を調整します。システムのメディア音量はこの出力に影響しません。</string>
     <string name="usb_volume_label">DAC の音量</string>
     <string name="usb_volume_state">%1$s デシベル</string>
     <string name="screen_off_keep_alive_title">画面オフ中も再生を続ける</string>
@@ -177,7 +177,7 @@
     <string name="settings_full_scan_permission_off">すべてのファイルへのアクセスがオフになっています。再び許可するまで、このスキャンで見つかった曲は表示されません。</string>
     <string name="settings_full_scan_storage_permission_off">ストレージへのアクセスがオフになっています。再び許可するまで、このスキャンで見つかった曲は表示されません。</string>
     <string name="settings_full_scan_allow_again">再度許可する</string>
-    <string name="settings_full_scan_unavailable">このスマートフォンの Android では、ストレージ全体をスキャンできません。「音楽フォルダを追加」をご利用ください。</string>
+    <string name="settings_full_scan_unavailable">このバージョンの Android は、ストレージ全体のスキャンに対応していません。「音楽フォルダを追加」をご利用ください。</string>
     <string name="settings_full_scan_not_allowed">すべてのファイルへのアクセスが許可されなかったため、オフのままです。</string>
     <string name="settings_full_scan_storage_not_allowed">ストレージへのアクセスが許可されなかったため、オフのままです。</string>
     <string name="settings_full_scan_revoke">システム設定で権限を取り消す</string>
@@ -190,7 +190,7 @@
     <string name="full_scan_turn_off">オフにする</string>
     <string name="full_scan_settings_unavailable">システム設定を開けませんでした。</string>
     <string name="settings_artist_split">アーティストの分割</string>
-    <string name="settings_artist_split_body">「アーティスト」ページで、連名のアーティストを分けて表示します。音楽ファイルは変更しません。</string>
+    <string name="settings_artist_split_body">同じタグに含まれる複数のアーティストを、「アーティスト」ページで分けて表示します。音楽ファイルは変更しません。</string>
     <string name="settings_artist_separators">区切り文字</string>
     <string name="settings_artist_separators_body">スペースで区切って入力します。英字を含む区切り文字（feat. など）は、前後にスペースがある場合にのみ分割します。</string>
     <string name="settings_artist_kept_names">分割しない名前</string>
@@ -210,12 +210,12 @@
     <string name="usage_continue">続ける</string>
     <string name="usage_accept">送信する</string>
     <string name="usage_decline">送信しない</string>
-    <string name="usage_storage_unavailable">現在、この設定を保存できません。</string>
+    <string name="usage_storage_unavailable">現在、利用統計の設定を保存できません。しばらくしてからもう一度お試しください。</string>
     <string name="usage_paused">Vesqen の利用統計サービスは現在一時停止中のため、統計は送信されません。利用統計の設定は変更されません。サービスの状態は次の日次送信の前に確認するため、サービス再開後もこの表示が最大 1 日残ることがあります。</string>
     <string name="report_title">デバイスレポートを書き出す</string>
     <string name="report_intro">機種ごとの問題を調べるためのレポートです。含める項目を選び、送信前に内容をすべて確認できます。</string>
     <string name="report_basic">基本情報</string>
-    <string name="report_basic_body">アプリのバージョン、機種、Android のバージョン、システムのビルド番号。必ず含まれます。</string>
+    <string name="report_basic_body">レポートには、アプリのバージョン、機種、Android のバージョン、システムのビルド番号が必ず含まれます。</string>
     <string name="report_audio">オーディオ出力の対応状況</string>
     <string name="report_audio_body">出力デバイスの種類、対応形式、bit-perfect への対応</string>
     <string name="report_chain">現在の再生経路の詳細</string>
@@ -245,8 +245,8 @@
     <string name="report_receipt_note">サーバーには 7 日間保存されます。それより前に削除をご希望の場合は、受付番号を vesqen@sumirenokai.com までお送りください。</string>
     <string name="report_failure_generation">レポートを作成できませんでした。</string>
     <string name="report_failure_share">共有先の選択画面を開けませんでした。</string>
-    <string name="report_failure_no_app">このスマートフォンには、レポートを受け取れるアプリがありません。</string>
-    <string name="report_failure_not_configured">このバージョンではレポートをアップロードできません。</string>
+    <string name="report_failure_no_app">レポートを受け取れるアプリが見つかりません。端末の共有アプリまたはメールアプリを確認してください。</string>
+    <string name="report_failure_not_configured">このバージョンではレポートをアップロードできません。「共有」または「メール」をご利用ください。</string>
     <string name="report_failure_upload">アップロードに失敗しました。後でもう一度試すか、共有またはメールで送ってください。</string>
     <string name="report_failure_upload_paused">アップロードは現在一時停止中です。代わりに共有またはメールで送れます。</string>
     <string name="report_failure_upload_unavailable">現在、アップロードを利用できません。しばらくしてからもう一度試すか、共有またはメールで送信してください。</string>
@@ -303,7 +303,7 @@
     <string name="about_feedback">ご意見・ご要望</string>
     <string name="about_support">開発を支援</string>
     <string name="support_prompt_title">Vesqen の開発を支援</string>
-    <string name="support_prompt_body">Vesqen 1.x は無料で、広告もありません。Vesqen がお役に立っている場合は、Buy Me a Coffee でご支援いただけます。ご支援は次の開発に充てます。\n\n• 独自の USB 出力エンジン：公式の bit-perfect 経路がないスマートフォンでも、音声をそのまま USB DAC に送れるようにします。\n• より多くのスマートフォンと DAC への低レベルの対応：テスト用の機器を購入し、1 台ずつテストして修正します。\n\nご支援は任意で、どの機能もロック解除されません。</string>
+    <string name="support_prompt_body">Vesqen 1.x は無料で、広告もありません。Buy Me a Coffee で Vesqen を任意で支援できます。ご支援は USB 出力エンジンの開発、テスト機器の購入、互換性テストに充てます。支援によって追加機能がロック解除されることはありません。</string>
     <string name="support_prompt_support">支援する</string>
     <string name="support_prompt_later">後で</string>
     <string name="support_prompt_never">今後表示しない</string>
@@ -356,8 +356,8 @@
     <string name="remaining_time">残り時間</string>
     <string name="queue">キュー</string>
     <string name="queue_position">%2$d 曲中 %1$d 曲目</string>
-    <string name="chain_empty_title">再生経路がここに表示されます</string>
-    <string name="chain_empty_body">ライブラリから曲を再生してからここに戻ると、各ステップを確認できます。</string>
+    <string name="chain_empty_title">再生経路はまだありません</string>
+    <string name="chain_empty_body">ライブラリから再生を始めてからこのページに戻ると、音声形式、デコーダー、出力先を確認できます。</string>
     <string name="chain_system_mixed_title">Android が管理する再生</string>
     <string name="chain_system_mixed_body">Vesqen は Android の通常の再生経路を使っています。Android 側でミキシング、リサンプリングなどの処理が行われることがあります。</string>
     <string name="chain_strict_available_title">対応する厳格出力が見つかりました</string>
@@ -410,7 +410,7 @@
     <string name="library_all_albums">すべてのアルバム</string>
     <string name="create_playlist">プレイリストを作成</string>
     <string name="no_playlists_title">プレイリストはまだありません</string>
-    <string name="no_playlists_body">プレイリストを作ると、ライブラリの曲をまとめられます。</string>
+    <string name="no_playlists_body">プレイリストを作成したら、「曲の詳細」から曲を追加できます。</string>
     <string name="empty_playlist_body">このプレイリストは空です。曲の詳細から追加できます。</string>
     <string name="playlist_name">プレイリスト名</string>
     <string name="playlist_name_taken">同じ名前のプレイリストがすでにあります。</string>
@@ -1013,7 +1013,7 @@
     <string name="bluetooth_ldac_adaptive_or_990">自動調整または 990 kbps</string>
     <string name="bluetooth_codec_unnamed">名前のないコーデック</string>
     <string name="chain_segment_bluetooth_reported">Android が報告したコーデック：%1$s。コーデックによって、非可逆の場合と、可逆かどうか判別できない場合があります。</string>
-    <string name="chain_segment_bluetooth_reconnect">ヘッドホンを接続し直すと、Android が報告するコーデックがここに表示されます。</string>
+    <string name="chain_segment_bluetooth_reconnect">Android が Bluetooth コーデックを報告していません。ヘッドホンを接続し直してから確認してください。</string>
     <string name="chain_segment_bluetooth_nominally_lossless">仕様上はロスレスに対応していますが、電波状況が悪い場合は非可逆圧縮に切り替わります。現在の動作モードは Vesqen では確認できません。</string>
     <string name="chain_source_android_bluetooth_codec_report">Android の Bluetooth コーデック情報</string>
     <string name="chain_method_ldac_nominal_bitrate">Android が報告した LDAC 音質設定に基づく公称ビットレートの上限</string>
@@ -1179,7 +1179,7 @@
     <string name="usb_failure_direct_unknown">USB 出力を安全に設定できませんでした。失敗した段階は特定できていません。</string>
     <string name="chain_usb_continuity">失敗パケット：%1$s · 欠落フレーム：%2$s</string>
     <string name="usb_fixed_volume_pending">再生する前に固定音量出力の注意事項を確認してください。</string>
-    <string name="settings_strict_usb_active_direct_fixed">%1$s で有効：%2$s。Vesqen の設定とデバイスの読み戻しに基づく状態で、外部検証は行っていません。DAC に送る音声の音量は Vesqen では下げません。音量は DAC またはアンプで調整してください。スマートフォンの音量操作ではこの出力を下げられません。</string>
+    <string name="settings_strict_usb_active_direct_fixed">%1$s で有効：%2$s。Vesqen の設定とデバイスの読み戻しに基づく状態で、外部検証は行っていません。スマートフォンではこの出力の音量を下げられません。音量は DAC またはアンプで下げてください。</string>
     <string name="folder_scope_single">このフォルダのみ</string>
     <string name="folder_scope_label">再生範囲：%1$s</string>
     <string name="folder_scope_continuous">フォルダを続けて再生</string>
