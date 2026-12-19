@@ -707,7 +707,11 @@ internal class UsbOutputCoordinator(
         }
     }
 
-    override fun onPlayerError(error: PlaybackException) = retainStoppedDeviceUntilPauseDeadline()
+    override fun onPlayerError(error: PlaybackException) {
+        retainStoppedDeviceUntilPauseDeadline()
+        // An error can arrive before IDLE while playWhenReady is still true.
+        suspendActiveOfficialOutput()
+    }
 
     private fun retainStoppedDeviceUntilPauseDeadline() {
         if (!closed && !returning && !recovering && !interrupted && !rebuildingDirectPlayer && directRoute?.streaming == true) {
@@ -1455,7 +1459,7 @@ internal class UsbOutputCoordinator(
     }
 
     private fun canPlayOfficialOutput(player: ExoPlayer): Boolean =
-        player.playWhenReady && !focusSuppressed &&
+        player.playWhenReady && !focusSuppressed && player.playerError == null &&
             player.playbackState != Player.STATE_IDLE && player.playbackState != Player.STATE_ENDED
 
     private fun scheduleRouteVerificationTimeout(track: AudioTrack) {
