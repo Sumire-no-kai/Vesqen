@@ -15,9 +15,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -62,6 +59,7 @@ import io.github.sumirenokai.vesqen.lyrics.TrackLyrics
 import io.github.sumirenokai.vesqen.library.LibraryPlaylist
 import io.github.sumirenokai.vesqen.ui.formatDuration
 import io.github.sumirenokai.vesqen.ui.theme.LocalVesqenColors
+import io.github.sumirenokai.vesqen.ui.theme.VesqenIcons
 import io.github.sumirenokai.vesqen.ui.theme.VesqenSpacing
 import io.github.sumirenokai.vesqen.ui.theme.serif
 
@@ -131,7 +129,7 @@ fun TrackDetailsSheet(
                 }
                 IconButton(onClick = onDismiss, modifier = Modifier.size(48.dp)) {
                     Icon(
-                        imageVector = Icons.Filled.Close,
+                        imageVector = VesqenIcons.Close,
                         contentDescription = stringResource(R.string.close),
                     )
                 }
@@ -392,7 +390,7 @@ private fun FullInfoSection(track: AudioTrack, load: suspend (AudioTrack) -> Tra
                     style = MaterialTheme.typography.bodyLarge,
                     modifier = Modifier.weight(1f),
                 )
-                Icon(Icons.Filled.KeyboardArrowDown, null, Modifier.graphicsLayer { rotationZ = turn })
+                Icon(VesqenIcons.ChevronDown, null, Modifier.graphicsLayer { rotationZ = turn })
             }
         }
         if (expanded) {

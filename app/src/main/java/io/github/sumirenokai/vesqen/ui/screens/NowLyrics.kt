@@ -35,8 +35,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ButtonDefaults
@@ -102,6 +100,7 @@ import io.github.sumirenokai.vesqen.lyrics.lyricsKey
 import io.github.sumirenokai.vesqen.ui.formatDuration
 import io.github.sumirenokai.vesqen.ui.theme.LocalVesqenColors
 import io.github.sumirenokai.vesqen.ui.theme.VesqenDataStyle
+import io.github.sumirenokai.vesqen.ui.theme.VesqenIcons
 import io.github.sumirenokai.vesqen.ui.theme.VesqenMotionPolicy
 import io.github.sumirenokai.vesqen.ui.theme.VesqenSpacing
 import kotlinx.coroutines.channels.Channel
@@ -341,7 +340,7 @@ private fun SyncedLyrics(
                 },
                 modifier = Modifier.align(Alignment.CenterEnd).size(48.dp).testTag("vesqen.now.lyrics.seek"),
             ) {
-                Icon(Icons.Filled.PlayArrow, stringResource(R.string.lyrics_play_from_line))
+                Icon(VesqenIcons.Play, stringResource(R.string.lyrics_play_from_line))
             }
         }
     }

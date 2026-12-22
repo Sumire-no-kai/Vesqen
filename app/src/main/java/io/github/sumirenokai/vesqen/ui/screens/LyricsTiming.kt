@@ -10,8 +10,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -45,6 +43,7 @@ import io.github.sumirenokai.vesqen.lyrics.LyricsAdjustmentResult
 import io.github.sumirenokai.vesqen.lyrics.TrackLyrics
 import io.github.sumirenokai.vesqen.ui.components.EqualButtons
 import io.github.sumirenokai.vesqen.ui.theme.LocalVesqenColors
+import io.github.sumirenokai.vesqen.ui.theme.VesqenIcons
 import io.github.sumirenokai.vesqen.ui.theme.VesqenSpacing
 import kotlinx.coroutines.channels.Channel
 import kotlin.math.abs
@@ -152,7 +151,7 @@ internal fun LyricsTimingControls(timing: LyricsTiming, modifier: Modifier = Mod
                 modifier = Modifier.heightIn(min = 48.dp).testTag("vesqen.now.lyrics-timing.reset"),
             ) { Text(stringResource(R.string.lyrics_timing_reset)) }
             IconButton(onClick = timing.onClose, modifier = Modifier.size(48.dp).testTag("vesqen.now.lyrics-timing.close")) {
-                Icon(Icons.Filled.Close, stringResource(R.string.close))
+                Icon(VesqenIcons.Close, stringResource(R.string.close))
             }
         }
         timing.failure?.let { failure ->
