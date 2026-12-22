@@ -295,8 +295,9 @@ internal fun SleepTimerSheet(
                                 }
                             }
                         },
-                        // Past its time, a countdown already waits for this track to end.
-                        enabled = enabled && !(countingDown && timer.waitingForTrackEnd),
+                        // Without a countdown this only stores a preference and needs no service. Past its
+                        // time, a countdown already waits for this track to end.
+                        enabled = !busy && (!countingDown || (enabled && !timer.waitingForTrackEnd)),
                         modifier = Modifier.testTag("vesqen.sleep-timer.finish-track"),
                     )
                 }

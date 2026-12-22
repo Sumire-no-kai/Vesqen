@@ -140,6 +140,8 @@ class SleepTimerSheetUiTest {
         show()
         node("needs-playback").assertExists()
         node("30").assertIsNotEnabled()
+        // A stored preference; it does not wait for the service.
+        node("finish-track").assertIsEnabled()
         compose.runOnIdle { snapshot = playing() }
         node("30").assertIsEnabled()
         compose.onAllNodesWithTag("vesqen.sleep-timer.needs-playback").assertCountEquals(0)
