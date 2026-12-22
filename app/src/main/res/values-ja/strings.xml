@@ -1173,6 +1173,16 @@
     <string name="lyrics_show">歌詞を表示</string>
     <string name="lyrics_show_cover">アートワークを表示</string>
     <string name="lyrics_import">歌詞をインポート</string>
+    <string name="lyrics_timing_adjust">歌詞のタイミングを調整</string>
+    <string name="lyrics_timing">歌詞のタイミング</string>
+    <string name="lyrics_timing_advance">0.5 秒早く</string>
+    <string name="lyrics_timing_delay">0.5 秒遅く</string>
+    <string name="lyrics_timing_reset">元に戻す</string>
+    <string name="lyrics_timing_earlier">現在：%1$s 秒早く表示</string>
+    <string name="lyrics_timing_later">現在：%1$s 秒遅く表示</string>
+    <string name="lyrics_timing_none">現在：調整なし</string>
+    <string name="lyrics_timing_failed">調整を保存できませんでした。もう一度お試しください。</string>
+    <string name="lyrics_timing_changed">歌詞が変更されました。確認してから、もう一度調整してください。</string>
     <string name="lyrics_remove">歌詞を削除</string>
     <string name="lyrics_remove_confirm_title">インポートした歌詞を削除しますか？</string>
     <string name="lyrics_remove_confirm_body">Vesqen が保存している歌詞のコピーを削除します。インポート元のファイルには影響しません。</string>

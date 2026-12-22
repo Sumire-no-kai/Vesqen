@@ -121,6 +121,8 @@ import io.github.sumirenokai.vesqen.R
 import io.github.sumirenokai.vesqen.library.AudioTrack
 import io.github.sumirenokai.vesqen.library.DSD_CODEC_LABEL
 import io.github.sumirenokai.vesqen.library.dsdRateLabel
+import io.github.sumirenokai.vesqen.lyrics.LyricsAdjustmentAction
+import io.github.sumirenokai.vesqen.lyrics.LyricsAdjustmentResult
 import io.github.sumirenokai.vesqen.lyrics.TrackLyrics
 import io.github.sumirenokai.vesqen.playback.PlaybackOrderMode
 import io.github.sumirenokai.vesqen.playback.DirectUsbVolume
@@ -349,6 +351,8 @@ fun NowScreen(
     onImportLyrics: (AudioTrack) -> Unit = {},
     onRemoveLyrics: (Long) -> Unit = {},
     sleepTimerActions: SleepTimerActions = SleepTimerActions(),
+    adjustLyricsTime: suspend (AudioTrack, TrackLyrics.Found, LyricsAdjustmentAction) -> LyricsAdjustmentResult =
+        { _, _, _ -> LyricsAdjustmentResult.UNAVAILABLE },
     playbackPosition: State<Long>? = null,
 ) {
     if (!snapshot.hasActiveTrack) {
@@ -368,6 +372,7 @@ fun NowScreen(
     var showOutputMode by rememberSaveable { mutableStateOf(false) }
     var showSleepTimer by rememberSaveable { mutableStateOf(false) }
     var notesOpen by rememberSaveable { mutableStateOf(false) }
+    var lyricsTimingOpen by rememberSaveable { mutableStateOf(false) }
     // The track the remove confirmation was opened for; playback may move on while it is open.
     var removeLyricsTrackId by rememberSaveable { mutableStateOf<Long?>(null) }
     // Read only while the lyrics or the track details show them (owner decision 12).
@@ -418,8 +423,25 @@ fun NowScreen(
     LaunchedEffect(currentTrack?.id) {
         if (removeLyricsTrackId != currentTrack?.id) removeLyricsTrackId = null
     }
-    BackHandler(enabled = showDetails || notesOpen) {
-        if (showDetails) showDetails = false else notesOpen = false
+    val canAdjustLyrics = lyrics.shown && trackLyrics.withTimes() != null
+    val lyricsTiming = rememberLyricsTiming(
+        open = lyricsTimingOpen && lyrics.shown && !notesOpen,
+        track = currentTrack,
+        lyrics = trackLyrics,
+        adjust = adjustLyricsTime,
+        onClose = { lyricsTimingOpen = false },
+    )
+    // The controls follow the listener to the next track, but not to the cover, to the open notes or to
+    // lyrics without times: there they would come back later without being asked for.
+    LaunchedEffect(lyrics.shown, notesOpen, trackLyrics) {
+        if (!lyrics.shown || notesOpen || (trackLyrics != null && !canAdjustLyrics)) lyricsTimingOpen = false
+    }
+    BackHandler(enabled = showDetails || notesOpen || lyricsTiming != null) {
+        when {
+            showDetails -> showDetails = false
+            notesOpen -> notesOpen = false
+            else -> lyricsTimingOpen = false
+        }
     }
 
     val dark = MaterialTheme.colorScheme.background.luminance() < .5f
@@ -451,6 +473,8 @@ fun NowScreen(
         onToggleLyrics = onToggleLyrics,
         onImportLyrics = currentTrack?.let { track -> { onImportLyrics(track) } },
         onRemoveLyrics = currentTrack?.takeIf { hasImportedLyrics }?.let { track -> { removeLyricsTrackId = track.id } },
+        onOpenLyricsTiming = if (canAdjustLyrics) ({ notesOpen = false; lyricsTimingOpen = true }) else null,
+        lyricsTiming = lyricsTiming,
     )
 
     Surface(
@@ -611,6 +635,9 @@ private class NowActions(
     val onImportLyrics: (() -> Unit)?,
     /** Only for lyrics the listener imported; it asks first. */
     val onRemoveLyrics: (() -> Unit)?,
+    /** Only while lyrics with times are shown (#324). */
+    val onOpenLyricsTiming: (() -> Unit)?,
+    val lyricsTiming: LyricsTiming?,
 )
 
 @Composable
@@ -681,6 +708,7 @@ private fun NowPortraitPage(
                             onImportLyrics = actions.onImportLyrics,
                             onShowCover = actions.onToggleLyrics,
                             modifier = stage.fillMaxWidth(),
+                            timing = actions.lyricsTiming,
                         )
                     }
                     when {
@@ -800,6 +828,7 @@ private fun NowLandscapePage(
                     onImportLyrics = actions.onImportLyrics,
                     onShowCover = actions.onToggleLyrics,
                     modifier = Modifier.fillMaxSize(),
+                    timing = actions.lyricsTiming,
                 )
             } else {
                 NowCover(
@@ -959,6 +988,14 @@ private fun NowMoreMenu(actions: NowActions, isLandscape: Boolean) {
                     icon = VesqenIcons.LyricsImport,
                     onClick = { expanded = false; importLyrics() },
                     modifier = Modifier.testTag("vesqen.now.import-lyrics"),
+                )
+            }
+            actions.onOpenLyricsTiming?.let { openTiming ->
+                PaperMenuItem(
+                    label = stringResource(R.string.lyrics_timing_adjust),
+                    icon = VesqenIcons.LyricsTime,
+                    onClick = { expanded = false; openTiming() },
+                    modifier = Modifier.testTag("vesqen.now.adjust-lyrics-time"),
                 )
             }
             actions.onRemoveLyrics?.let { removeLyrics ->

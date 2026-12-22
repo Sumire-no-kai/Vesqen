@@ -1211,6 +1211,16 @@
     <string name="lyrics_show">Show lyrics</string>
     <string name="lyrics_show_cover">Show cover</string>
     <string name="lyrics_import">Import lyrics</string>
+    <string name="lyrics_timing_adjust">Adjust lyrics timing</string>
+    <string name="lyrics_timing">Lyrics timing</string>
+    <string name="lyrics_timing_advance">0.5 s earlier</string>
+    <string name="lyrics_timing_delay">0.5 s later</string>
+    <string name="lyrics_timing_reset">Reset</string>
+    <string name="lyrics_timing_earlier">%1$s s earlier</string>
+    <string name="lyrics_timing_later">%1$s s later</string>
+    <string name="lyrics_timing_none">Not adjusted</string>
+    <string name="lyrics_timing_failed">The adjustment could not be saved. Try again.</string>
+    <string name="lyrics_timing_changed">The lyrics have changed. Check them, then adjust again.</string>
     <string name="lyrics_remove">Remove lyrics</string>
     <string name="lyrics_remove_confirm_title">Remove the imported lyrics?</string>
     <string name="lyrics_remove_confirm_body">Vesqen will delete its copy of these lyrics. The file you imported them from is not affected.</string>

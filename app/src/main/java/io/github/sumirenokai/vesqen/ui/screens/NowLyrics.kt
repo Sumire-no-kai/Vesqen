@@ -2,6 +2,10 @@ package io.github.sumirenokai.vesqen.ui.screens
 
 import android.os.SystemClock
 import android.view.accessibility.AccessibilityManager
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.animateScrollBy
@@ -41,6 +45,7 @@ import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -158,48 +163,66 @@ internal fun NowLyricsPane(
     onImportLyrics: (() -> Unit)?,
     onShowCover: () -> Unit,
     modifier: Modifier = Modifier,
+    timing: LyricsTiming? = null,
 ) {
-    Box(
-        modifier = modifier
-            .pointerInput(onShowCover) { detectTapGestures(onTap = { onShowCover() }) }
-            .testTag("vesqen.now.lyrics"),
-    ) {
-        when (lyrics) {
-            // A quiet pane while the file is read; the track's own controls stay usable.
-            null -> Unit
-            is TrackLyrics.Found -> when (val content = lyrics.lyrics) {
-                is Lyrics.Synced -> SyncedLyrics(
-                    lyrics = content,
-                    playbackPosition = playbackPosition,
-                    durationMs = durationMs,
-                    isPlaying = isPlaying,
-                    canSeek = canSeek,
-                    motionPolicy = motionPolicy,
-                    onSeek = onSeek,
+    Column(modifier) {
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .pointerInput(onShowCover) { detectTapGestures(onTap = { onShowCover() }) }
+                .testTag("vesqen.now.lyrics"),
+        ) {
+            when (lyrics) {
+                // A quiet pane while the file is read; the track's own controls stay usable.
+                null -> Unit
+                is TrackLyrics.Found -> when (val content = lyrics.lyrics) {
+                    is Lyrics.Synced -> SyncedLyrics(
+                        lyrics = content,
+                        playbackPosition = playbackPosition,
+                        durationMs = durationMs,
+                        isPlaying = isPlaying,
+                        canSeek = canSeek,
+                        motionPolicy = motionPolicy,
+                        onSeek = onSeek,
+                        onShowCover = onShowCover,
+                    )
+                    is Lyrics.Plain -> PlainLyrics(content)
+                }
+                is TrackLyrics.None -> LyricsMessage(
+                    title = stringResource(R.string.lyrics_none),
+                    body = null,
+                    folderHint = if (lyrics.folderHint) stringResource(R.string.lyrics_folder_hint) else null,
+                    onImportLyrics = onImportLyrics,
                     onShowCover = onShowCover,
                 )
-                is Lyrics.Plain -> PlainLyrics(content)
+                is TrackLyrics.Unreadable -> LyricsMessage(
+                    title = stringResource(R.string.lyrics_unreadable),
+                    body = stringResource(
+                        when (lyrics.reason) {
+                            UnreadableReason.Encoding -> R.string.lyrics_unreadable_body
+                            UnreadableReason.TooLarge -> R.string.lyrics_too_large_body
+                            UnreadableReason.ReadFailed -> R.string.lyrics_read_failed_body
+                        },
+                    ),
+                    folderHint = null,
+                    onImportLyrics = onImportLyrics,
+                    onShowCover = onShowCover,
+                )
             }
-            is TrackLyrics.None -> LyricsMessage(
-                title = stringResource(R.string.lyrics_none),
-                body = null,
-                folderHint = if (lyrics.folderHint) stringResource(R.string.lyrics_folder_hint) else null,
-                onImportLyrics = onImportLyrics,
-                onShowCover = onShowCover,
-            )
-            is TrackLyrics.Unreadable -> LyricsMessage(
-                title = stringResource(R.string.lyrics_unreadable),
-                body = stringResource(
-                    when (lyrics.reason) {
-                        UnreadableReason.Encoding -> R.string.lyrics_unreadable_body
-                        UnreadableReason.TooLarge -> R.string.lyrics_too_large_body
-                        UnreadableReason.ReadFailed -> R.string.lyrics_read_failed_body
-                    },
-                ),
-                folderHint = null,
-                onImportLyrics = onImportLyrics,
-                onShowCover = onShowCover,
-            )
+        }
+        // Outside the lyrics, so a tap between its buttons does not bring the cover back. Large text in a
+        // short stage scrolls inside the controls, and the lyrics being adjusted keep a third of the stage.
+        AnimatedVisibility(
+            visible = timing != null,
+            modifier = Modifier.atMostShareOfRemainingHeight(2f / 3f),
+            enter = fadeIn(tween(motionPolicy.modeChangeMillis)),
+            exit = fadeOut(tween(motionPolicy.modeChangeMillis)),
+        ) {
+            // Kept while the controls fade out.
+            val shown = remember { mutableStateOf(timing) }
+            SideEffect { if (timing != null) shown.value = timing }
+            (timing ?: shown.value)?.let { LyricsTimingControls(it) }
         }
     }
 }
@@ -224,7 +247,10 @@ private fun SyncedLyrics(
     // state and the check reads it together with the list's position, so a position read while
     // following scrolled is never compared with where following ended.
     var following by remember { mutableStateOf(false) }
-    var followedPosition by remember { mutableStateOf(0 to 0) }
+    // A rotation or a theme change brings the list back where it was, and that is no scroll either.
+    var followedPosition by remember {
+        mutableStateOf(listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset)
+    }
     var listenerScrolls by remember { mutableIntStateOf(0) }
     LaunchedEffect(listState) {
         snapshotFlow {
@@ -249,8 +275,10 @@ private fun SyncedLyrics(
     }
     fun seekTo(line: LyricLine) = onSeek(line.timeMs.coerceIn(0L, durationMs.takeIf { it > 0 } ?: Long.MAX_VALUE))
     var positioned by remember(lyrics) { mutableStateOf(false) }
+    // The timing controls take room from the list, which would leave the current line off the middle.
+    val viewportHeight by remember { derivedStateOf { listState.layoutInfo.viewportSize.height } }
     // TalkBack users move through the lines themselves; following would pull the focus away.
-    LaunchedEffect(lyrics, currentIndex, touchExploration, followPaused) {
+    LaunchedEffect(lyrics, currentIndex, touchExploration, followPaused, viewportHeight) {
         if (touchExploration || followPaused) return@LaunchedEffect
         following = true
         try {
