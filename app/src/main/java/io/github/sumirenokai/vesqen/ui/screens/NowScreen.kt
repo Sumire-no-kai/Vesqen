@@ -1703,12 +1703,13 @@ private fun NowPlaybackOrderButton(
 private fun NowPlaybackOrderIcon(mode: PlaybackOrderMode) {
     when (mode) {
         PlaybackOrderMode.SHUFFLE_REPEAT_ALL,
-        PlaybackOrderMode.SHUFFLE_REPEAT_ONE -> Box(Modifier.size(26.dp), contentAlignment = Alignment.Center) {
-            Icon(VesqenIcons.Shuffle, null, Modifier.fillMaxSize())
+        PlaybackOrderMode.SHUFFLE_REPEAT_ONE -> Box(Modifier.size(28.dp)) {
+            // Side by side on the diagonal: line icons drawn over each other cannot be told apart.
+            Icon(VesqenIcons.Shuffle, null, Modifier.size(18.dp))
             Icon(
                 if (mode == PlaybackOrderMode.SHUFFLE_REPEAT_ONE) VesqenIcons.RepeatOne else VesqenIcons.Repeat,
                 null,
-                Modifier.align(Alignment.BottomEnd).size(13.dp),
+                Modifier.align(Alignment.BottomEnd).size(14.dp),
             )
         }
         PlaybackOrderMode.SEQUENTIAL -> Icon(VesqenIcons.InOrder, null)
