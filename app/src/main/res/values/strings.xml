@@ -1156,6 +1156,33 @@
     <string name="unmatched_record_discard">Discard record</string>
     <string name="unmatched_record_discard_confirm_title">Discard the record of “%1$s”?</string>
     <string name="unmatched_record_discard_confirm_body">Its favorite, play count, places in playlists and imported lyrics will be deleted and cannot be restored. Your music files are not affected.</string>
+    <!-- #326 sleep timer -->
+    <string name="sleep_timer">Sleep timer</string>
+    <string name="sleep_timer_after_track">After this track</string>
+    <plurals name="sleep_timer_minutes">
+        <item quantity="one">%1$d minute</item>
+        <item quantity="other">%1$d minutes</item>
+    </plurals>
+    <string name="sleep_timer_custom">Custom time</string>
+    <string name="sleep_timer_finish_track">Finish the track when time is up</string>
+    <plurals name="sleep_timer_status_minutes">
+        <item quantity="one">Pauses in %1$d minute</item>
+        <item quantity="other">Pauses in %1$d minutes</item>
+    </plurals>
+    <plurals name="sleep_timer_status_minutes_finish">
+        <item quantity="one">In %1$d minute, pauses after the track playing then</item>
+        <item quantity="other">In %1$d minutes, pauses after the track playing then</item>
+    </plurals>
+    <string name="sleep_timer_status_after_track">Pauses after this track</string>
+    <string name="sleep_timer_status_waiting">Time is up. Pauses after this track</string>
+    <string name="sleep_timer_turn_off">Turn off</string>
+    <string name="sleep_timer_off_notice">Sleep timer turned off</string>
+    <string name="sleep_timer_skipped_notice">The track changed, so the sleep timer was turned off</string>
+    <string name="sleep_timer_failed">The sleep timer could not be set. Try again.</string>
+    <string name="sleep_timer_needs_playback">Start playback to set the sleep timer.</string>
+    <string name="sleep_timer_minutes_label">Minutes</string>
+    <string name="sleep_timer_minutes_range">Enter a number from %1$d to %2$d</string>
+    <string name="sleep_timer_start">Start</string>
     <!-- #169 local lyrics -->
     <string name="now_more_options">More options</string>
     <string name="lyrics_show">Show lyrics</string>
