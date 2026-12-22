@@ -46,16 +46,9 @@ import java.util.Locale
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.material.icons.outlined.CreateNewFolder
-import androidx.compose.material.icons.outlined.FolderOpen
-import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material.icons.outlined.FavoriteBorder
-import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material.icons.outlined.SwapVert
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.draw.drawBehind
@@ -80,20 +73,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.FolderOpen
-import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
@@ -184,6 +167,7 @@ import io.github.sumirenokai.vesqen.ui.theme.VesqenMotion
 import io.github.sumirenokai.vesqen.ui.theme.VesqenMotionPolicy
 import io.github.sumirenokai.vesqen.ui.theme.VesqenSpacing
 import io.github.sumirenokai.vesqen.ui.theme.TopLevelTitleAutoSize
+import io.github.sumirenokai.vesqen.ui.theme.VesqenIcons
 import io.github.sumirenokai.vesqen.ui.theme.pageTitle
 import io.github.sumirenokai.vesqen.ui.theme.rememberVesqenMotionPolicy
 import io.github.sumirenokai.vesqen.ui.theme.serif
@@ -1211,7 +1195,7 @@ private fun LibrarySortButton(
             modifier = Modifier.size(48.dp).testTag("vesqen.library.sort"),
         ) {
             Icon(
-                imageVector = Icons.Outlined.SwapVert,
+                imageVector = VesqenIcons.Sort,
                 contentDescription = stringResource(R.string.sort_library),
             )
         }
@@ -1259,7 +1243,7 @@ private fun CollectionList(
 ) {
     // Shared by every row, as in LibraryTrackList: a painter per row drew its own icon bitmap, and
     // the fallback cover is one picture per size instead of strokes in every row.
-    val chevron = rememberVectorPainter(Icons.AutoMirrored.Outlined.KeyboardArrowRight)
+    val chevron = rememberVectorPainter(VesqenIcons.ChevronRight)
     val rowFallback = rememberTwinPathsPainter()
     val shelfFallback = rememberTwinPathsPainter()
     LazyColumn(
@@ -1297,7 +1281,7 @@ private fun CollectionList(
                         .testTag("vesqen.library.playlist.create"),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(Icons.Filled.Add, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                    Icon(VesqenIcons.Add, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                     Spacer(Modifier.width(VesqenSpacing.sm))
                     Text(
                         stringResource(R.string.create_playlist),
@@ -1467,7 +1451,7 @@ private fun AlbumPage(
 ) {
     val card = MaterialTheme.colorScheme.surface
     // Shared by every row, as in LibraryTrackList: a painter per row drew its own icon bitmap.
-    val moreIcon = rememberVectorPainter(Icons.Filled.MoreVert)
+    val moreIcon = rememberVectorPainter(VesqenIcons.More)
     LazyColumn(
         modifier = Modifier.fillMaxSize().testTag("vesqen.library.album"),
         contentPadding = PaddingValues(top = VesqenSpacing.xxs, bottom = VesqenSpacing.md),
@@ -1547,7 +1531,7 @@ private fun AlbumHead(album: LibraryCollection, onPlay: () -> Unit, modifier: Mo
             enabled = album.tracks.isNotEmpty(),
             modifier = Modifier.size(48.dp).testTag("vesqen.library.album.play"),
         ) {
-            Icon(Icons.Filled.PlayArrow, contentDescription = stringResource(R.string.play_album, title))
+            Icon(VesqenIcons.Play, contentDescription = stringResource(R.string.play_album, title))
         }
     }
     val titleText: @Composable (TextAlign) -> Unit = { align ->
@@ -1678,7 +1662,7 @@ private fun CollectionTrackList(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.back))
+                Icon(VesqenIcons.Back, contentDescription = stringResource(R.string.back))
             }
             Text(
                 text = collection.title.ifBlank { stringResource(R.string.unknown_title) },
@@ -1689,7 +1673,7 @@ private fun CollectionTrackList(
             )
             onEditPlaylist?.let { edit ->
                 IconButton(onClick = edit, modifier = Modifier.size(48.dp)) {
-                    Icon(Icons.Filled.Edit, contentDescription = stringResource(R.string.edit_playlist))
+                    Icon(VesqenIcons.Edit, contentDescription = stringResource(R.string.edit_playlist))
                 }
             }
             IconButton(
@@ -1697,7 +1681,7 @@ private fun CollectionTrackList(
                 enabled = collection.tracks.isNotEmpty() && !editing,
                 modifier = Modifier.size(48.dp).testTag("vesqen.library.collection.play"),
             ) {
-                Icon(Icons.Filled.PlayArrow, contentDescription = stringResource(R.string.play_all))
+                Icon(VesqenIcons.Play, contentDescription = stringResource(R.string.play_all))
             }
         }
         folderScope?.let { continuous ->
@@ -1830,7 +1814,7 @@ private fun PlaylistEditDialog(
                     colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
                     modifier = Modifier.testTag("vesqen.library.playlist.delete"),
                 ) {
-                    Icon(Icons.Filled.Delete, contentDescription = null)
+                    Icon(VesqenIcons.Delete, contentDescription = null)
                     Spacer(Modifier.width(VesqenSpacing.xxs))
                     Text(stringResource(R.string.delete_playlist))
                 }
@@ -1905,7 +1889,7 @@ private fun LibraryHeader(
                 onClick = onBack,
                 enabled = navigationEnabled,
                 modifier = Modifier.size(48.dp).testTag("vesqen.library.back"),
-            ) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.show_all_music)) }
+            ) { Icon(VesqenIcons.Back, stringResource(R.string.show_all_music)) }
             Text(
                 stringResource(if (favoritesOnly) R.string.library_favorites else R.string.destination_library),
                 modifier = Modifier
@@ -1922,7 +1906,7 @@ private fun LibraryHeader(
                     onClick = open,
                     enabled = navigationEnabled,
                     modifier = Modifier.size(48.dp).testTag("vesqen.library.search-toggle"),
-                ) { Icon(Icons.Outlined.Search, searchLabel(favoritesOnly)) }
+                ) { Icon(VesqenIcons.Search, searchLabel(favoritesOnly)) }
             }
             sortButton?.invoke()
             if (!favoritesOnly) {
@@ -1930,31 +1914,31 @@ private fun LibraryHeader(
                     onClick = onOpenFavorites,
                     enabled = navigationEnabled,
                     modifier = Modifier.size(48.dp).testTag("vesqen.library.favorites"),
-                ) { Icon(Icons.Outlined.FavoriteBorder, stringResource(R.string.library_favorites)) }
+                ) { Icon(VesqenIcons.Heart, stringResource(R.string.library_favorites)) }
                 Box {
                     IconButton(
                         onClick = { showLibraryMenu = true },
                         enabled = sourceActionsEnabled,
                         modifier = Modifier.size(48.dp).testTag("vesqen.library.menu"),
-                    ) { Icon(Icons.Filled.MoreVert, stringResource(R.string.library_actions)) }
+                    ) { Icon(VesqenIcons.More, stringResource(R.string.library_actions)) }
                     PaperMenu(expanded = showLibraryMenu, onDismissRequest = { showLibraryMenu = false }) {
                         PaperMenuItem(
                             label = stringResource(R.string.add_music_folder),
-                            icon = Icons.Outlined.CreateNewFolder,
+                            icon = VesqenIcons.FolderAdd,
                             onClick = { showLibraryMenu = false; onAddLibraryFolder() },
                             modifier = Modifier.testTag("vesqen.library.add-folder"),
                         )
                         onManageSources?.let { manage ->
                             PaperMenuItem(
                                 label = stringResource(R.string.manage_music_sources),
-                                icon = Icons.Outlined.FolderOpen,
+                                icon = VesqenIcons.FolderOpen,
                                 onClick = { showLibraryMenu = false; manage() },
                                 modifier = Modifier.testTag("vesqen.library.manage-sources"),
                             )
                         }
                         PaperMenuItem(
                             label = stringResource(R.string.rescan_library),
-                            icon = Icons.Outlined.Refresh,
+                            icon = VesqenIcons.Refresh,
                             onClick = { showLibraryMenu = false; onRescan() },
                             modifier = Modifier.testTag("vesqen.library.rescan"),
                         )
@@ -2005,7 +1989,7 @@ private fun DeviceMusicAccessNotice(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(
-                    imageVector = Icons.Filled.FolderOpen,
+                    imageVector = VesqenIcons.FolderOpen,
                     contentDescription = null,
                     modifier = Modifier.size(20.dp),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -2053,7 +2037,7 @@ private fun LibraryMutationFailureNotice() {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(
-                imageVector = Icons.Filled.WarningAmber,
+                imageVector = VesqenIcons.Warning,
                 contentDescription = null,
                 modifier = Modifier.size(20.dp),
             )
@@ -2545,7 +2529,7 @@ private fun LibrarySearchBar(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         IconButton(onClick = onClose, modifier = Modifier.size(48.dp).testTag("vesqen.library.search.close")) {
-            Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.close_search))
+            Icon(VesqenIcons.Back, stringResource(R.string.close_search))
         }
         SearchPill(
             query = query,
@@ -2563,7 +2547,7 @@ private fun LibrarySearchBar(
 private fun AlbumBackRow(onBack: () -> Unit) {
     Box(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = VesqenSpacing.xxs), Alignment.CenterStart) {
         IconButton(onClick = onBack, modifier = Modifier.size(48.dp).testTag("vesqen.library.album.back")) {
-            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.back))
+            Icon(VesqenIcons.Back, contentDescription = stringResource(R.string.back))
         }
     }
 }
@@ -2596,7 +2580,7 @@ private fun NotificationNotice(onOpenNotificationSettings: () -> Unit) {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(
-                    imageVector = Icons.Filled.WarningAmber,
+                    imageVector = VesqenIcons.Warning,
                     contentDescription = null,
                     tint = warning,
                     modifier = Modifier.size(20.dp),

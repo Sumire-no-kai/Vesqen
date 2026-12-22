@@ -172,6 +172,12 @@ Flat paper by default. Grouping comes from one paper-raised card with a 1 dp hai
 - Primary: filled Moss, 48 dp minimum height, fully rounded. One primary action per screen.
 - Secondary: outlined or text buttons in Moss or ink. Destructive actions use Error and confirm first.
 
+### Icons
+
+- The app draws its own set, `VesqenIcons`: a 24 dp grid, line icons with round ends and joins, 1.6 lines (1.8 for playback, 2 to 2.2 for the evidence and output cues, which are shown at 14 dp). Solid shapes are kept for play, pause, previous, next, the dots of More, and for states that are on: a favorite, a pinned reading, active strict output. Owner decision, 2026-12-22.
+- No Material icons beside them; the library is not a dependency. A new icon follows the same grid and lines and goes into `VesqenIcons`.
+- An icon has one meaning. Colour comes from the place that shows it, never from the icon.
+
 ### Lists and rows
 
 - Track rows: 48 dp cover, one-line sans title, one-line "artist · album", play indicator on the current track, and a 48 dp overflow button. Rows are ruled by a bottom hairline.

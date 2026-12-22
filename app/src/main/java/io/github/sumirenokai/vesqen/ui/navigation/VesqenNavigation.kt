@@ -20,18 +20,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.AccountTree
-import androidx.compose.material.icons.outlined.BarChart
-import androidx.compose.material.icons.outlined.BugReport
-import androidx.compose.material.icons.outlined.Description
-import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material.icons.outlined.LibraryMusic
-import androidx.compose.material.icons.outlined.PlayCircle
-import androidx.compose.material.icons.outlined.PrivacyTip
-import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.outlined.Tune
-import androidx.compose.material.icons.outlined.WorkspacePremium
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
@@ -64,6 +52,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import io.github.sumirenokai.vesqen.ui.theme.LocalVesqenColors
+import io.github.sumirenokai.vesqen.ui.theme.VesqenIcons
 import io.github.sumirenokai.vesqen.ui.theme.rememberVesqenMotionPolicy
 
 /** The compact bar height before the system navigation inset is applied. */
@@ -293,15 +282,16 @@ private fun SelectionMark(destination: VesqenDestination, selected: Boolean) {
 
 private val VesqenDestination.icon: ImageVector
     get() = when (this) {
-        VesqenDestination.LIBRARY -> Icons.Outlined.LibraryMusic
-        VesqenDestination.NOW -> Icons.Outlined.PlayCircle
-        VesqenDestination.SETTINGS -> Icons.Outlined.Settings
-        VesqenDestination.CHAIN -> Icons.Outlined.AccountTree
-        VesqenDestination.ABOUT -> Icons.Outlined.Info
-        VesqenDestination.PRIVACY_POLICY -> Icons.Outlined.PrivacyTip
-        VesqenDestination.LICENSES -> Icons.Outlined.Description
-        VesqenDestination.USAGE_STATISTICS -> Icons.Outlined.BarChart
-        VesqenDestination.DEVICE_REPORT -> Icons.Outlined.BugReport
-        VesqenDestination.PREMIUM -> Icons.Outlined.WorkspacePremium
-        VesqenDestination.AUDIO_OUTPUT -> Icons.Outlined.Tune
+        VesqenDestination.LIBRARY -> VesqenIcons.Library
+        VesqenDestination.NOW -> VesqenIcons.Now
+        VesqenDestination.CHAIN -> VesqenIcons.Chain
+        // The other pages belong to Settings and have no entry of their own.
+        VesqenDestination.SETTINGS,
+        VesqenDestination.ABOUT,
+        VesqenDestination.PRIVACY_POLICY,
+        VesqenDestination.LICENSES,
+        VesqenDestination.USAGE_STATISTICS,
+        VesqenDestination.DEVICE_REPORT,
+        VesqenDestination.PREMIUM,
+        VesqenDestination.AUDIO_OUTPUT -> VesqenIcons.Settings
     }

@@ -23,9 +23,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -78,6 +75,7 @@ import androidx.compose.ui.zIndex
 import io.github.sumirenokai.vesqen.R
 import io.github.sumirenokai.vesqen.playback.PlaybackQueueItem
 import io.github.sumirenokai.vesqen.playback.PlaybackSnapshot
+import io.github.sumirenokai.vesqen.ui.theme.VesqenIcons
 import io.github.sumirenokai.vesqen.ui.theme.VesqenSpacing
 import io.github.sumirenokai.vesqen.ui.theme.rememberVesqenMotionPolicy
 import kotlinx.coroutines.delay
@@ -370,7 +368,7 @@ internal fun QueueSheetHeader(songCount: Int, clearEnabled: Boolean, onClearQueu
             Text(stringResource(R.string.clear_queue))
         }
         IconButton(onClick = onClose, modifier = Modifier.size(48.dp).testTag("vesqen.queue.close")) {
-            Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.close))
+            Icon(VesqenIcons.Close, contentDescription = stringResource(R.string.close))
         }
     }
     Layout(content) { measurables, constraints ->
@@ -470,7 +468,7 @@ private fun QueueRow(
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        QueueEditButton(Icons.Outlined.Delete, R.string.remove_from_queue, enabled, onRemove)
+        QueueEditButton(VesqenIcons.Delete, R.string.remove_from_queue, enabled, onRemove)
     }
 }
 

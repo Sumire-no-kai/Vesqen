@@ -23,11 +23,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.SkipNext
-import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonColors
 import androidx.compose.material3.IconButtonDefaults
@@ -56,6 +51,7 @@ import io.github.sumirenokai.vesqen.R
 import io.github.sumirenokai.vesqen.library.AudioTrack
 import io.github.sumirenokai.vesqen.playback.OutputDeclaration
 import io.github.sumirenokai.vesqen.playback.PlaybackSnapshot
+import io.github.sumirenokai.vesqen.ui.theme.VesqenIcons
 
 internal val MiniPlayerHeight = 64.dp
 
@@ -190,7 +186,7 @@ fun MiniPlayer(
                     colors = IconButtonDefaults.iconButtonColors(),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.SkipPrevious,
+                        imageVector = VesqenIcons.Previous,
                         contentDescription = stringResource(R.string.previous),
                         modifier = Modifier.size(20.dp),
                     )
@@ -202,7 +198,7 @@ fun MiniPlayer(
                     colors = IconButtonDefaults.filledIconButtonColors(),
                 ) {
                     Icon(
-                        imageVector = if (snapshot.showsPauseAction) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                        imageVector = if (snapshot.showsPauseAction) VesqenIcons.Pause else VesqenIcons.Play,
                         contentDescription = stringResource(if (snapshot.showsPauseAction) R.string.pause else R.string.play),
                         modifier = Modifier.size(22.dp),
                     )
@@ -214,7 +210,7 @@ fun MiniPlayer(
                     colors = IconButtonDefaults.iconButtonColors(),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.SkipNext,
+                        imageVector = VesqenIcons.Next,
                         contentDescription = stringResource(R.string.next),
                         modifier = Modifier.size(20.dp),
                     )
