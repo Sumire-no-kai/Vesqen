@@ -1,9 +1,7 @@
 package io.github.sumirenokai.vesqen.ui.screens
 
-import android.icu.text.ListFormatter
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import io.github.sumirenokai.vesqen.R
@@ -94,15 +92,15 @@ internal fun scanNoticeText(notice: LibraryScanNotice): String = when {
 }
 
 @Composable
-private fun formatNames(formats: Set<UnsupportedAudioFormat>): String =
-    ListFormatter.getInstance(LocalConfiguration.current.locales[0]).format(
-        formats.sorted().map { format ->
-            when (format) {
-                UnsupportedAudioFormat.APE -> "APE"
-                UnsupportedAudioFormat.WAVPACK -> "WavPack"
-            }
-        },
-    )
+private fun formatNames(formats: Set<UnsupportedAudioFormat>): String {
+    val names = formats.sorted().map { format ->
+        when (format) {
+            UnsupportedAudioFormat.APE -> "APE"
+            UnsupportedAudioFormat.WAVPACK -> "WavPack"
+        }
+    }
+    return names.joinToString(stringResource(R.string.library_scan_format_separator))
+}
 
 /** Null when the folder can be read again; the scan that follows says the rest. */
 @StringRes

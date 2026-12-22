@@ -19,9 +19,9 @@
     <string name="add_music_folder">添加音乐文件夹</string>
     <string name="manage_music_sources">管理音乐来源</string>
     <string name="remove_music_folder">移除</string>
-    <string name="library_scanning_source">正在扫描 %1$s…</string>
+    <string name="library_scanning_source">正在扫描“%1$s”…</string>
     <plurals name="library_scan_paused">
-        <item quantity="other">已在 %1$s 暂停扫描，已检查 %2$d 首曲目</item>
+        <item quantity="other">已在“%1$s”暂停扫描，已检查 %2$d 首曲目</item>
     </plurals>
     <string name="pause_scan">暂停</string>
     <string name="resume_scan">继续</string>
@@ -29,9 +29,9 @@
     <string name="library_folder_access_needs_renewal">文件夹访问权限已失效。重新授权后，即可继续播放其中的曲目。</string>
     <!-- #325, #248: what a scan is doing and how it ended, per source -->
     <plurals name="library_scanning_count">
-        <item quantity="other">正在扫描 %1$s，本轮已检查 %2$d 首曲目</item>
+        <item quantity="other">正在扫描“%1$s”，本轮已检查 %2$d 首曲目</item>
     </plurals>
-    <string name="library_scan_paused_source">已在 %1$s 暂停扫描</string>
+    <string name="library_scan_paused_source">已在“%1$s”暂停扫描</string>
     <string name="library_scan_pausing">正在暂停扫描…</string>
     <string name="library_scan_updating">正在更新曲库…</string>
     <string name="library_device_source">设备音乐</string>
@@ -40,6 +40,7 @@
     <plurals name="library_scan_skipped">
         <item quantity="other">已跳过 %1$d 个不支持的音频文件（%2$s）</item>
     </plurals>
+    <string name="library_scan_format_separator">、</string>
     <string name="library_scan_complete">扫描完成</string>
     <string name="library_scan_complete_skipped">扫描完成，已跳过不支持的音频文件（%1$s）</string>
     <string name="library_scan_incomplete">扫描未完成，请重新扫描曲库。</string>

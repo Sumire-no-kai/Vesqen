@@ -2142,6 +2142,7 @@ private fun LibrarySourcesCard(
                     ),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(end = VesqenSpacing.xs),
                 )
                 Row(modifier = Modifier.align(Alignment.End)) {
                     TextButton(
@@ -2165,9 +2166,25 @@ private fun LibrarySourcesCard(
 /** Which source has the problem, then what it is and what happens to its songs. */
 @Composable
 private fun SourceProblem(names: String, problem: String) {
-    Column(Modifier.padding(vertical = VesqenSpacing.xs)) {
+    // The card leaves only 4 dp at its end, for the buttons' own padding.
+    Column(Modifier.padding(top = VesqenSpacing.xs, bottom = VesqenSpacing.xs, end = VesqenSpacing.xs)) {
         Text(names, style = MaterialTheme.typography.labelMedium)
         Text(problem, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+    }
+}
+
+@Composable
+internal fun LibrarySourcesSheetHeading(canAdd: Boolean, onAddLibraryFolder: () -> Unit) {
+    // With large text the button goes under the title instead of squeezing it to one letter a line.
+    FlowRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        itemVerticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(stringResource(R.string.manage_music_sources), style = MaterialTheme.typography.titleLarge)
+        TextButton(onClick = onAddLibraryFolder, enabled = canAdd, modifier = Modifier.heightIn(min = 48.dp)) {
+            Text(stringResource(R.string.add_music_folder))
+        }
     }
 }
 
@@ -2224,20 +2241,7 @@ private fun LibrarySourcesSheet(
                 .fillMaxWidth()
                 .padding(start = VesqenSpacing.lg, end = VesqenSpacing.lg, bottom = VesqenSpacing.sm),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = stringResource(R.string.manage_music_sources),
-                    style = MaterialTheme.typography.titleLarge,
-                    modifier = Modifier.weight(1f),
-                )
-                TextButton(
-                    onClick = onAddLibraryFolder,
-                    enabled = !scanInProgress,
-                    modifier = Modifier.heightIn(min = 48.dp),
-                ) {
-                    Text(stringResource(R.string.add_music_folder))
-                }
-            }
+            LibrarySourcesSheetHeading(canAdd = !scanInProgress, onAddLibraryFolder)
             Spacer(Modifier.height(VesqenSpacing.sm))
             LazyColumn(modifier = Modifier.heightIn(max = 360.dp)) {
                 if (storage != null) item(key = LibrarySourceId.STORAGE) {

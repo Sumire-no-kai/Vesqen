@@ -43,6 +43,7 @@
         <item quantity="one">Skipped %1$d unsupported audio file (%2$s)</item>
         <item quantity="other">Skipped %1$d unsupported audio files (%2$s)</item>
     </plurals>
+    <string name="library_scan_format_separator">", "</string>
     <string name="library_scan_complete">Scan complete</string>
     <string name="library_scan_complete_skipped">Scan complete. Audio files in unsupported formats were skipped (%1$s).</string>
     <string name="library_scan_incomplete">The scan did not finish. Rescan the library.</string>

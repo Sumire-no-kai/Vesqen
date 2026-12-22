@@ -2,7 +2,9 @@ package io.github.sumirenokai.vesqen
 
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -35,6 +37,7 @@ import io.github.sumirenokai.vesqen.playback.PlaybackSnapshot
 import io.github.sumirenokai.vesqen.ui.LibraryUiState
 import io.github.sumirenokai.vesqen.ui.MusicAccess
 import io.github.sumirenokai.vesqen.ui.screens.LibraryScreen
+import io.github.sumirenokai.vesqen.ui.screens.LibrarySourcesSheetHeading
 import io.github.sumirenokai.vesqen.ui.theme.VesqenTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -276,5 +279,18 @@ class LibrarySourcesCardUiTest {
             .getUnclippedBoundsInRoot()
         assertTrue("The message should span the card, and is ${text.right - text.left} wide", text.right - text.left > 200.dp)
         assertTrue("The button should follow the message", button.top >= text.bottom)
+    }
+
+    @Test
+    fun largeTextOnANarrowPhoneKeepsTheSheetTitleReadable() {
+        compose.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 2f)) {
+                VesqenTheme { Column(Modifier.width(272.dp)) { LibrarySourcesSheetHeading(canAdd = true, onAddLibraryFolder = {}) } }
+            }
+        }
+        val title = compose.onNodeWithText(string(R.string.manage_music_sources)).getUnclippedBoundsInRoot()
+        val button = compose.onNodeWithText(string(R.string.add_music_folder)).getUnclippedBoundsInRoot()
+        assertTrue("The title is only ${title.right - title.left} wide", title.right - title.left > 150.dp)
+        assertTrue("The button should follow the title", button.top >= title.bottom)
     }
 }
