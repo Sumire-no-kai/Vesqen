@@ -27,9 +27,32 @@
     <string name="pause_scan">Pause</string>
     <string name="resume_scan">Resume</string>
     <string name="library_source_scan_failed">Could not refresh this source. Existing tracks are kept.</string>
-    <string name="library_folder_access_needs_renewal">Folder access is no longer granted. Add the folder again to use its tracks.</string>
+    <string name="library_folder_access_needs_renewal">Folder access is no longer granted. Restore access to play its tracks.</string>
+    <!-- #325, #248: what a scan is doing and how it ended, per source -->
+    <plurals name="library_scanning_count">
+        <item quantity="one">Scanning %1$s, %2$d track checked so far</item>
+        <item quantity="other">Scanning %1$s, %2$d tracks checked so far</item>
+    </plurals>
+    <string name="library_scan_paused_source">Scan paused in %1$s</string>
+    <string name="library_scan_pausing">Pausing the scan…</string>
+    <string name="library_scan_updating">Updating the library…</string>
+    <string name="library_device_source">Device music</string>
+    <string name="library_source_no_permission">Vesqen has no permission to read this source. Existing tracks are kept.</string>
+    <string name="library_source_not_ready">This source cannot be read at the moment. Existing tracks are kept. Rescan later.</string>
+    <plurals name="library_scan_skipped">
+        <item quantity="one">Skipped %1$d unsupported audio file (%2$s)</item>
+        <item quantity="other">Skipped %1$d unsupported audio files (%2$s)</item>
+    </plurals>
+    <string name="library_scan_format_separator">", "</string>
+    <string name="library_scan_complete">Scan complete</string>
+    <string name="library_scan_complete_skipped">Scan complete. Audio files in unsupported formats were skipped (%1$s).</string>
+    <string name="library_scan_incomplete">The scan did not finish. Rescan the library.</string>
+    <string name="library_folder_renew">Restore access</string>
+    <string name="library_folder_renew_wrong">A different folder was selected, so access was not restored. Select the original folder.</string>
+    <string name="library_folder_renew_denied">Android did not grant access to this folder. Try again.</string>
+    <string name="library_folder_renew_gone">This folder is no longer a music source.</string>
     <string name="library_source_paused">Scan paused</string>
-    <string name="library_source_interrupted">Scan was interrupted; resume to continue</string>
+    <string name="library_source_interrupted">The last scan did not finish. Rescan the library.</string>
     <plurals name="library_source_track_count">
         <item quantity="one">%1$d track</item>
         <item quantity="other">%1$d tracks</item>

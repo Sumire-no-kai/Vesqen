@@ -29,7 +29,6 @@ import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import io.github.sumirenokai.vesqen.library.LibraryScanProgress
 import io.github.sumirenokai.vesqen.library.LibrarySourceId
 import io.github.sumirenokai.vesqen.library.StorageScanAccess
 import io.github.sumirenokai.vesqen.ui.LocalStorageScan
@@ -153,6 +152,7 @@ import io.github.sumirenokai.vesqen.library.LibraryScanState
 import io.github.sumirenokai.vesqen.library.LibrarySortOrder
 import io.github.sumirenokai.vesqen.library.LibrarySource
 import io.github.sumirenokai.vesqen.library.LibrarySourceKind
+import io.github.sumirenokai.vesqen.library.LibrarySourceScanResult
 import io.github.sumirenokai.vesqen.library.UnmatchedLibraryRecord
 import io.github.sumirenokai.vesqen.playback.PlaybackSnapshot
 import io.github.sumirenokai.vesqen.ui.LibraryUiState
@@ -287,6 +287,7 @@ fun LibraryScreen(
     onSaveTrackOrder: suspend (Long?, List<Long>) -> Boolean = { _, _ -> false },
     onAddLibraryFolder: () -> Unit = {},
     onRemoveLibraryFolder: (String) -> Unit = {},
+    onRenewLibraryFolder: (LibrarySource) -> Unit = {},
     onRemoveStorageSource: () -> Unit = {},
     onPauseLibraryScan: () -> Unit = {},
     onResumeLibraryScan: () -> Unit = {},
@@ -568,6 +569,7 @@ fun LibraryScreen(
             LibrarySourcesSheet(
                 folders = folderSources,
                 storage = storageRow,
+                results = state.lastScanResults,
                 onTurnOffStorage = { storageScan?.turnOff() },
                 onRemoveStorage = {
                     onRemoveStorageSource()
@@ -583,6 +585,7 @@ fun LibraryScreen(
                     onRemoveLibraryFolder(sourceId)
                     if (folderSources.size == 1) showSourceManager = false
                 },
+                onRenew = onRenewLibraryFolder,
             )
         }
         storageScan?.let { StorageScanDialogs(it, onRemoveStorageSource) }
@@ -678,6 +681,7 @@ fun LibraryScreen(
                 LibrarySourcesCard(
                     state = state,
                     onManageSources = { showSourceManager = true },
+                    onRescan = onRescan,
                     onPauseLibraryScan = onPauseLibraryScan,
                     onResumeLibraryScan = onResumeLibraryScan,
                     onReviewUnmatchedRecords = { showUnmatchedRecords = true },
@@ -2068,6 +2072,7 @@ private const val HeaderNoticesShare = 0.5f
 private fun LibrarySourcesCard(
     state: LibraryUiState,
     onManageSources: () -> Unit,
+    onRescan: () -> Unit,
     onPauseLibraryScan: () -> Unit,
     onResumeLibraryScan: () -> Unit,
     onReviewUnmatchedRecords: () -> Unit,
@@ -2087,25 +2092,15 @@ private fun LibrarySourcesCard(
             if (progress != null) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        text = if (state.isScanPaused) {
-                            pluralStringResource(
-                                R.plurals.library_scan_paused,
-                                progress.scannedTrackCount,
-                                scanSourceName(progress),
-                                progress.scannedTrackCount,
-                            )
-                        } else {
-                            stringResource(
-                                R.string.library_scanning_source,
-                                scanSourceName(progress),
-                            )
-                        },
+                        text = scanProgressText(progress, state.isScanPaused),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.weight(1f),
                     )
                     TextButton(
                         onClick = if (state.isScanPaused) onResumeLibraryScan else onPauseLibraryScan,
+                        // Asked for already; the scan stops at its next row.
+                        enabled = state.isScanPaused || !progress.pauseRequested,
                         modifier = Modifier.heightIn(min = 48.dp).testTag(
                             if (state.isScanPaused) {
                                 "vesqen.library.resume-scan"
@@ -2122,34 +2117,41 @@ private fun LibrarySourcesCard(
                     }
                 }
             }
-            val scanFailed = state.sources.any { it.scanState == LibraryScanState.FAILED }
-            val accessLost = folders.any { !it.isAvailable }
-            if (scanFailed) {
-                Text(
-                    text = stringResource(R.string.library_source_scan_failed),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.padding(vertical = VesqenSpacing.xs),
+            val lostFolders = folders.filter { !it.isAvailable }
+            // A folder without access fails its scan too; its own message says what to do about it.
+            val failed = state.sources.filter { it.scanState == LibraryScanState.FAILED && it !in lostFolders }
+            failed.forEach { source ->
+                SourceProblem(
+                    names = librarySourceName(source),
+                    problem = stringResource(scanFailureText(state.lastScanResults.resultFor(source)?.failureReason)),
                 )
             }
-            if (accessLost) {
-                Text(
-                    text = stringResource(R.string.library_folder_access_needs_renewal),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.padding(vertical = VesqenSpacing.xs),
+            if (lostFolders.isNotEmpty()) {
+                SourceProblem(
+                    names = lostFolders.joinToString(" · ") { it.displayName },
+                    problem = stringResource(R.string.library_folder_access_needs_renewal),
                 )
             }
-            if ((scanFailed || accessLost) && folders.isNotEmpty()) {
-                TextButton(
-                    onClick = onManageSources,
-                    enabled = !state.isLoading,
-                    modifier = Modifier
-                        .align(Alignment.End)
-                        .heightIn(min = 48.dp)
-                        .testTag("vesqen.library.sources.manage"),
-                ) {
-                    Text(stringResource(R.string.manage_music_sources))
+            if (failed.isNotEmpty() || lostFolders.isNotEmpty()) {
+                FlowRow(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    if (failed.isNotEmpty()) {
+                        TextButton(
+                            onClick = onRescan,
+                            enabled = !state.isLoading,
+                            modifier = Modifier.heightIn(min = 48.dp).testTag("vesqen.library.sources.rescan"),
+                        ) {
+                            Text(stringResource(R.string.rescan_library))
+                        }
+                    }
+                    if (folders.isNotEmpty()) {
+                        TextButton(
+                            onClick = onManageSources,
+                            enabled = !state.isLoading,
+                            modifier = Modifier.heightIn(min = 48.dp).testTag("vesqen.library.sources.manage"),
+                        ) {
+                            Text(stringResource(R.string.manage_music_sources))
+                        }
+                    }
                 }
             }
             if (state.promptsUnmatchedRecords) {
@@ -2162,6 +2164,7 @@ private fun LibrarySourcesCard(
                     ),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(end = VesqenSpacing.xs),
                 )
                 Row(modifier = Modifier.align(Alignment.End)) {
                     TextButton(
@@ -2182,17 +2185,44 @@ private fun LibrarySourcesCard(
     }
 }
 
+/** Which source has the problem, then what it is and what happens to its songs. */
+@Composable
+private fun SourceProblem(names: String, problem: String) {
+    // The card leaves only 4 dp at its end, for the buttons' own padding.
+    Column(Modifier.padding(top = VesqenSpacing.xs, bottom = VesqenSpacing.xs, end = VesqenSpacing.xs)) {
+        Text(names, style = MaterialTheme.typography.labelMedium)
+        Text(problem, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+    }
+}
+
+@Composable
+internal fun LibrarySourcesSheetHeading(canAdd: Boolean, onAddLibraryFolder: () -> Unit) {
+    // With large text the button goes under the title instead of squeezing it to one letter a line.
+    FlowRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        itemVerticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(stringResource(R.string.manage_music_sources), style = MaterialTheme.typography.titleLarge)
+        TextButton(onClick = onAddLibraryFolder, enabled = canAdd, modifier = Modifier.heightIn(min = 48.dp)) {
+            Text(stringResource(R.string.add_music_folder))
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun LibrarySourcesSheet(
     folders: List<LibrarySource>,
     storage: StorageSourceRow?,
+    results: List<LibrarySourceScanResult>,
     onTurnOffStorage: () -> Unit,
     onRemoveStorage: () -> Unit,
     scanInProgress: Boolean,
     onDismiss: () -> Unit,
     onAddLibraryFolder: () -> Unit,
     onRemove: (String) -> Unit,
+    onRenew: (LibrarySource) -> Unit,
 ) {
     var pendingRemoval by remember { mutableStateOf<LibrarySource?>(null) }
     var pendingStorageRemoval by remember { mutableStateOf(false) }
@@ -2233,58 +2263,84 @@ private fun LibrarySourcesSheet(
                 .fillMaxWidth()
                 .padding(start = VesqenSpacing.lg, end = VesqenSpacing.lg, bottom = VesqenSpacing.sm),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = stringResource(R.string.manage_music_sources),
-                    style = MaterialTheme.typography.titleLarge,
-                    modifier = Modifier.weight(1f),
-                )
-                TextButton(
-                    onClick = onAddLibraryFolder,
-                    enabled = !scanInProgress,
-                    modifier = Modifier.heightIn(min = 48.dp),
-                ) {
-                    Text(stringResource(R.string.add_music_folder))
-                }
-            }
+            LibrarySourcesSheetHeading(canAdd = !scanInProgress, onAddLibraryFolder)
             Spacer(Modifier.height(VesqenSpacing.sm))
             LazyColumn(modifier = Modifier.heightIn(max = 360.dp)) {
                 if (storage != null) item(key = LibrarySourceId.STORAGE) {
                     StorageSourceSheetRow(
                         row = storage,
+                        results = results,
                         enabled = !scanInProgress,
                         onTurnOff = onTurnOffStorage,
                         onRemove = { pendingStorageRemoval = true },
                     )
                 }
                 items(items = folders, key = LibrarySource::id) { source ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = VesqenSpacing.xs),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(source.displayName, style = MaterialTheme.typography.bodyLarge)
-                            Text(
-                                text = sourceStatusText(source),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        TextButton(
-                            enabled = !scanInProgress,
-                            onClick = { pendingRemoval = source },
-                            modifier = Modifier.heightIn(min = 48.dp).testTag("vesqen.library.source.${source.id}.remove"),
-                        ) {
-                            Text(stringResource(R.string.remove_music_folder))
-                        }
-                    }
+                    FolderSourceSheetRow(
+                        source = source,
+                        result = results.resultFor(source),
+                        enabled = !scanInProgress,
+                        onRenew = { onRenew(source) },
+                        onRemove = { pendingRemoval = source },
+                    )
                 }
             }
             Spacer(Modifier.height(VesqenSpacing.sm))
         }
     }
+}
+
+@Composable
+private fun FolderSourceSheetRow(
+    source: LibrarySource,
+    result: LibrarySourceScanResult?,
+    enabled: Boolean,
+    onRenew: () -> Unit,
+    onRemove: () -> Unit,
+) {
+    val remove = @Composable {
+        TextButton(
+            enabled = enabled,
+            onClick = onRemove,
+            modifier = Modifier.heightIn(min = 48.dp).testTag("vesqen.library.source.${source.id}.remove"),
+        ) {
+            Text(stringResource(R.string.remove_music_folder))
+        }
+    }
+    Column(Modifier.fillMaxWidth().padding(vertical = VesqenSpacing.xs)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(source.displayName, style = MaterialTheme.typography.bodyLarge)
+                Text(
+                    text = sourceStatusText(source, result),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                SkippedAudio(result)
+            }
+            if (source.isAvailable) remove()
+        }
+        // Two buttons take a line of their own. Renewing comes first: removing the folder would also
+        // drop its favorites, play counts and playlist places.
+        if (!source.isAvailable) {
+            FlowRow(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                TextButton(
+                    enabled = enabled,
+                    onClick = onRenew,
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("vesqen.library.source.${source.id}.renew"),
+                ) {
+                    Text(stringResource(R.string.library_folder_renew))
+                }
+                remove()
+            }
+        }
+    }
+}
+
+@Composable
+private fun SkippedAudio(result: LibrarySourceScanResult?) {
+    val text = skippedAudioText(result) ?: return
+    Text(text = text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 /** #139: each record with the songs it could belong to; the user picks one or discards the record. */
@@ -2447,7 +2503,14 @@ internal sealed interface StorageSourceRow {
 }
 
 @Composable
-private fun StorageSourceSheetRow(row: StorageSourceRow, enabled: Boolean, onTurnOff: () -> Unit, onRemove: () -> Unit) {
+private fun StorageSourceSheetRow(
+    row: StorageSourceRow,
+    results: List<LibrarySourceScanResult>,
+    enabled: Boolean,
+    onTurnOff: () -> Unit,
+    onRemove: () -> Unit,
+) {
+    val result = (row as? StorageSourceRow.Scan)?.source?.let { results.resultFor(it) }
     Row(
         modifier = Modifier.fillMaxWidth().padding(vertical = VesqenSpacing.xs),
         verticalAlignment = Alignment.CenterVertically,
@@ -2459,7 +2522,7 @@ private fun StorageSourceSheetRow(row: StorageSourceRow, enabled: Boolean, onTur
                     is StorageSourceRow.Scan -> when {
                         row.needsPermission -> stringResource(storageScanNeedsPermissionText())
                         row.source == null -> pluralStringResource(R.plurals.library_source_track_count, 0, 0)
-                        else -> sourceStatusText(row.source)
+                        else -> sourceStatusText(row.source, result)
                     }
                     is StorageSourceRow.OtherBuild ->
                         pluralStringResource(R.plurals.library_full_scan_play_unavailable, row.trackCount, row.trackCount)
@@ -2467,6 +2530,7 @@ private fun StorageSourceSheetRow(row: StorageSourceRow, enabled: Boolean, onTur
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            SkippedAudio(result)
         }
         // Both build variants confirm removal before handing it to the catalog.
         val turnsOff = row is StorageSourceRow.Scan
@@ -2478,29 +2542,6 @@ private fun StorageSourceSheetRow(row: StorageSourceRow, enabled: Boolean, onTur
             Text(stringResource(if (turnsOff) R.string.full_scan_turn_off else R.string.remove_music_folder))
         }
     }
-}
-
-/** The whole-storage scan's name in the scan progress, in the user's language (#249). */
-@Composable
-private fun scanSourceName(progress: LibraryScanProgress): String =
-    if (progress.sourceId == LibrarySourceId.forScan(LibrarySourceId.STORAGE)) {
-        stringResource(R.string.library_full_scan_source)
-    } else {
-        progress.sourceName
-    }
-
-@Composable
-private fun sourceStatusText(source: LibrarySource): String = when {
-    !source.isAvailable -> stringResource(R.string.library_folder_access_needs_renewal)
-    source.volumeUnavailable -> stringResource(R.string.unavailable)
-    source.scanState == LibraryScanState.PAUSED -> stringResource(R.string.library_source_paused)
-    source.scanState == LibraryScanState.INTERRUPTED -> stringResource(R.string.library_source_interrupted)
-    source.scanState == LibraryScanState.FAILED -> stringResource(R.string.library_source_scan_failed)
-    else -> pluralStringResource(
-        R.plurals.library_source_track_count,
-        source.trackCount,
-        source.trackCount,
-    )
 }
 
 /** Names what a search looks through, as the title that says so gives its place to the field. */

@@ -13,6 +13,7 @@ import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.net.Uri
 import android.os.Build
+import android.provider.DocumentsContract
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -42,6 +43,7 @@ import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -91,6 +93,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.core.net.toUri
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
@@ -110,6 +113,7 @@ import io.github.sumirenokai.vesqen.library.ArtistSplitSettings
 import io.github.sumirenokai.vesqen.library.AudioTrack
 import io.github.sumirenokai.vesqen.library.LibrarySourceId
 import io.github.sumirenokai.vesqen.library.LibrarySourceKind
+import io.github.sumirenokai.vesqen.library.LibrarySource
 import io.github.sumirenokai.vesqen.lyrics.LyricsImportResult
 import io.github.sumirenokai.vesqen.lyrics.TrackLyrics
 import io.github.sumirenokai.vesqen.library.LibraryRebuildNotice
@@ -160,6 +164,8 @@ import io.github.sumirenokai.vesqen.ui.screens.PrivacyPolicyScreen
 import io.github.sumirenokai.vesqen.ui.screens.SettingsScreen
 import io.github.sumirenokai.vesqen.ui.screens.SleepTimerActions
 import io.github.sumirenokai.vesqen.ui.screens.StrictOutputIntroductionDialog
+import io.github.sumirenokai.vesqen.ui.screens.folderRenewalFailureText
+import io.github.sumirenokai.vesqen.ui.screens.scanNoticeText
 import io.github.sumirenokai.vesqen.ui.screens.UsageIntroductionScreen
 import io.github.sumirenokai.vesqen.ui.screens.UsageStatisticsScreen
 import io.github.sumirenokai.vesqen.ui.screens.openInBrowser
@@ -276,6 +282,15 @@ fun VesqenApp(viewModel: VesqenViewModel = viewModel(), openPremiumRequest: Int 
         ActivityResultContracts.OpenDocumentTree(),
     ) { treeUri ->
         treeUri?.let(viewModel::addLibraryFolder)
+    }
+    // Saved with the picker open, so its result still belongs to this folder in a new process.
+    var renewedFolderId by rememberSaveable { mutableStateOf<String?>(null) }
+    val renewFolderLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocumentTree(),
+    ) { treeUri ->
+        val sourceId = renewedFolderId
+        renewedFolderId = null
+        if (sourceId != null && treeUri != null) viewModel.renewLibraryFolder(sourceId, treeUri)
     }
     // #416 P-4: adding a folder skips the music permission and the notification request after it.
     val libraryFoldersAdded = viewModel.libraryFoldersAdded
@@ -423,9 +438,15 @@ fun VesqenApp(viewModel: VesqenViewModel = viewModel(), openPremiumRequest: Int 
                 NotificationAccessRoute.OPEN_NOTIFICATION_SETTINGS -> openNotificationSettings(context)
             }
         },
-        onRescan = viewModel::refreshLibrary,
+        onRescan = viewModel::rescanLibrary,
         onAddLibraryFolder = { musicFolderLauncher.launch(null) },
         onRemoveLibraryFolder = viewModel::removeLibraryFolder,
+        onRenewLibraryFolder = { source ->
+            renewedFolderId = source.id
+            renewFolderLauncher.launch(source.treeUri?.toUri()?.let(::folderInPicker))
+        },
+        onScanNoticeShown = viewModel::scanNoticeShown,
+        onFolderRenewalFailureRead = viewModel::folderRenewalFailureRead,
         onRemoveStorageSource = viewModel::removeStorageSource,
         onPauseLibraryScan = viewModel::pauseLibraryScan,
         onResumeLibraryScan = viewModel::resumeLibraryScan,
@@ -553,6 +574,9 @@ fun VesqenAppContent(
     sleepTimerActions: SleepTimerActions = SleepTimerActions(),
     onAddLibraryFolder: () -> Unit = {},
     onRemoveLibraryFolder: (String) -> Unit = {},
+    onRenewLibraryFolder: (LibrarySource) -> Unit = {},
+    onScanNoticeShown: (Long) -> Unit = {},
+    onFolderRenewalFailureRead: () -> Unit = {},
     onRemoveStorageSource: () -> Unit = {},
     onPauseLibraryScan: () -> Unit = {},
     onResumeLibraryScan: () -> Unit = {},
@@ -658,7 +682,7 @@ fun VesqenAppContent(
     // a notice there would cover a control. A successful import for the song on Now switches it to
     // the lyrics and is announced once to screen readers; any other result there, or a success for
     // another song, is a dialog (#191 D5). Elsewhere it is a snackbar.
-    val lyricsNoticeScope = rememberCoroutineScope()
+    val noticeScope = rememberCoroutineScope()
     var lyricsNoticeSnackbar by remember { mutableStateOf<Job?>(null) }
     val lyricsNotice = state.lyricsImportNotice
     val lyricsNoticeMessage = lyricsNotice?.let { stringResource(lyricsImportMessage(it.result)) }
@@ -671,7 +695,7 @@ fun VesqenAppContent(
         when {
             !hasFocusedPlayer -> {
                 lyricsNoticeSnackbar?.cancel()
-                lyricsNoticeSnackbar = lyricsNoticeScope.launch { noticeHostState.showSnackbar(lyricsNoticeMessage) }
+                lyricsNoticeSnackbar = noticeScope.launch { noticeHostState.showSnackbar(lyricsNoticeMessage) }
             }
             lyricsNotice.trackId == state.playback.trackId && lyricsNotice.result == LyricsImportResult.IMPORTED -> {
                 if (!lyrics.shown) onToggleLyrics()
@@ -686,9 +710,36 @@ fun VesqenAppContent(
         delay(LYRICS_IMPORTED_ANNOUNCEMENT_MILLIS)
         lyricsImportedAnnouncement = null
     }
+    // How a scan ended matters where the Library is. Over Now it would cover a control, and afterwards it is old news.
+    var scanNoticeSnackbar by remember { mutableStateOf<Job?>(null) }
+    val scanNotice = state.scanNotice
+    val scanNoticeMessage = scanNotice?.let { scanNoticeText(it) }
+    LaunchedEffect(scanNotice?.id) {
+        if (scanNotice == null || scanNoticeMessage == null) return@LaunchedEffect
+        if (!hasFocusedPlayer) {
+            scanNoticeSnackbar?.cancel()
+            scanNoticeSnackbar = noticeScope.launch { noticeHostState.showSnackbar(scanNoticeMessage) }
+        }
+        onScanNoticeShown(scanNotice.id)
+    }
     // A notice from the Library, shown or waiting, would cover Now's transport or liner notes.
     LaunchedEffect(hasFocusedPlayer) {
-        if (hasFocusedPlayer) lyricsNoticeSnackbar?.cancel()
+        if (hasFocusedPlayer) {
+            lyricsNoticeSnackbar?.cancel()
+            scanNoticeSnackbar?.cancel()
+        }
+    }
+    state.folderRenewalFailure?.let(::folderRenewalFailureText)?.let { failure ->
+        AlertDialog(
+            onDismissRequest = onFolderRenewalFailureRead,
+            text = { Text(stringResource(failure)) },
+            confirmButton = {
+                TextButton(onClick = onFolderRenewalFailureRead, modifier = Modifier.heightIn(min = 48.dp)) {
+                    Text(stringResource(R.string.lyrics_import_result_ok))
+                }
+            },
+            modifier = Modifier.testTag("vesqen.library.folder-renewal-failure"),
+        )
     }
     val lyricsHooks = LyricsHooks(
         lyrics,
@@ -1015,6 +1066,7 @@ fun VesqenAppContent(
             onRescan = onRescan,
             onAddLibraryFolder = onAddLibraryFolder,
             onRemoveLibraryFolder = onRemoveLibraryFolder,
+            onRenewLibraryFolder = onRenewLibraryFolder,
             onRemoveStorageSource = onRemoveStorageSource,
             onPauseLibraryScan = onPauseLibraryScan,
             onResumeLibraryScan = onResumeLibraryScan,
@@ -1305,6 +1357,7 @@ private fun VesqenDestinationFrame(
     onRescan: () -> Unit,
     onAddLibraryFolder: () -> Unit,
     onRemoveLibraryFolder: (String) -> Unit,
+    onRenewLibraryFolder: (LibrarySource) -> Unit,
     onRemoveStorageSource: () -> Unit,
     onPauseLibraryScan: () -> Unit,
     onResumeLibraryScan: () -> Unit,
@@ -1491,6 +1544,7 @@ private fun VesqenDestinationFrame(
                             onRescan = onRescan,
                             onAddLibraryFolder = onAddLibraryFolder,
                             onRemoveLibraryFolder = onRemoveLibraryFolder,
+                            onRenewLibraryFolder = onRenewLibraryFolder,
                             onRemoveStorageSource = onRemoveStorageSource,
                             onPauseLibraryScan = onPauseLibraryScan,
                             onResumeLibraryScan = onResumeLibraryScan,
@@ -1773,7 +1827,7 @@ private fun VesqenDestinationFrame(
         }
         // Just above the mini player while it shows, so a notice never takes its controls (#191 C1),
         // and in its place once Clear queue has removed it: the queue it played is the one Undo puts
-        // back. Now with a track shows no lyrics snackbar (see VesqenAppContent).
+        // back. Now with a track shows no import or scan snackbar (see VesqenAppContent).
         SnackbarHost(
             hostState = noticeHostState,
             modifier = Modifier
@@ -1789,7 +1843,7 @@ private fun VesqenDestinationFrame(
             if (data.visuals.actionLabel != null) {
                 QueueClearedSnackbar(data)
             } else {
-                Snackbar(modifier = Modifier.widthIn(max = 420.dp).testTag("vesqen.lyrics-notice")) {
+                Snackbar(modifier = Modifier.widthIn(max = 420.dp).testTag("vesqen.notice")) {
                     Text(data.visuals.message)
                 }
             }
@@ -1824,6 +1878,10 @@ private class LyricsHooks(
     /** The notice ID of an import on Now that succeeded, for a few seconds and one polite announcement. */
     val importedAnnouncement: Long?,
 )
+
+/** Opens the picker at the folder itself, so renewing its access takes one confirmation. */
+private fun folderInPicker(treeUri: Uri): Uri =
+    DocumentsContract.buildDocumentUriUsingTree(treeUri, DocumentsContract.getTreeDocumentId(treeUri))
 
 private const val LYRICS_IMPORTED_ANNOUNCEMENT_MILLIS = 4_000L
 

@@ -24,6 +24,8 @@ import io.github.sumirenokai.vesqen.library.LibraryScanProgress
 import io.github.sumirenokai.vesqen.library.LibraryScanState
 import io.github.sumirenokai.vesqen.library.LibrarySourceId
 import io.github.sumirenokai.vesqen.library.LibrarySourceScanResult
+import io.github.sumirenokai.vesqen.library.UnsupportedAudioFormat
+import io.github.sumirenokai.vesqen.library.LibrarySourceScanStatus
 import io.github.sumirenokai.vesqen.library.FolderGrantRenewalResult
 import io.github.sumirenokai.vesqen.library.UnmatchedLibraryRecord
 import io.github.sumirenokai.vesqen.library.LibrarySource
@@ -92,7 +94,14 @@ data class VesqenUiState(
      * offers it again (#191 D2). It ends with Undo, a queue that starts, a catalog rebuild or its time.
      */
     val queueClearedOffer: Long? = null,
+    /** How the latest scan the user asked for ended, shown once (#325). */
+    val scanNotice: LibraryScanNotice? = null,
+    /** Why a folder's access was not renewed, until the user has read it. */
+    val folderRenewalFailure: FolderGrantRenewalResult? = null,
 )
+
+/** [skipped]: formats, without a number: two sources can hold the same file. The sources list has each one's count. */
+data class LibraryScanNotice(val id: Long, val complete: Boolean, val skipped: Set<UnsupportedAudioFormat> = emptySet())
 
 /** A lyrics import to finish after the system picker returns (#169). */
 internal data class LyricsImportTarget(
@@ -118,6 +127,8 @@ class VesqenViewModel(application: Application) : AndroidViewModel(application) 
     private var playbackController: PlaybackController? = null
     private var activeLibraryScan: Job? = null
     private var libraryRefreshQueued = false
+    private var announcesScan = false
+    private var scanNotices = 0L
     /** An edit committed while a scan ran, possibly after the scan read its final snapshot. */
     private var catalogEditedDuringScan = false
     private var lastMusicPermissionGranted: Boolean? = null
@@ -269,6 +280,12 @@ class VesqenViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    /** A scan the user asked for, which says how it ended. The one at every start does not. */
+    fun rescanLibrary() {
+        announcesScan = true
+        refreshLibrary()
+    }
+
     fun refreshLibrary() {
         if (activeLibraryScan?.isActive == true) {
             // A picker result can arrive while the lifecycle-triggered scan is still running.
@@ -350,6 +367,13 @@ class VesqenViewModel(application: Application) : AndroidViewModel(application) 
                 controller.syncLibrary(refreshedTracks ?: snapshot.tracks)
             }
             activeLibraryScan = null
+            if (announcesScan && !libraryRefreshQueued) {
+                announcesScan = false
+                scanNoticeFor(result.getOrNull()?.sourceResults.orEmpty(), id = scanNotices + 1)?.let { notice ->
+                    scanNotices = notice.id
+                    uiState = uiState.copy(scanNotice = notice)
+                }
+            }
             if (result.isSuccess) cleanUpLyrics()
             if (catalogEditedDuringScan) {
                 catalogEditedDuringScan = false
@@ -479,7 +503,7 @@ class VesqenViewModel(application: Application) : AndroidViewModel(application) 
             }
             if (result.isSuccess) {
                 libraryFoldersAdded++
-                refreshLibrary()
+                rescanLibrary()
             } else {
                 updateLibrary { it.copy(loadingFailed = true) }
             }
@@ -495,11 +519,34 @@ class VesqenViewModel(application: Application) : AndroidViewModel(application) 
         mutateCatalog { catalog.removeStorageSource() }
     }
 
-    /** Renews the selected source in place; successful authorization starts an ordinary refresh. */
-    suspend fun renewLibraryFolder(sourceId: String, selectedTreeUri: Uri): FolderGrantRenewalResult {
-        val result = withContext(Dispatchers.IO) { catalog.renewFolder(sourceId, selectedTreeUri) }
-        if (result == FolderGrantRenewalResult.RENEWED) refreshLibrary()
-        return result
+    /**
+     * Renews the selected source in place, so its records keep their identity. It waits for a running
+     * scan, so it belongs here: the activity can be recreated meanwhile.
+     */
+    fun renewLibraryFolder(sourceId: String, selectedTreeUri: Uri) {
+        viewModelScope.launch {
+            val result = try {
+                withContext(Dispatchers.IO) { catalog.renewFolder(sourceId, selectedTreeUri) }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                updateLibrary { it.copy(loadingFailed = true) }
+                return@launch
+            }
+            if (result == FolderGrantRenewalResult.RENEWED) {
+                rescanLibrary()
+            } else {
+                uiState = uiState.copy(folderRenewalFailure = result)
+            }
+        }
+    }
+
+    internal fun folderRenewalFailureRead() {
+        uiState = uiState.copy(folderRenewalFailure = null)
+    }
+
+    internal fun scanNoticeShown(id: Long) {
+        if (uiState.scanNotice?.id == id) uiState = uiState.copy(scanNotice = null)
     }
 
     fun pauseLibraryScan() {
@@ -513,6 +560,7 @@ class VesqenViewModel(application: Application) : AndroidViewModel(application) 
 
     fun resumeLibraryScan() {
         val pauseWasRequested = uiState.library.isScanPaused || uiState.library.scanProgress?.pauseRequested == true
+        announcesScan = true
         catalog.resume()
         if (activeLibraryScan?.isActive == true) {
             // The cursor may already have stopped while its confirmation still waits for Main.
@@ -843,6 +891,17 @@ internal fun scanProgressAfterReport(
 ): LibraryScanProgress = reported.copy(
     pauseRequested = !reported.isPaused && current?.pauseRequested == true,
 )
+
+/**
+ * What to say after a scan the user asked for, or null when the Library says it itself: failed and
+ * unavailable sources, and a paused scan, keep their own card.
+ */
+internal fun scanNoticeFor(results: List<LibrarySourceScanResult>, id: Long): LibraryScanNotice? {
+    val said = setOf(LibrarySourceScanStatus.COMPLETED, LibrarySourceScanStatus.UNCHANGED, LibrarySourceScanStatus.INTERRUPTED)
+    if (results.isEmpty() || results.any { it.status !in said }) return null
+    if (results.any { it.status == LibrarySourceScanStatus.INTERRUPTED }) return LibraryScanNotice(id, complete = false)
+    return LibraryScanNotice(id, complete = true, results.flatMapTo(mutableSetOf()) { it.skippedUnsupportedAudio.filterValues { count -> count > 0 }.keys })
+}
 
 /** A cached read can discover a removed/replaced source or a revoked grant without doing a scan. */
 internal fun scanResultsAfterSourcesRead(
