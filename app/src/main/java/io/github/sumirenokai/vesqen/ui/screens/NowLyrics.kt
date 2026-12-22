@@ -248,7 +248,10 @@ private fun SyncedLyrics(
     // state and the check reads it together with the list's position, so a position read while
     // following scrolled is never compared with where following ended.
     var following by remember { mutableStateOf(false) }
-    var followedPosition by remember { mutableStateOf(0 to 0) }
+    // A rotation or a theme change brings the list back where it was, and that is no scroll either.
+    var followedPosition by remember {
+        mutableStateOf(listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset)
+    }
     var listenerScrolls by remember { mutableIntStateOf(0) }
     LaunchedEffect(listState) {
         snapshotFlow {
