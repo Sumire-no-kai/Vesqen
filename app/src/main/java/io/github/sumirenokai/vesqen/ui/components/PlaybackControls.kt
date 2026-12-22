@@ -5,11 +5,6 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.SkipNext
-import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -23,6 +18,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.github.sumirenokai.vesqen.R
 import io.github.sumirenokai.vesqen.playback.PlaybackSnapshot
+import io.github.sumirenokai.vesqen.ui.theme.VesqenIcons
 import io.github.sumirenokai.vesqen.ui.theme.VesqenSpacing
 
 /**
@@ -68,7 +64,7 @@ fun PlaybackControls(
                 ),
             ) {
                 Icon(
-                    imageVector = Icons.Filled.SkipPrevious,
+                    imageVector = VesqenIcons.Previous,
                     contentDescription = stringResource(R.string.previous),
                     modifier = Modifier.size(30.dp),
                 )
@@ -80,7 +76,7 @@ fun PlaybackControls(
                 shape = androidx.compose.foundation.shape.CircleShape,
             ) {
                 Icon(
-                    imageVector = if (snapshot.showsPauseAction) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                    imageVector = if (snapshot.showsPauseAction) VesqenIcons.Pause else VesqenIcons.Play,
                     contentDescription = stringResource(if (snapshot.showsPauseAction) R.string.pause else R.string.play),
                     modifier = Modifier.size(if (compactTransport) 26.dp else 32.dp),
                 )
@@ -97,7 +93,7 @@ fun PlaybackControls(
                 ),
             ) {
                 Icon(
-                    imageVector = Icons.Filled.SkipNext,
+                    imageVector = VesqenIcons.Next,
                     contentDescription = stringResource(R.string.next),
                     modifier = Modifier.size(30.dp),
                 )

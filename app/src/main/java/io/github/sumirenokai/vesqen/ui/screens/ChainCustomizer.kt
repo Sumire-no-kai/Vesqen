@@ -29,13 +29,6 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.DragHandle
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material.icons.filled.PushPin
-import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -116,6 +109,7 @@ import io.github.sumirenokai.vesqen.ui.components.SheetWithoutNavigationBand
 import io.github.sumirenokai.vesqen.ui.components.TextTab
 import io.github.sumirenokai.vesqen.ui.theme.LocalVesqenColors
 import io.github.sumirenokai.vesqen.ui.theme.VesqenDataStyle
+import io.github.sumirenokai.vesqen.ui.theme.VesqenIcons
 import io.github.sumirenokai.vesqen.ui.theme.VesqenRadii
 import io.github.sumirenokai.vesqen.ui.theme.VesqenSpacing
 import io.github.sumirenokai.vesqen.ui.theme.rememberVesqenMotionPolicy
@@ -200,7 +194,7 @@ internal fun ChainCustomizerContent(
                 modifier = Modifier.weight(1f).semantics { heading() },
             )
             IconButton(onClick = onDismiss, modifier = Modifier.size(48.dp)) {
-                Icon(Icons.Filled.Close, stringResource(R.string.close))
+                Icon(VesqenIcons.Close, stringResource(R.string.close))
             }
         }
         val hairline = LocalVesqenColors.current.hairline
@@ -446,7 +440,7 @@ private fun ChainCustomizerSectionRow(
         )
         Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
             Icon(
-                imageVector = if (expanded) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
+                imageVector = if (expanded) VesqenIcons.ChevronUp else VesqenIcons.ChevronDown,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -505,7 +499,7 @@ private fun ChainCustomizerMetricRow(
         )
         if (pinned) {
             Icon(
-                imageVector = Icons.Filled.PushPin,
+                imageVector = VesqenIcons.PinFilled,
                 contentDescription = null,
                 modifier = Modifier.padding(start = VesqenSpacing.xs).size(14.dp),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -854,7 +848,7 @@ private fun ChainLayoutRow(
         ) {
             // An unpinned pin is drawn in ink, not grey, so it never reads as disabled.
             Icon(
-                imageVector = if (pinned) Icons.Filled.PushPin else Icons.Outlined.PushPin,
+                imageVector = if (pinned) VesqenIcons.PinFilled else VesqenIcons.Pin,
                 contentDescription = stringResource(R.string.chain_pin),
                 tint = if (pinned) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
             )
@@ -868,7 +862,7 @@ private fun ChainLayoutRow(
 private fun DragHandle(testTag: String) {
     Box(Modifier.size(48.dp).testTag(testTag), contentAlignment = Alignment.Center) {
         Icon(
-            imageVector = Icons.Filled.DragHandle,
+            imageVector = VesqenIcons.Drag,
             contentDescription = null,
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
         )

@@ -2,12 +2,18 @@ package io.github.sumirenokai.vesqen.ui.screens
 
 import android.content.Context
 import androidx.annotation.StringRes
-import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -32,10 +38,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -132,6 +134,7 @@ import io.github.sumirenokai.vesqen.ui.components.BluetoothCodecPermissionButton
 import io.github.sumirenokai.vesqen.ui.components.OutputStatusChip
 import io.github.sumirenokai.vesqen.ui.theme.LargestFirstAutoSize
 import io.github.sumirenokai.vesqen.ui.theme.LocalVesqenColors
+import io.github.sumirenokai.vesqen.ui.theme.VesqenIcons
 import io.github.sumirenokai.vesqen.ui.theme.VesqenRadii
 import io.github.sumirenokai.vesqen.ui.theme.VesqenSpacing
 import io.github.sumirenokai.vesqen.ui.theme.pageTitle
@@ -572,7 +575,7 @@ private fun ChainPath(
         rememberInfiniteTransition(label = "vesqen.chain.path-flow").animateFloat(
             initialValue = 0f,
             targetValue = 1f,
-            animationSpec = infiniteRepeatable(tween(2_800, easing = LinearEasing), RepeatMode.Restart),
+            animationSpec = infiniteRepeatable(tween(2_800, easing = PathFlowEasing), RepeatMode.Restart),
             label = "vesqen.chain.path-flow.progress",
         )
     } else null
@@ -814,7 +817,7 @@ private fun ChainStationRow(
 @Composable
 internal fun ExpandMarker(expanded: Boolean) {
     Icon(
-        imageVector = if (expanded) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
+        imageVector = if (expanded) VesqenIcons.ChevronUp else VesqenIcons.ChevronDown,
         contentDescription = null,
         modifier = Modifier.size(MarkerSize),
         tint = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -917,12 +920,17 @@ private fun ChainFact(
             )
         },
         below = {
-            Column(Modifier.heldBlank(ofOtherTrack), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                evidenceNote(context, evidence, sharedConfidence)?.let {
+            Column(Modifier.heldBlank(ofOtherTrack)) {
+                val note = evidenceNote(context, evidence, sharedConfidence)
+                note?.let {
                     Text(it, Modifier.testTag("vesqen.chain.core-evidence.${id.value}"), style = evidenceStyle(), color = muted)
                 }
-                if (expanded && evidence != null) evidenceDetails(context, evidence, nowElapsedRealtimeMs).forEach {
-                    Text(it, style = evidenceStyle(), color = muted)
+                EvidenceReveal(expanded && evidence != null) {
+                    Column(Modifier.padding(top = if (note != null) 2.dp else 0.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        evidence?.let { evidenceDetails(context, it, nowElapsedRealtimeMs) }.orEmpty().forEach {
+                            Text(it, style = evidenceStyle(), color = muted)
+                        }
+                    }
                 }
             }
         },
@@ -954,13 +962,45 @@ private fun ChainFactLayout(
         val baseline = maxOf(labelPlaceable[FirstBaseline], valuePlaceable[FirstBaseline])
         val labelTop = if (beside) baseline - labelPlaceable[FirstBaseline] else 0
         val valueTop = if (beside) baseline - valuePlaceable[FirstBaseline] else labelPlaceable.height
-        val belowTop = valueTop + valuePlaceable.height + if (belowPlaceable.height > 0) 2.dp.roundToPx() else 0
+        // The gap opens with what stands there, so evidence that unfolds starts without a jump.
+        val belowTop = valueTop + valuePlaceable.height + minOf(2.dp.roundToPx(), belowPlaceable.height)
         layout(width, maxOf(labelTop + labelPlaceable.height, belowTop + belowPlaceable.height)) {
             labelPlaceable.placeRelative(0, labelTop)
             valuePlaceable.placeRelative(start, valueTop)
             belowPlaceable.placeRelative(start, belowTop)
         }
     }
+}
+
+private val PathFlowEasing = CubicBezierEasing(.45f, 0f, .55f, 1f)
+private val EvidenceEasing = CubicBezierEasing(.22f, 1f, .36f, 1f)
+private val EvidenceDrop = 4.dp
+
+/**
+ * B §7: opened evidence fades in and drops into place while its room unfolds. The room of the station
+ * that closes folds in the same time, so the path glides instead of jumping when another one opens.
+ */
+@Composable
+private fun EvidenceReveal(visible: Boolean, content: @Composable () -> Unit) {
+    val motion = rememberVesqenMotionPolicy()
+    val drop = with(LocalDensity.current) { EvidenceDrop.roundToPx() }
+    val millis = motion.evidenceExpandMillis
+    AnimatedVisibility(
+        visible = visible,
+        enter = if (motion.reduceMotion) {
+            fadeIn(tween(millis))
+        } else {
+            expandVertically(tween(millis, easing = EvidenceEasing), expandFrom = Alignment.Top) +
+                fadeIn(tween(millis, easing = EvidenceEasing)) +
+                slideInVertically(tween(millis, easing = EvidenceEasing)) { -drop }
+        },
+        exit = if (motion.reduceMotion) {
+            fadeOut(tween(millis))
+        } else {
+            shrinkVertically(tween(millis, easing = EvidenceEasing), shrinkTowards = Alignment.Top) + fadeOut(tween(millis / 2))
+        },
+        label = "vesqen.chain.evidence",
+    ) { content() }
 }
 
 /** What TalkBack says about a fact whose evidence opens on tap, as the Now liner notes say it. */
@@ -993,10 +1033,29 @@ private fun ChainProcessingFact(
         checks.all { it.status == AppSegmentStatus.UNCHANGED } -> stringResource(R.string.chain_processing_none)
         else -> stringResource(R.string.chain_segment_unknown, segmentReasonText(checks))
     }
-    ChainClaim(summary, state.passing, MaterialTheme.typography.bodyMedium)
     val note = processingNote(ProcessingFlags.map { metrics[it.second]?.evidence }, sharedConfidence, state)
-    ChainClaim(note?.let { stringResource(it) }, state.passing, evidenceStyle(), muted)
-    if (expanded) Column(Modifier.heldBlank(state.otherTrack), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            ChainClaim(summary, state.passing, MaterialTheme.typography.bodyMedium)
+            ChainClaim(note?.let { stringResource(it) }, state.passing, evidenceStyle(), muted)
+        }
+        EvidenceReveal(expanded) {
+            ProcessingFlagList(metrics, state, unitDisplayMode, sharedConfidence, nowElapsedRealtimeMs)
+        }
+    }
+}
+
+@Composable
+private fun ProcessingFlagList(
+    metrics: Map<TelemetryMetricId, TelemetryMetric>,
+    state: ChainPageState,
+    unitDisplayMode: ChainUnitDisplayMode,
+    sharedConfidence: Int?,
+    nowElapsedRealtimeMs: Long,
+) {
+    val context = LocalContext.current
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    Column(Modifier.padding(top = 4.dp).heldBlank(state.otherTrack), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         ProcessingFlags.map { it.second }.groupBy { id ->
             metrics[id]?.evidence?.let { evidence ->
                 listOfNotNull(evidenceNote(context, evidence, sharedConfidence)) + evidenceDetails(context, evidence, nowElapsedRealtimeMs)
@@ -1466,7 +1525,7 @@ private fun ChainAdvancedEntry(onOpenAdvanced: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(stringResource(R.string.chain_open_advanced), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Icon(VesqenIcons.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 

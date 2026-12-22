@@ -26,23 +26,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.HelpOutline
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.ErrorOutline
-import androidx.compose.material.icons.filled.FiberManualRecord
-import androidx.compose.material.icons.filled.Functions
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.PushPin
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material.icons.filled.Sensors
-import androidx.compose.material.icons.filled.Speed
-import androidx.compose.material.icons.filled.StopCircle
-import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
@@ -146,6 +129,7 @@ import io.github.sumirenokai.vesqen.ui.theme.LocalVesqenColors
 import io.github.sumirenokai.vesqen.ui.theme.VesqenRadii
 import io.github.sumirenokai.vesqen.ui.theme.VesqenSpacing
 import io.github.sumirenokai.vesqen.ui.theme.TopLevelTitleAutoSize
+import io.github.sumirenokai.vesqen.ui.theme.VesqenIcons
 import io.github.sumirenokai.vesqen.ui.theme.pageTitle
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -366,7 +350,7 @@ private fun ChainHeader(
                     modifier = Modifier.size(48.dp).testTag("vesqen.chain.back"),
                 ) {
                     Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        imageVector = VesqenIcons.Back,
                         contentDescription = stringResource(R.string.back),
                     )
                 }
@@ -560,7 +544,7 @@ internal fun ChainObservationNotice(observation: ChainObservationState, state: C
     val failed = observation is ChainObservationState.Failed
     val content = when {
         failed -> ChainNoticeContent(
-            icon = Icons.Filled.ErrorOutline,
+            icon = VesqenIcons.Error,
             title = stringResource(R.string.chain_sampling_failed),
             body = stringResource(
                 // The readings of another track are not shown, so nothing is there to call preserved.
@@ -573,7 +557,7 @@ internal fun ChainObservationNotice(observation: ChainObservationState, state: C
             tag = "vesqen.chain.failure",
         )
         else -> ChainNoticeContent(
-            icon = Icons.Filled.Schedule,
+            icon = VesqenIcons.Clock,
             title = stringResource(R.string.chain_snapshot_stale),
             body = stringResource(R.string.chain_snapshot_stale_body),
             tag = "vesqen.chain.stale",
@@ -605,7 +589,7 @@ internal fun ChainObservationNotice(observation: ChainObservationState, state: C
                     onClick = onRetry,
                     modifier = Modifier.size(48.dp).testTag("vesqen.chain.retry"),
                 ) {
-                    Icon(Icons.Filled.Refresh, stringResource(R.string.retry))
+                    Icon(VesqenIcons.Refresh, stringResource(R.string.retry))
                 }
             }
         }
@@ -1025,7 +1009,7 @@ private fun ChainDiagnosticPanel(
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(
-                    imageVector = Icons.Filled.FiberManualRecord,
+                    imageVector = VesqenIcons.Dot,
                     contentDescription = null,
                     tint = if (state is DiagnosticRecordingState.Active) {
                         MaterialTheme.colorScheme.error
@@ -1093,7 +1077,7 @@ private fun ChainDiagnosticPanel(
                         modifier = Modifier.padding(VesqenSpacing.sm),
                         verticalAlignment = Alignment.Top,
                     ) {
-                        Icon(Icons.Filled.WarningAmber, contentDescription = null, modifier = Modifier.size(20.dp))
+                        Icon(VesqenIcons.Warning, contentDescription = null, modifier = Modifier.size(20.dp))
                         Spacer(Modifier.width(VesqenSpacing.xs))
                         Column(modifier = Modifier.weight(1f)) {
                             if (droppedSnapshotCount > 0 || droppedEventCount > 0) {
@@ -1171,7 +1155,7 @@ private fun ChainDiagnosticPanel(
                         onClick = onStart,
                         modifier = Modifier.heightIn(min = 48.dp).testTag("vesqen.chain.diagnostics.start"),
                     ) {
-                        Icon(Icons.Filled.FiberManualRecord, contentDescription = null)
+                        Icon(VesqenIcons.Dot, contentDescription = null)
                         Spacer(Modifier.width(VesqenSpacing.xs))
                         Text(stringResource(R.string.chain_diagnostic_start))
                     }
@@ -1186,7 +1170,7 @@ private fun ChainDiagnosticPanel(
                         onClick = onStop,
                         modifier = Modifier.heightIn(min = 48.dp).testTag("vesqen.chain.diagnostics.stop"),
                     ) {
-                        Icon(Icons.Filled.StopCircle, contentDescription = null)
+                        Icon(VesqenIcons.Stop, contentDescription = null)
                         Spacer(Modifier.width(VesqenSpacing.xs))
                         Text(stringResource(R.string.chain_diagnostic_stop))
                     }
@@ -1195,7 +1179,7 @@ private fun ChainDiagnosticPanel(
                         enabled = false,
                         modifier = Modifier.heightIn(min = 48.dp).testTag("vesqen.chain.diagnostics.stop"),
                     ) {
-                        Icon(Icons.Filled.StopCircle, contentDescription = null)
+                        Icon(VesqenIcons.Stop, contentDescription = null)
                         Spacer(Modifier.width(VesqenSpacing.xs))
                         Text(stringResource(R.string.chain_diagnostic_stopping_action))
                     }
@@ -1206,7 +1190,7 @@ private fun ChainDiagnosticPanel(
                             enabled = !isExporting,
                             modifier = Modifier.heightIn(min = 48.dp).testTag("vesqen.chain.diagnostics.export"),
                         ) {
-                            Icon(Icons.Filled.Download, contentDescription = null)
+                            Icon(VesqenIcons.Download, contentDescription = null)
                             Spacer(Modifier.width(VesqenSpacing.xs))
                             Text(stringResource(R.string.chain_diagnostic_export))
                         }
@@ -1215,7 +1199,7 @@ private fun ChainDiagnosticPanel(
                             enabled = !isExporting,
                             modifier = Modifier.heightIn(min = 48.dp).testTag("vesqen.chain.diagnostics.clear"),
                         ) {
-                            Icon(Icons.Filled.DeleteOutline, contentDescription = null)
+                            Icon(VesqenIcons.Delete, contentDescription = null)
                             Spacer(Modifier.width(VesqenSpacing.xs))
                             Text(stringResource(R.string.chain_diagnostic_clear))
                         }
@@ -1327,7 +1311,7 @@ private fun ChainDashboardControls(
                         label = stringResource(R.string.chain_control_layout),
                         onClick = onCustomize,
                         modifier = control.testTag("vesqen.chain.customize"),
-                    ) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, Modifier.size(20.dp)) }
+                    ) { Icon(VesqenIcons.ChevronRight, contentDescription = null, Modifier.size(20.dp)) }
                 },
             )
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1432,7 +1416,7 @@ private fun <T> ChainOptionMenuButton(
                 )
             }
             Spacer(Modifier.width(VesqenSpacing.xs))
-            Icon(Icons.Filled.KeyboardArrowDown, contentDescription = null, modifier = Modifier.size(16.dp))
+            Icon(VesqenIcons.ChevronDown, contentDescription = null, modifier = Modifier.size(16.dp))
         }
         PaperMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             options.forEach { (option, optionLabel) ->
@@ -1516,7 +1500,7 @@ private fun ChainSectionHeading(text: String, pinned: Boolean) {
     Row(Modifier.fillMaxWidth().padding(top = 24.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            if (pinned) Icon(Icons.Filled.PushPin, contentDescription = null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary)
+            if (pinned) Icon(VesqenIcons.PinFilled, contentDescription = null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary)
             Text(text, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                 modifier = Modifier.semantics { heading() })
         }
@@ -1941,10 +1925,10 @@ private fun formatUsbDescriptor(value: Int, minimumDigits: Int): String =
 @Composable
 private fun ChainEvidenceLine(confidence: TelemetryConfidence, text: String) {
     val icon = when (confidence) {
-        TelemetryConfidence.MEASURED -> Icons.Filled.Sensors
-        TelemetryConfidence.DERIVED -> Icons.Filled.Functions
-        TelemetryConfidence.ESTIMATED -> Icons.Filled.Speed
-        TelemetryConfidence.UNAVAILABLE -> Icons.AutoMirrored.Filled.HelpOutline
+        TelemetryConfidence.MEASURED -> VesqenIcons.Measured
+        TelemetryConfidence.DERIVED -> VesqenIcons.Derived
+        TelemetryConfidence.ESTIMATED -> VesqenIcons.Estimated
+        TelemetryConfidence.UNAVAILABLE -> VesqenIcons.Unavailable
     }
     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         FirstLineBox(evidenceStyle()) {

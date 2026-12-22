@@ -17,12 +17,6 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.FiberManualRecord
-import androidx.compose.material.icons.filled.MergeType
-import androidx.compose.material.icons.filled.RadioButtonUnchecked
-import androidx.compose.material.icons.filled.VerifiedUser
-import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -45,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import io.github.sumirenokai.vesqen.R
 import io.github.sumirenokai.vesqen.playback.OutputDeclaration
 import io.github.sumirenokai.vesqen.ui.theme.LocalVesqenColors
+import io.github.sumirenokai.vesqen.ui.theme.VesqenIcons
 import io.github.sumirenokai.vesqen.ui.theme.rememberVesqenMotionPolicy
 
 internal enum class OutputStatusTreatment {
@@ -147,11 +142,11 @@ fun OutputStatusChip(
         else -> null
     }
     val icon = when (visualSpec.cue) {
-        OutputStatusCue.ROUTE -> Icons.Filled.MergeType
-        OutputStatusCue.AVAILABILITY, OutputStatusCue.REQUESTED -> Icons.Filled.RadioButtonUnchecked
-        OutputStatusCue.ACTIVITY -> Icons.Filled.FiberManualRecord
-        OutputStatusCue.VERIFIED -> Icons.Filled.VerifiedUser
-        OutputStatusCue.FAILURE -> Icons.Filled.Warning
+        OutputStatusCue.ROUTE -> VesqenIcons.SystemMixer
+        OutputStatusCue.AVAILABILITY, OutputStatusCue.REQUESTED -> VesqenIcons.StrictAvailable
+        OutputStatusCue.ACTIVITY -> VesqenIcons.StrictActive
+        OutputStatusCue.VERIFIED -> VesqenIcons.Verified
+        OutputStatusCue.FAILURE -> VesqenIcons.StrictStopped
     }
     // REQUESTED differs from AVAILABLE by its text and a breathing hollow dot (B §7, 1.2 s).
     val breathing = visualSpec.cue == OutputStatusCue.REQUESTED && !rememberVesqenMotionPolicy().reduceMotion
