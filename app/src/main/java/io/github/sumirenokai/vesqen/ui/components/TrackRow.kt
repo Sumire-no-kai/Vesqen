@@ -12,9 +12,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -37,6 +34,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.sumirenokai.vesqen.R
 import io.github.sumirenokai.vesqen.library.AudioTrack
+import io.github.sumirenokai.vesqen.ui.theme.VesqenIcons
 import io.github.sumirenokai.vesqen.ui.theme.VesqenSpacing
 
 @Composable
@@ -50,7 +48,7 @@ fun TrackRow(
     enabled: Boolean = true,
     accessibilityActions: List<CustomAccessibilityAction> = emptyList(),
     trailingContent: (@Composable () -> Unit)? = null,
-    moreIcon: Painter = rememberVectorPainter(Icons.Filled.MoreVert),
+    moreIcon: Painter = rememberVectorPainter(VesqenIcons.More),
     artworkFallback: Painter = rememberTwinPathsPainter(),
 ) {
     val title = track.title.ifBlank { stringResource(R.string.unknown_title) }
@@ -99,7 +97,7 @@ fun TrackRow(
         }
         if (isCurrent) {
             Icon(
-                imageVector = Icons.Filled.PlayArrow,
+                imageVector = VesqenIcons.Play,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(24.dp),

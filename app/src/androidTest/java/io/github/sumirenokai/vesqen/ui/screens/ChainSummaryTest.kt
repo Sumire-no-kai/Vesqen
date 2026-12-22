@@ -57,6 +57,7 @@ import io.github.sumirenokai.vesqen.ui.chain.FakeAppSegmentTelemetry.CapturedAtM
 import io.github.sumirenokai.vesqen.ui.chain.FakeAppSegmentTelemetry.measured
 import io.github.sumirenokai.vesqen.ui.chain.formatTelemetryReading
 import io.github.sumirenokai.vesqen.ui.chain.telemetryEvidenceSource
+import io.github.sumirenokai.vesqen.ui.theme.VesqenMotion
 import io.github.sumirenokai.vesqen.ui.theme.VesqenTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -488,6 +489,31 @@ class ChainSummaryTest {
         composeRule.onNodeWithTag(audioTrack).assert(!hasText(source, substring = true)).performClick()
         composeRule.onNodeWithTag(audioTrack).assertTextContains(source, substring = true)
         flags.forEach { composeRule.onAllNodesWithTag(processingFlag(it), useUnmergedTree = true).assertCountEquals(0) }
+    }
+
+    /** B §7: the station's room unfolds over 400 ms and folds back in the same time. */
+    @Test
+    fun evidence_unfolds_and_folds_instead_of_jumping() {
+        show(FakeAppSegmentTelemetry.speakerSession())
+        val decoder = "vesqen.chain.station.decoder"
+        scrollTo(decoder)
+        fun height() = composeRule.onNodeWithTag(decoder).fetchSemanticsNode().size.height
+        val closed = height()
+        composeRule.mainClock.autoAdvance = false
+
+        composeRule.onNodeWithTag(decoder).performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.mainClock.advanceTimeBy(VesqenMotion.EvidenceExpandMillis / 5L)
+        val opening = height()
+        composeRule.mainClock.advanceTimeBy(2L * VesqenMotion.EvidenceExpandMillis)
+        val open = height()
+        assertTrue("$closed, $opening, $open", opening in (closed + 1) until open)
+
+        composeRule.onNodeWithTag(decoder).performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.mainClock.advanceTimeBy(VesqenMotion.EvidenceExpandMillis / 5L)
+        val closing = height()
+        assertTrue("$closed, $closing, $open", closing in (closed + 1) until open)
+        composeRule.mainClock.advanceTimeBy(2L * VesqenMotion.EvidenceExpandMillis)
+        assertEquals(closed, height())
     }
 
     @Test

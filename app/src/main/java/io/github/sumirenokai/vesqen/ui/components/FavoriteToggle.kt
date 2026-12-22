@@ -1,9 +1,6 @@
 package io.github.sumirenokai.vesqen.ui.components
 
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.MaterialTheme
@@ -13,6 +10,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.github.sumirenokai.vesqen.R
 import io.github.sumirenokai.vesqen.library.AudioTrack
+import io.github.sumirenokai.vesqen.ui.theme.VesqenIcons
 
 /** The heart that shows and changes a track's favorite state, on Now and in its track details. */
 @Composable
@@ -25,7 +23,7 @@ internal fun FavoriteToggle(track: AudioTrack?, onToggle: (Boolean) -> Unit, mod
         modifier = modifier.size(48.dp),
     ) {
         Icon(
-            if (favorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+            if (favorite) VesqenIcons.HeartFilled else VesqenIcons.Heart,
             stringResource(if (favorite) R.string.remove_favorite else R.string.favorite),
             tint = if (favorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
         )

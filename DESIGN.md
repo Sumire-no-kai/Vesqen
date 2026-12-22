@@ -172,6 +172,12 @@ Flat paper by default. Grouping comes from one paper-raised card with a 1 dp hai
 - Primary: filled Moss, 48 dp minimum height, fully rounded. One primary action per screen.
 - Secondary: outlined or text buttons in Moss or ink. Destructive actions use Error and confirm first.
 
+### Icons
+
+- The app draws its own set, `VesqenIcons`: a 24 dp grid, line icons with round ends and joins, 1.6 lines (1.8 for playback, 2 to 2.2 for the evidence and output cues, which are shown at 14 dp). Solid shapes are kept for play, pause, previous, next, the dots of More, and for states that are on: a favorite, a pinned reading, active strict output. Owner decision, 2026-12-22.
+- No Material icons beside them; the library is not a dependency. A new icon follows the same grid and lines and goes into `VesqenIcons`.
+- An icon has one meaning. Colour comes from the place that shows it, never from the icon.
+
 ### Lists and rows
 
 - Track rows: 48 dp cover, one-line sans title, one-line "artist · album", play indicator on the current track, and a 48 dp overflow button. Rows are ruled by a bottom hairline.
@@ -262,7 +268,7 @@ A status card first: the state in the same words as the Settings row (Free in be
 ## Navigation
 
 - Compact windows: a 56 dp bar plus the system inset with Library, Now, Chain and Settings (#212, 60 dp before 1.2.0). The bar's colour continues under the system's gesture bar or buttons. Labels stay on one line and scale with system text up to 120 %, then stop growing so neither they nor the mark are cut off; every item keeps a 48 dp target. In every language a label's line is no taller than one of Instrument Sans (1.22 em), so the taller system fonts behind Chinese and Japanese labels do not push the mark out of the bar.
-- Windows 600 dp and wider use a rail in the same order, 96 dp plus the inset of a cutout or system bar on its side. The page beside it does not leave that inset free again. Labels stay on one line and scale with system text up to 150 %, then stop growing so none of them wraps in any of the four languages. Owner decision, 2026-12-16; may be adjusted later.
+- Windows 600 dp and wider use a rail in the same order, 96 dp plus the inset of a cutout or system bar on its side. Its selected item looks like the bar's: ink, weight 600 and the Moss mark, without a filled pill. The page beside it does not leave that inset free again. Labels stay on one line and scale with system text up to 150 %, then stop growing so none of them wraps in any of the four languages. Owner decision, 2026-12-16; may be adjusted later.
 - Now with a track yields both the bar and the rail. Chain is a tab; opened in context from Settings it shows a back arrow.
 - Cold start opens Library.
 
@@ -271,7 +277,9 @@ A status card first: the state in the same words as the Settings row (Free in be
 - Opening Now: 240 ms shared-axis rise from the mini-player; closing: 180 ms inverse, with the shell revealed in the last 108 ms.
 - Secondary pages (Chain from Settings, About): 240 ms horizontal path; Back reverses it.
 - State changes 180 ms, playback-order mode 160 ms, presses 120 ms. Album tint transitions 800 ms.
-- Reduced motion replaces all movement with an 80 ms crossfade and drops the play/pause cover scale. A long title in Now stays still and ends in an ellipsis.
+- Choosing a Library tab: the new list fades in and rises 8 dp over 450 ms. The old list gives way at once, so two long lists are never laid out together. A refresh, a sort or a search moves nothing.
+- Opening a Chain station: its evidence fades in and drops 4 dp over 400 ms while its room unfolds. The station that closes folds in the same time, so the path glides.
+- Reduced motion replaces all movement with an 80 ms crossfade, switches Library tabs directly and drops the play/pause cover scale. A long title in Now stays still and ends in an ellipsis.
 
 ## Copy
 

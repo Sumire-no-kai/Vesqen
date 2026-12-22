@@ -242,36 +242,6 @@
       "notices": []
     },
     {
-      "id": "androidx.compose.material:material-icons-core-android:1.7.8",
-      "name": "Compose Material Icons Core",
-      "version": "1.7.8",
-      "sha256": "332c06b25e662cc417fb087e76b8faa5cb249f4992ffa3360084a3d4ab882284",
-      "pomSource": "https://dl.google.com/dl/android/maven2/androidx/compose/material/material-icons-core-android/1.7.8/material-icons-core-android-1.7.8.pom",
-      "licenses": [
-        {
-          "name": "Apache-2.0",
-          "file": "texts/Apache-2.0.txt",
-          "source": "https://www.apache.org/licenses/LICENSE-2.0.txt"
-        }
-      ],
-      "notices": []
-    },
-    {
-      "id": "androidx.compose.material:material-icons-extended-android:1.7.8",
-      "name": "Compose Material Icons Extended",
-      "version": "1.7.8",
-      "sha256": "64e86269f1106848981dd76f0046f81b46f3bd92efb22645de8fd044c0402b61",
-      "pomSource": "https://dl.google.com/dl/android/maven2/androidx/compose/material/material-icons-extended-android/1.7.8/material-icons-extended-android-1.7.8.pom",
-      "licenses": [
-        {
-          "name": "Apache-2.0",
-          "file": "texts/Apache-2.0.txt",
-          "source": "https://www.apache.org/licenses/LICENSE-2.0.txt"
-        }
-      ],
-      "notices": []
-    },
-    {
       "id": "androidx.compose.material:material-ripple-android:1.10.4",
       "name": "Compose Material Ripple",
       "version": "1.10.4",

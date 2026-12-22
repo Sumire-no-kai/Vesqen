@@ -14,9 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.DragHandle
-import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -48,6 +45,7 @@ import io.github.sumirenokai.vesqen.R
 import io.github.sumirenokai.vesqen.library.AudioTrack
 import io.github.sumirenokai.vesqen.ui.theme.VesqenSpacing
 import io.github.sumirenokai.vesqen.ui.theme.LocalVesqenColors
+import io.github.sumirenokai.vesqen.ui.theme.VesqenIcons
 import kotlin.math.abs
 
 /** The browsing list stays mounted while its overflow buttons become reorder handles. */
@@ -76,8 +74,8 @@ internal fun LibraryTrackList(
     // painter renders into its own bitmap, so a painter per row allocated, drew and uploaded a new
     // bitmap for every row a fling brought in (#50). The rows draw the same icon at the same size,
     // so they share the cached bitmap.
-    val moreIcon = rememberVectorPainter(Icons.Filled.MoreVert)
-    val dragIcon = rememberVectorPainter(Icons.Filled.DragHandle)
+    val moreIcon = rememberVectorPainter(VesqenIcons.More)
+    val dragIcon = rememberVectorPainter(VesqenIcons.Drag)
     val artworkFallback = rememberTwinPathsPainter()
     val upLabel = stringResource(R.string.move_up)
     val downLabel = stringResource(R.string.move_down)
