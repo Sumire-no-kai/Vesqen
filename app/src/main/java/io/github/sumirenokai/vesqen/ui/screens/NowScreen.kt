@@ -79,6 +79,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -1740,6 +1741,9 @@ private fun NowFeedback(
     motionPolicy: VesqenMotionPolicy,
     modifier: Modifier = Modifier,
 ) {
+    // Kept while the message fades out, so the pill does not empty and shrink first.
+    var lastText by remember { mutableStateOf("") }
+    SideEffect { if (text != null) lastText = text }
     AnimatedVisibility(
         visible = text != null,
         modifier = modifier,
@@ -1769,7 +1773,7 @@ private fun NowFeedback(
             shadowElevation = 4.dp,
         ) {
             Text(
-                text = text.orEmpty(),
+                text = text ?: lastText,
                 style = MaterialTheme.typography.bodyMedium,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.padding(horizontal = VesqenSpacing.md, vertical = VesqenSpacing.xs),
