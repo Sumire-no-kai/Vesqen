@@ -19,16 +19,37 @@
     <string name="add_music_folder">音楽フォルダを追加</string>
     <string name="manage_music_sources">音楽ソースを管理</string>
     <string name="remove_music_folder">登録を解除</string>
-    <string name="library_scanning_source">%1$s をスキャン中…</string>
+    <string name="library_scanning_source">「%1$s」をスキャン中…</string>
     <plurals name="library_scan_paused">
-        <item quantity="other">%1$s のスキャンを一時停止しました（%2$d 曲を確認済み）</item>
+        <item quantity="other">「%1$s」のスキャンを一時停止しました（%2$d 曲を確認済み）</item>
     </plurals>
     <string name="pause_scan">一時停止</string>
     <string name="resume_scan">再開</string>
     <string name="library_source_scan_failed">このソースを更新できませんでした。既存の曲はそのまま残ります。</string>
-    <string name="library_folder_access_needs_renewal">このフォルダの曲を再生するには、フォルダを追加し直してアクセスを許可してください。</string>
+    <string name="library_folder_access_needs_renewal">フォルダへのアクセス権限が無効になりました。アクセスを再許可すると、このフォルダの曲を再生できます。</string>
+    <!-- #325, #248: what a scan is doing and how it ended, per source -->
+    <plurals name="library_scanning_count">
+        <item quantity="other">「%1$s」をスキャン中（今回 %2$d 曲を確認済み）</item>
+    </plurals>
+    <string name="library_scan_paused_source">「%1$s」のスキャンを一時停止しました</string>
+    <string name="library_scan_pausing">スキャンを一時停止しています…</string>
+    <string name="library_scan_updating">ライブラリを更新しています…</string>
+    <string name="library_device_source">デバイスの音楽</string>
+    <string name="library_source_no_permission">このソースを読み取る権限がありません。既存の曲はそのまま残ります。</string>
+    <string name="library_source_not_ready">現在このソースを読み取れません。既存の曲はそのまま残ります。しばらくしてから再スキャンしてください。</string>
+    <plurals name="library_scan_skipped">
+        <item quantity="other">対応していない音声ファイル %1$d 件をスキップしました（%2$s）</item>
+    </plurals>
+    <string name="library_scan_format_separator">、</string>
+    <string name="library_scan_complete">スキャンが完了しました</string>
+    <string name="library_scan_complete_skipped">スキャンが完了しました。対応していない音声ファイルをスキップしました（%1$s）。</string>
+    <string name="library_scan_incomplete">スキャンが完了しませんでした。ライブラリを再スキャンしてください。</string>
+    <string name="library_folder_renew">アクセスを再許可</string>
+    <string name="library_folder_renew_wrong">元のフォルダとは別のフォルダが選択されたため、アクセスは再許可されていません。元のフォルダを選択してください。</string>
+    <string name="library_folder_renew_denied">Android がこのフォルダへのアクセスを許可しませんでした。もう一度お試しください。</string>
+    <string name="library_folder_renew_gone">このフォルダは音楽ソースに登録されていません。</string>
     <string name="library_source_paused">スキャンを一時停止中</string>
-    <string name="library_source_interrupted">スキャンが中断されました。再開すると続きからスキャンします。</string>
+    <string name="library_source_interrupted">前回のスキャンが完了していません。ライブラリを再スキャンしてください。</string>
     <plurals name="library_source_track_count">
         <item quantity="other">%1$d 曲</item>
     </plurals>
@@ -1123,6 +1144,30 @@
     <string name="unmatched_record_discard">記録を破棄</string>
     <string name="unmatched_record_discard_confirm_title">「%1$s」の記録を破棄しますか？</string>
     <string name="unmatched_record_discard_confirm_body">お気に入り、再生回数、プレイリスト内の位置、インポートした歌詞が削除され、元に戻せません。音楽ファイルには影響しません。</string>
+    <!-- #326 sleep timer -->
+    <string name="sleep_timer">スリープタイマー</string>
+    <string name="sleep_timer_after_track">この曲の終わり</string>
+    <plurals name="sleep_timer_minutes">
+        <item quantity="other">%1$d 分</item>
+    </plurals>
+    <string name="sleep_timer_custom">時間を指定</string>
+    <string name="sleep_timer_finish_track">時間になったら、再生中の曲の終わりで一時停止</string>
+    <plurals name="sleep_timer_status_minutes">
+        <item quantity="other">%1$d 分後に一時停止</item>
+    </plurals>
+    <plurals name="sleep_timer_status_minutes_finish">
+        <item quantity="other">%1$d 分後、そのとき再生中の曲の終わりで一時停止</item>
+    </plurals>
+    <string name="sleep_timer_status_after_track">この曲の終わりで一時停止</string>
+    <string name="sleep_timer_status_waiting">時間になりました。この曲の終わりで一時停止します</string>
+    <string name="sleep_timer_turn_off">オフにする</string>
+    <string name="sleep_timer_off_notice">スリープタイマーをオフにしました</string>
+    <string name="sleep_timer_skipped_notice">曲が変わったため、スリープタイマーをオフにしました</string>
+    <string name="sleep_timer_failed">スリープタイマーを設定できませんでした。もう一度お試しください。</string>
+    <string name="sleep_timer_needs_playback">再生を始めると、スリープタイマーを設定できます。</string>
+    <string name="sleep_timer_minutes_label">分</string>
+    <string name="sleep_timer_minutes_range">%1$d～%2$d の数字を入力してください</string>
+    <string name="sleep_timer_start">開始</string>
     <!-- #169 local lyrics -->
     <string name="now_more_options">その他のオプション</string>
     <string name="lyrics_show">歌詞を表示</string>

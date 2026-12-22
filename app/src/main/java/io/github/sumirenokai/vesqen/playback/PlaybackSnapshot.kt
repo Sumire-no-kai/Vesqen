@@ -145,6 +145,8 @@ data class PlaybackSnapshot(
     val showsPauseAction: Boolean = isPlaying,
     /** Available only through the running service's private timer command. */
     val canSetSleepTimer: Boolean = false,
+    /** The service takes a timer only for a prepared queue, not for one restored at launch or played out. */
+    val sleepTimerNeedsPlayback: Boolean = false,
     val sleepTimer: SleepTimerState = SleepTimerState(),
     /**
      * Monotonic time from which a reading of the player belongs to this playback of the current entry:

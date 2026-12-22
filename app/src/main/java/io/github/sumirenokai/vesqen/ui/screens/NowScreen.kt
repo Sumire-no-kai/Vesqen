@@ -64,6 +64,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -126,6 +127,8 @@ import io.github.sumirenokai.vesqen.lyrics.TrackLyrics
 import io.github.sumirenokai.vesqen.playback.PlaybackOrderMode
 import io.github.sumirenokai.vesqen.playback.DirectUsbVolume
 import io.github.sumirenokai.vesqen.playback.PlaybackSnapshot
+import io.github.sumirenokai.vesqen.playback.SleepTimerMode
+import io.github.sumirenokai.vesqen.playback.SleepTimerState
 import io.github.sumirenokai.vesqen.playback.UsbOutputMode
 import io.github.sumirenokai.vesqen.playback.UsbOutputPhase
 import io.github.sumirenokai.vesqen.telemetry.PlaybackTelemetry
@@ -347,6 +350,7 @@ fun NowScreen(
     onToggleLyrics: () -> Unit = {},
     onImportLyrics: (AudioTrack) -> Unit = {},
     onRemoveLyrics: (Long) -> Unit = {},
+    sleepTimerActions: SleepTimerActions = SleepTimerActions(),
     adjustLyricsTime: suspend (AudioTrack, TrackLyrics.Found, LyricsAdjustmentAction) -> LyricsAdjustmentResult =
         { _, _, _ -> LyricsAdjustmentResult.UNAVAILABLE },
     playbackPosition: State<Long>? = null,
@@ -366,6 +370,7 @@ fun NowScreen(
     var showDetails by rememberSaveable { mutableStateOf(false) }
     var showQueue by rememberSaveable { mutableStateOf(false) }
     var showOutputMode by rememberSaveable { mutableStateOf(false) }
+    var showSleepTimer by rememberSaveable { mutableStateOf(false) }
     var notesOpen by rememberSaveable { mutableStateOf(false) }
     var lyricsTimingOpen by rememberSaveable { mutableStateOf(false) }
     // The track the remove confirmation was opened for; playback may move on while it is open.
@@ -387,21 +392,26 @@ fun NowScreen(
         playbackOrderStateLabel(playbackOrderMode),
     )
     var requestedPlaybackOrderMode by remember { mutableStateOf<PlaybackOrderMode?>(null) }
-    var playbackOrderFeedback by remember { mutableStateOf<String?>(null) }
+    var feedback by remember { mutableStateOf<NowFeedbackMessage?>(null) }
 
     // Controller updates are asynchronous. Announce the applied state only after Media3 has
     // returned a different mode, rather than predicting that a request will succeed.
     LaunchedEffect(playbackOrderMode, requestedPlaybackOrderMode) {
         val requestedMode = requestedPlaybackOrderMode
         if (requestedMode != null && requestedMode != playbackOrderMode) {
-            playbackOrderFeedback = playbackOrderFeedbackText
+            feedback = NowFeedbackMessage(playbackOrderFeedbackText, millis = 1_500)
             requestedPlaybackOrderMode = null
         }
     }
-    LaunchedEffect(playbackOrderFeedback) {
-        val feedback = playbackOrderFeedback ?: return@LaunchedEffect
-        delay(1_500)
-        if (playbackOrderFeedback == feedback) playbackOrderFeedback = null
+    LaunchedEffect(feedback) {
+        val shown = feedback ?: return@LaunchedEffect
+        delay(shown.millis)
+        if (feedback === shown) feedback = null
+    }
+    val afterTrackTimer = remember { AfterTrackTimerWatch() }
+    val sleepTimerSkipped = stringResource(R.string.sleep_timer_skipped_notice)
+    LaunchedEffect(snapshot.sleepTimer, snapshot.queueEntryId, snapshot.showsPauseAction) {
+        if (afterTrackTimer.endedByTrackChange(snapshot)) feedback = NowFeedbackMessage(sleepTimerSkipped)
     }
     val requestPlaybackOrder = {
         requestedPlaybackOrderMode = playbackOrderMode
@@ -444,6 +454,7 @@ fun NowScreen(
         onOpenDetails = { if (currentTrack != null) showDetails = true },
         canOpenDetails = currentTrack != null,
         onOpenOutputMode = { showOutputMode = true },
+        onOpenSleepTimer = { showSleepTimer = true },
         onOpenChain = onOpenChain,
         onToggleOrientation = onToggleOrientation,
         showOrientationToggle = showOrientationToggle,
@@ -506,8 +517,8 @@ fun NowScreen(
                     onSetUsbVolume = usbVolumeControl?.let { it::set } ?: {},
                 )
             }
-            PlaybackOrderFeedback(
-                text = playbackOrderFeedback,
+            NowFeedback(
+                text = feedback?.text,
                 motionPolicy = motionPolicy,
                 modifier = Modifier
                     .align(Alignment.TopCenter)
@@ -527,6 +538,26 @@ fun NowScreen(
                 showOutputMode = false
                 onOpenAudioOutput()
             },
+        )
+    }
+    if (showSleepTimer) {
+        SleepTimerSheet(
+            snapshot = snapshot,
+            actions = remember(sleepTimerActions, afterTrackTimer) {
+                SleepTimerActions(
+                    start = sleepTimerActions.start,
+                    pauseAfterTrack = sleepTimerActions.pauseAfterTrack,
+                    cancel = {
+                        afterTrackTimer.forget()
+                        sleepTimerActions.cancel()
+                    },
+                )
+            },
+            onApplied = { message ->
+                showSleepTimer = false
+                feedback = NowFeedbackMessage(message)
+            },
+            onDismiss = { showSleepTimer = false },
         )
     }
     if (showDetails && currentTrack != null) {
@@ -583,6 +614,7 @@ private class NowActions(
     val onOpenDetails: () -> Unit,
     val canOpenDetails: Boolean,
     val onOpenOutputMode: () -> Unit,
+    val onOpenSleepTimer: () -> Unit,
     val onOpenChain: () -> Unit,
     val onToggleOrientation: () -> Unit,
     val showOrientationToggle: Boolean,
@@ -869,6 +901,7 @@ private fun NowTopBar(
             ) {
                 Icon(VesqenIcons.ChevronDown, stringResource(R.string.collapse_player))
             }
+            if (snapshot.sleepTimer.mode != SleepTimerMode.OFF) SleepTimerButton(snapshot.sleepTimer, actions.onOpenSleepTimer)
         }
         // Landscape gives the title row's height to the controls; the page header stays portrait-only.
         if (!isLandscape) Column(
@@ -904,7 +937,16 @@ private fun NowTopBar(
     }
 }
 
-/** Lyrics import and removal, track information and, on a phone that can rotate, the orientation (#169). */
+/** Says that a sleep timer runs, in the room opposite the queue and the menu; it is there only then (#326). */
+@Composable
+private fun SleepTimerButton(timer: SleepTimerState, onClick: () -> Unit) {
+    val description = stringResource(R.string.sleep_timer) + ", " + sleepTimerStatus(timer)
+    IconButton(onClick = onClick, modifier = Modifier.size(48.dp).testTag("vesqen.now.sleep-timer")) {
+        Icon(VesqenIcons.SleepTimer, description)
+    }
+}
+
+/** Lyrics import and removal, the sleep timer, track information and, on a phone that can rotate, the orientation (#169). */
 @Composable
 private fun NowMoreMenu(actions: NowActions, isLandscape: Boolean) {
     var expanded by remember { mutableStateOf(false) }
@@ -964,6 +1006,12 @@ private fun NowMoreMenu(actions: NowActions, isLandscape: Boolean) {
                     modifier = Modifier.testTag("vesqen.now.remove-lyrics"),
                 )
             }
+            PaperMenuItem(
+                label = stringResource(R.string.sleep_timer),
+                icon = VesqenIcons.SleepTimer,
+                onClick = { expanded = false; actions.onOpenSleepTimer() },
+                modifier = Modifier.testTag("vesqen.now.more.sleep-timer"),
+            )
             PaperMenuItem(
                 label = stringResource(R.string.track_information),
                 icon = VesqenIcons.Info,
@@ -1708,12 +1756,18 @@ private fun NowPlaybackOrderIcon(mode: PlaybackOrderMode) {
     }
 }
 
+/** What a control has just done, shown for a moment at the top of Now. Compared by identity: the same words twice are two messages. */
+private class NowFeedbackMessage(val text: String, val millis: Long = 3_000)
+
 @Composable
-private fun PlaybackOrderFeedback(
+private fun NowFeedback(
     text: String?,
     motionPolicy: VesqenMotionPolicy,
     modifier: Modifier = Modifier,
 ) {
+    // Kept while the message fades out, so the pill does not empty and shrink first.
+    var lastText by remember { mutableStateOf("") }
+    SideEffect { if (text != null) lastText = text }
     AnimatedVisibility(
         visible = text != null,
         modifier = modifier,
@@ -1729,12 +1783,12 @@ private fun PlaybackOrderFeedback(
             fadeOut(tween(motionPolicy.modeChangeMillis * 3 / 4, easing = PaperEasing)) +
                 scaleOut(tween(motionPolicy.modeChangeMillis, easing = PaperEasing), targetScale = .96f)
         },
-        label = "vesqen.playback-order.feedback",
+        label = "vesqen.now.feedback",
     ) {
         Surface(
             modifier = Modifier
                 .widthIn(max = 280.dp)
-                .testTag("vesqen.now.playback-order-feedback")
+                .testTag("vesqen.now.feedback")
                 .semantics { liveRegion = LiveRegionMode.Polite },
             shape = CircleShape,
             color = MaterialTheme.colorScheme.surface,
@@ -1743,11 +1797,10 @@ private fun PlaybackOrderFeedback(
             shadowElevation = 4.dp,
         ) {
             Text(
-                text = text.orEmpty(),
+                text = text ?: lastText,
                 style = MaterialTheme.typography.bodyMedium,
+                textAlign = TextAlign.Center,
                 modifier = Modifier.padding(horizontal = VesqenSpacing.md, vertical = VesqenSpacing.xs),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
             )
         }
     }
