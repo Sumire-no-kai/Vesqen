@@ -3,6 +3,8 @@ package io.github.sumirenokai.vesqen.ui.screens
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
@@ -20,6 +22,7 @@ import androidx.compose.material3.FilledIconButton
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
@@ -247,6 +250,32 @@ private fun libraryHierarchyTransition(
                 -it * direction / 12
             }
         )
+}
+
+private val TabEntranceRise = 8.dp
+
+/**
+ * B §7: the list of a newly chosen tab fades in while it rises, and the one before it gives way at
+ * once. Only the layer around the list moves, so the list is laid out a single time. Not [animated]
+ * where another transition brings the list in.
+ */
+@Composable
+internal fun rememberTabEntrance(
+    mode: LibraryBrowseMode,
+    animated: Boolean,
+    motionPolicy: VesqenMotionPolicy,
+): Animatable<Float, AnimationVector1D> {
+    // Not state: it only remembers the tab whose list was here last.
+    val last = remember { arrayOf(mode) }
+    val entrance = remember(mode) {
+        val enters = animated && mode != last[0] && motionPolicy.tabChangeMillis > 0
+        last[0] = mode
+        Animatable(if (enters) 0f else 1f)
+    }
+    LaunchedEffect(entrance) {
+        if (entrance.value < 1f) entrance.animateTo(1f, tween(motionPolicy.tabChangeMillis, easing = LibraryHierarchyEasing))
+    }
+    return entrance
 }
 
 @Composable
@@ -672,10 +701,19 @@ fun LibraryScreen(
                 )
             }
         }
+        val tabEntrance = rememberTabEntrance(
+            // Without playlists the page says so before the tab's lists are ready.
+            mode = if (browseMode == LibraryBrowseMode.PLAYLISTS && state.playlists.isEmpty()) browseMode else shownMode,
+            animated = contentView == LibraryContentView.Root,
+            motionPolicy = appliedMotionPolicy,
+        )
         Box(modifier = Modifier.weight(1f)) {
             AnimatedContent(
                 targetState = contentView,
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillMaxSize().graphicsLayer {
+                    alpha = tabEntrance.value
+                    translationY = (1f - tabEntrance.value) * TabEntranceRise.toPx()
+                },
                 transitionSpec = {
                     libraryHierarchyTransition(
                         forward = targetState.depth > initialState.depth,

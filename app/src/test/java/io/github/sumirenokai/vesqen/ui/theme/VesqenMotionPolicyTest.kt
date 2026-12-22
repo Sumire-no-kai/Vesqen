@@ -23,4 +23,16 @@ class VesqenMotionPolicyTest {
         assertEquals(VesqenMotion.ReducedMotionMillis, motion.playerExpandMillis)
         assertEquals(VesqenMotion.ReducedMotionMillis, motion.playerCollapseMillis)
     }
+
+    /** B §7 gives both values; a tab without motion switches at once, as a list that starts blank would flash. */
+    @Test
+    fun library_tabs_and_chain_evidence_follow_the_design_and_give_way_to_reduced_motion() {
+        val motion = VesqenMotionPolicy(reduceMotion = false)
+        assertEquals(450, motion.tabChangeMillis)
+        assertEquals(400, motion.evidenceExpandMillis)
+
+        val reduced = VesqenMotionPolicy(reduceMotion = true)
+        assertEquals(0, reduced.tabChangeMillis)
+        assertEquals(VesqenMotion.ReducedMotionMillis, reduced.evidenceExpandMillis)
+    }
 }

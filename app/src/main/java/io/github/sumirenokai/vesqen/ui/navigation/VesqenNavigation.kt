@@ -164,33 +164,11 @@ private fun DestinationShortBarItem(
     onClick: () -> Unit,
 ) {
     val label = stringResource(destination.labelRes)
-    val motionPolicy = rememberVesqenMotionPolicy()
-    val iconScale by animateFloatAsState(
-        targetValue = if (selected && !motionPolicy.reduceMotion) 1.08f else 1f,
-        animationSpec = tween(
-            durationMillis = if (motionPolicy.reduceMotion) 0 else 180,
-            easing = NavigationSelectionEasing,
-        ),
-        label = "vesqen.navigation-icon-scale",
-    )
-    val mark by animateColorAsState(
-        targetValue = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
-        animationSpec = tween(if (motionPolicy.reduceMotion) 0 else 180, easing = NavigationSelectionEasing),
-        label = "vesqen.navigation-mark",
-    )
     ShortNavigationBarItem(
         modifier = Modifier.testTag(destination.testTag),
         selected = selected,
         onClick = onClick,
-        icon = {
-            DestinationIcon(
-                destination = destination,
-                modifier = Modifier.graphicsLayer {
-                    scaleX = iconScale
-                    scaleY = iconScale
-                },
-            )
-        },
+        icon = { DestinationIcon(destination, selected) },
         label = {
             val fontScale = LocalDensity.current.fontScale
             val labelFontScale = minOf(fontScale, CompactNavigationLabelMaxFontScale)
@@ -217,12 +195,7 @@ private fun DestinationShortBarItem(
                     softWrap = false,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Box(
-                    Modifier
-                        .size(width = 16.dp, height = 2.dp)
-                        .background(mark, RoundedCornerShape(1.dp))
-                        .testTag("${destination.testTag}.mark"),
-                )
+                SelectionMark(destination, selected)
             }
         },
         iconPosition = NavigationItemIconPosition.Top,
@@ -247,30 +220,36 @@ private fun ColumnScope.DestinationRailItem(
         modifier = Modifier.testTag(destination.testTag),
         selected = selected,
         onClick = onClick,
-        icon = { DestinationIcon(destination) },
+        icon = { DestinationIcon(destination, selected) },
         label = {
             val fontScale = LocalDensity.current.fontScale
             val labelScale = minOf(fontScale, RailLabelMaxFontScale) / fontScale
             val style = LocalTextStyle.current
-            Text(
-                text = label,
-                style = style.copy(
-                    fontSize = style.fontSize * labelScale,
-                    lineHeight = style.lineHeight * labelScale,
-                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                ),
-                maxLines = 1,
-                softWrap = false,
-                // No ellipsis: on Android 9 rounding makes the Japanese Library label up to 1 dp wider than
-                // the rail at some densities. Only its trailing letter spacing is outside; the word is whole.
-                overflow = TextOverflow.Visible,
-            )
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(1.dp),
+            ) {
+                Text(
+                    text = label,
+                    style = style.copy(
+                        fontSize = style.fontSize * labelScale,
+                        lineHeight = style.lineHeight * labelScale,
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                    ),
+                    maxLines = 1,
+                    softWrap = false,
+                    // No ellipsis: on Android 9 rounding makes the Japanese Library label up to 1 dp wider than
+                    // the rail at some densities. Only its trailing letter spacing is outside; the word is whole.
+                    overflow = TextOverflow.Visible,
+                )
+                SelectionMark(destination, selected)
+            }
         },
         alwaysShowLabel = true,
         colors = NavigationRailItemDefaults.colors(
             selectedIconColor = MaterialTheme.colorScheme.onSurface,
             selectedTextColor = MaterialTheme.colorScheme.onSurface,
-            indicatorColor = MaterialTheme.colorScheme.secondaryContainer,
+            indicatorColor = Color.Transparent,
             unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
             unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
         ),
@@ -278,8 +257,38 @@ private fun ColumnScope.DestinationRailItem(
 }
 
 @Composable
-private fun DestinationIcon(destination: VesqenDestination, modifier: Modifier = Modifier) {
-    Icon(imageVector = destination.icon, contentDescription = null, modifier = modifier)
+private fun DestinationIcon(destination: VesqenDestination, selected: Boolean) {
+    val motionPolicy = rememberVesqenMotionPolicy()
+    val scale by animateFloatAsState(
+        targetValue = if (selected && !motionPolicy.reduceMotion) 1.08f else 1f,
+        animationSpec = tween(if (motionPolicy.reduceMotion) 0 else 180, easing = NavigationSelectionEasing),
+        label = "vesqen.navigation-icon-scale",
+    )
+    Icon(
+        imageVector = destination.icon,
+        contentDescription = null,
+        modifier = Modifier.graphicsLayer {
+            scaleX = scale
+            scaleY = scale
+        },
+    )
+}
+
+/** The Moss mark under the selected label. It always keeps its room, so choosing a tab moves nothing. */
+@Composable
+private fun SelectionMark(destination: VesqenDestination, selected: Boolean) {
+    val motionPolicy = rememberVesqenMotionPolicy()
+    val color by animateColorAsState(
+        targetValue = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
+        animationSpec = tween(if (motionPolicy.reduceMotion) 0 else 180, easing = NavigationSelectionEasing),
+        label = "vesqen.navigation-mark",
+    )
+    Box(
+        Modifier
+            .size(width = 16.dp, height = 2.dp)
+            .background(color, RoundedCornerShape(1.dp))
+            .testTag("${destination.testTag}.mark"),
+    )
 }
 
 private val VesqenDestination.icon: ImageVector
