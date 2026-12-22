@@ -1128,6 +1128,16 @@
     <string name="lyrics_show">显示歌词</string>
     <string name="lyrics_show_cover">显示封面</string>
     <string name="lyrics_import">导入歌词</string>
+    <string name="lyrics_timing_adjust">调整歌词时间</string>
+    <string name="lyrics_timing">歌词时间</string>
+    <string name="lyrics_timing_advance">提前 0.5 秒</string>
+    <string name="lyrics_timing_delay">延后 0.5 秒</string>
+    <string name="lyrics_timing_reset">还原</string>
+    <string name="lyrics_timing_earlier">当前：提前 %1$s 秒</string>
+    <string name="lyrics_timing_later">当前：延后 %1$s 秒</string>
+    <string name="lyrics_timing_none">当前：未调整</string>
+    <string name="lyrics_timing_failed">未能保存调整，请重试。</string>
+    <string name="lyrics_timing_changed">歌词已变化，请查看后重新调整。</string>
     <string name="lyrics_remove">移除歌词</string>
     <string name="lyrics_remove_confirm_title">移除导入的歌词？</string>
     <string name="lyrics_remove_confirm_body">Vesqen 将删除其保存的这份歌词副本。导入时所选的文件不受影响。</string>

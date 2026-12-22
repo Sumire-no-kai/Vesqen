@@ -110,6 +110,8 @@ import io.github.sumirenokai.vesqen.library.ArtistSplitSettings
 import io.github.sumirenokai.vesqen.library.AudioTrack
 import io.github.sumirenokai.vesqen.library.LibrarySourceId
 import io.github.sumirenokai.vesqen.library.LibrarySourceKind
+import io.github.sumirenokai.vesqen.lyrics.LyricsAdjustmentAction
+import io.github.sumirenokai.vesqen.lyrics.LyricsAdjustmentResult
 import io.github.sumirenokai.vesqen.lyrics.LyricsImportResult
 import io.github.sumirenokai.vesqen.lyrics.TrackLyrics
 import io.github.sumirenokai.vesqen.library.LibraryRebuildNotice
@@ -492,6 +494,7 @@ fun VesqenApp(viewModel: VesqenViewModel = viewModel(), openPremiumRequest: Int 
             lyricsImportLauncher.launch(arrayOf("*/*"))
         },
         onRemoveLyrics = viewModel::removeLyrics,
+        adjustLyricsTime = viewModel::adjustLyricsTime,
         onLyricsImportNoticeShown = viewModel::lyricsImportNoticeShown,
     )
 }
@@ -585,6 +588,8 @@ fun VesqenAppContent(
     onToggleLyrics: () -> Unit = {},
     onImportLyrics: (AudioTrack) -> Unit = {},
     onRemoveLyrics: (Long) -> Unit = {},
+    adjustLyricsTime: suspend (AudioTrack, TrackLyrics.Found, LyricsAdjustmentAction) -> LyricsAdjustmentResult =
+        { _, _, _ -> LyricsAdjustmentResult.UNAVAILABLE },
     onLyricsImportNoticeShown: (Long) -> Unit = {},
     libraryProjections: LibraryProjections = remember { LibraryProjections() },
     focusedPlaybackPosition: State<Long>? = null,
@@ -690,6 +695,7 @@ fun VesqenAppContent(
         onToggleLyrics,
         onImportLyrics,
         onRemoveLyrics,
+        adjustLyricsTime,
         lyricsImportedAnnouncement,
     )
     lyricsImportResult?.let { result ->
@@ -1547,6 +1553,7 @@ private fun VesqenDestinationFrame(
                             lyrics = lyricsHooks.state,
                             loadLyrics = lyricsHooks.load,
                             onToggleLyrics = lyricsHooks.onToggle,
+                            adjustLyricsTime = lyricsHooks.adjustTime,
                             onImportLyrics = lyricsHooks.onImport,
                             onRemoveLyrics = lyricsHooks.onRemove,
                             modifier = destinationModifier,
@@ -1812,6 +1819,7 @@ private class LyricsHooks(
     val onToggle: () -> Unit,
     val onImport: (AudioTrack) -> Unit,
     val onRemove: (Long) -> Unit,
+    val adjustTime: suspend (AudioTrack, TrackLyrics.Found, LyricsAdjustmentAction) -> LyricsAdjustmentResult,
     /** The notice ID of an import on Now that succeeded, for a few seconds and one polite announcement. */
     val importedAnnouncement: Long?,
 )
