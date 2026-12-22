@@ -24,7 +24,6 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -45,6 +44,7 @@ import io.github.sumirenokai.vesqen.premium.LicenseState
 import io.github.sumirenokai.vesqen.premium.PremiumAccess
 import io.github.sumirenokai.vesqen.premium.PremiumState
 import io.github.sumirenokai.vesqen.ui.components.PaperCard
+import io.github.sumirenokai.vesqen.ui.components.PaperDialog
 import io.github.sumirenokai.vesqen.ui.components.PaperDivider
 import io.github.sumirenokai.vesqen.ui.components.ScrollableDialogBody
 import io.github.sumirenokai.vesqen.ui.theme.VesqenSpacing
@@ -165,7 +165,7 @@ internal fun StrictOutputIntroductionDialog(
     onDismiss: () -> Unit,
     onOpenPremium: () -> Unit,
 ) {
-    AlertDialog(
+    PaperDialog(
         modifier = Modifier.testTag("vesqen.premium.strict-intro"),
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.premium_strict_intro_title)) },

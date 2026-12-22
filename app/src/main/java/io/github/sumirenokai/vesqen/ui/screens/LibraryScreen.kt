@@ -33,6 +33,7 @@ import io.github.sumirenokai.vesqen.library.LibrarySourceId
 import io.github.sumirenokai.vesqen.library.StorageScanAccess
 import io.github.sumirenokai.vesqen.ui.LocalStorageScan
 import io.github.sumirenokai.vesqen.ui.StorageScanDialogs
+import io.github.sumirenokai.vesqen.ui.components.PaperDialog
 import io.github.sumirenokai.vesqen.ui.storageScanNeedsPermissionText
 import io.github.sumirenokai.vesqen.ui.components.underSheetHandle
 import io.github.sumirenokai.vesqen.ui.components.AlbumArtwork
@@ -77,7 +78,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ButtonDefaults
@@ -1747,7 +1747,7 @@ private fun PlaylistNameDialog(
 ) {
     var name by remember(initialName) { mutableStateOf(initialName) }
     val taken = playlistNameTaken(name, playlists, except = null)
-    AlertDialog(
+    PaperDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = { PlaylistNameField(name, taken) { name = it } },
@@ -1805,7 +1805,7 @@ private fun PlaylistEditDialog(
         return
     }
     val taken = playlistNameTaken(name, playlists, except = playlist.id)
-    AlertDialog(
+    PaperDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.edit_playlist)) },
         text = {

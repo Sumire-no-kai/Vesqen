@@ -46,9 +46,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -80,7 +78,6 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
@@ -151,12 +148,14 @@ import io.github.sumirenokai.vesqen.ui.components.BluetoothCodecPermissionButton
 import io.github.sumirenokai.vesqen.ui.components.ConfirmDestructiveDialog
 import io.github.sumirenokai.vesqen.ui.components.FavoriteToggle
 import io.github.sumirenokai.vesqen.ui.components.OutputStatusChip
+import io.github.sumirenokai.vesqen.ui.components.PaperDialog
 import io.github.sumirenokai.vesqen.ui.components.PaperMenu
 import io.github.sumirenokai.vesqen.ui.components.PaperMenuItem
 import io.github.sumirenokai.vesqen.ui.components.PlaybackControls
 import io.github.sumirenokai.vesqen.ui.components.QueueSheet
 import io.github.sumirenokai.vesqen.ui.components.ScrollableDialogBody
 import io.github.sumirenokai.vesqen.ui.components.TrackDetailsSheet
+import io.github.sumirenokai.vesqen.ui.components.coverShadow
 import io.github.sumirenokai.vesqen.ui.components.outputDeclarationLabel
 import io.github.sumirenokai.vesqen.ui.components.rememberAlbumBackground
 import io.github.sumirenokai.vesqen.ui.formatDuration
@@ -1042,8 +1041,6 @@ private fun NowCover(
     motionPolicy: VesqenMotionPolicy,
     onClick: () -> Unit,
 ) {
-    val shape = RoundedCornerShape(VesqenRadii.album)
-    val shadowColor = LocalVesqenColors.current.shadow
     // The cover settles when playback pauses and returns to full presence on play: a one-shot
     // state change, not a decorative loop. It follows the play button, since the player also stops
     // playing for a moment after every seek, which is no pause.
@@ -1073,6 +1070,13 @@ private fun NowCover(
     ) {
         AnimatedContent(
             targetState = presentation.animationIdentity,
+            // The shadow stays while one cover gives way to the next: a fading layer would cut it off at its edges.
+            modifier = Modifier
+                .graphicsLayer {
+                    scaleX = playScale
+                    scaleY = playScale
+                }
+                .coverShadow(LocalVesqenColors.current.coverShadow, VesqenRadii.album),
             transitionSpec = {
                 if (motionPolicy.reduceMotion) {
                     fadeIn(tween(motionPolicy.coverChangeMillis)) togetherWith fadeOut(tween(motionPolicy.coverChangeMillis))
@@ -1086,24 +1090,14 @@ private fun NowCover(
             label = "vesqen.now.artwork-transition",
         ) { key ->
             val cover = shownPresentation(key, latest)
-            Box(
+            AlbumArtwork(
+                track = cover.artworkTrack,
+                targetSize = COVER_MAX_DP.dp,
                 modifier = Modifier
                     .size(size)
-                    .graphicsLayer {
-                        scaleX = playScale
-                        scaleY = playScale
-                    }
-                    .shadow(24.dp, shape, ambientColor = shadowColor.copy(alpha = .24f), spotColor = shadowColor.copy(alpha = .24f)),
-            ) {
-                AlbumArtwork(
-                    track = cover.artworkTrack,
-                    targetSize = COVER_MAX_DP.dp,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .testTag("vesqen.now.artwork"),
-                    emphasized = true,
-                )
-            }
+                    .testTag("vesqen.now.artwork"),
+                emphasized = true,
+            )
         }
     }
 }
@@ -1825,7 +1819,7 @@ private fun OutputModeDialog(
     val strictOn = snapshot.usbOutputStatus.mode == UsbOutputMode.STRICT_BIT_PERFECT
     val switchEnabled = strictUsbSwitchEnabled(snapshot.canSetUsbOutputMode, strictUsbPlatformUnavailable, strictOn)
     val strictOutputLabel = stringResource(R.string.settings_strict_usb_output)
-    AlertDialog(
+    PaperDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.player_output_mode)) },
         text = {

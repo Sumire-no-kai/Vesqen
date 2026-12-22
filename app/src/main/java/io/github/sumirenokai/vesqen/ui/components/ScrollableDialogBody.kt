@@ -24,7 +24,7 @@ import androidx.compose.ui.unit.offset
 import io.github.sumirenokai.vesqen.ui.theme.VesqenSpacing
 
 /**
- * The body of an AlertDialog that scrolls when it does not fit (#416 L-4). While text lies past an
+ * The body of a [PaperDialog] that scrolls when it does not fit (#416 L-4). While text lies past an
  * edge, that edge shows a 1 dp hairline and a short fade, so a body cut at the end of a paragraph no
  * longer looks complete; see [scrollEdgeFade].
  */

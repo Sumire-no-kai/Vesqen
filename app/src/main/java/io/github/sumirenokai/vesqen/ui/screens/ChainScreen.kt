@@ -26,7 +26,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -121,6 +120,7 @@ import io.github.sumirenokai.vesqen.ui.chain.telemetryMetricLabel
 import io.github.sumirenokai.vesqen.ui.chain.telemetrySectionLabel
 import io.github.sumirenokai.vesqen.ui.chain.telemetrySourceLabelResource
 import io.github.sumirenokai.vesqen.ui.chain.segmentChartHistory
+import io.github.sumirenokai.vesqen.ui.components.PaperDialog
 import io.github.sumirenokai.vesqen.ui.components.VesqenEmptyState
 import io.github.sumirenokai.vesqen.ui.components.PaperMenu
 import io.github.sumirenokai.vesqen.ui.components.PaperMenuItem
@@ -1209,7 +1209,7 @@ private fun ChainDiagnosticPanel(
         }
     }
     if (showClearConfirmation && hasRetainedRecording) {
-        AlertDialog(
+        PaperDialog(
             onDismissRequest = { showClearConfirmation = false },
             title = { Text(stringResource(R.string.chain_diagnostic_clear_confirm_title)) },
             text = { Text(stringResource(R.string.chain_diagnostic_clear_confirm_body)) },

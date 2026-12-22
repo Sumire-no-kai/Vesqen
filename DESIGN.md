@@ -157,7 +157,9 @@ Labels on filled Moss buttons: 6.0:1 (white on `moss-deep`), 11.4:1 (`night` on 
 
 ## Elevation and surfaces
 
-Flat paper by default. Grouping comes from one paper-raised card with a 1 dp hairline border; rows inside are separated by inset hairlines. Shadows appear only on surfaces that physically float: the mini-player (2 dp, warm; it ends in the gap above the navigation, so the bar's edge stays clean, #490), menus, dialogs and bottom sheets.
+Flat paper by default. Grouping comes from one paper-raised card with a 1 dp hairline border; rows inside are separated by inset hairlines. Shadows appear only on surfaces that physically float: the mini-player (2 dp, warm; it ends in the gap above the navigation, so the bar's edge stays clean, #490), menus, dialogs, bottom sheets and the cover in Now.
+
+**The cover's shadow** falls 26 dp and blurs over 50 dp, warm at 24 % in light and black at 45 % in dark. `coverShadow` draws it, because Android's elevation shadow comes out much fainter than its colour says.
 
 **Menus** (#502) are raised paper with a 1 dp hairline, 12 dp corners and a 2 dp shadow: the hairline draws the edge in both themes, so the shadow stays low. Items use regular body text and 20 dp outlined icons; the chosen one of several orders or modes is semibold with a trailing check and a selected state, so it never depends on colour. In one menu either every item has an icon or none has, so the labels share an edge. Every menu uses `PaperMenu`.
 
@@ -261,6 +263,7 @@ A status card first: the state in the same words as the Settings row (Free in be
 - Queue and track details are bottom sheets that wrap their content. Queue rows play on tap and mark the current track with a Moss dot. A long press lifts a row with a brief haptic, the row follows the finger, the others make room, and the list scrolls near its edges; the drop moves the entry (#211). Rows have no arrow buttons; TalkBack and other services use Move up and Move down actions.
 - The queue's title shares its line with Clear queue and Close while it fits whole. Otherwise Clear queue moves to the line below, its label under the title (#165). The song count follows the title while it fits beside the buttons and otherwise has its own line (#35, #500).
 - Clear queue takes one tap. A snackbar where the mini-player was then offers Undo, which puts back the queue, its current track, position and shuffled order, paused. Owner decision, 2026-10-29 (#165).
+- Dialogs have the 16 dp corners of a card; every dialog uses `PaperDialog`. Bottom sheets keep Material's 28 dp at the top.
 - Dialogs carry one primary action. The strict-output failure dialog appears only after a user action, never on a cold start.
 - A stop the listener did not choose is explained by one app-level dialog on any screen (#344): a track Android can't decode or output, or a playback error. Title "Can't play this track", then the reason, naming the track when Android can't decode it. Next track is the primary action and plays; OK keeps playback stopped; a playback error adds Retry playback. While the auto-skip switch is off, a small note under an undecodable track's reason names it. Once per interruption; moving onto such a track while paused shows nothing until Play. Away from the app, a silent notification says the same and opens the app. Now has no problem banner.
 
@@ -350,6 +353,6 @@ In Chinese, 高级 (Traditional 進階) appears only in 高级功能, the paid t
 
 - Don't add feeds, recommendations, social features or ads.
 - Don't imitate a recognisable streaming app.
-- Don't use near-white blocks to separate rows, icons in tinted rounded squares, equal-size card grids, gradient text, side-stripe accents or card radii above 16 dp. The mini-player capsule is the one exception.
+- Don't use near-white blocks to separate rows, icons in tinted rounded squares, equal-size card grids, gradient text, side-stripe accents or card and dialog radii above 16 dp. The mini-player capsule is the one exception.
 - Don't show live counters that tick every second.
 - Don't use music notes, headphones, play triangles, vinyl, waveforms or checkmarks as the mark.

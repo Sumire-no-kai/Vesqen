@@ -1,7 +1,6 @@
 package io.github.sumirenokai.vesqen.ui.components
 
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -23,7 +22,7 @@ internal fun ConfirmDestructiveDialog(
     onDismiss: () -> Unit,
     tag: String,
 ) {
-    AlertDialog(
+    PaperDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = { Text(body) },

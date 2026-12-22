@@ -57,7 +57,6 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.Text
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -141,6 +140,7 @@ import io.github.sumirenokai.vesqen.ui.chain.InMemoryChainDashboardPreferencesRe
 import io.github.sumirenokai.vesqen.ui.chain.DiagnosticExportFeedback
 import io.github.sumirenokai.vesqen.ui.components.MiniPlayer
 import io.github.sumirenokai.vesqen.ui.components.MiniPlayerHeight
+import io.github.sumirenokai.vesqen.ui.components.PaperDialog
 import io.github.sumirenokai.vesqen.ui.components.QueueClearedSnackbar
 import io.github.sumirenokai.vesqen.ui.navigation.CompactNavigationBarContentHeight
 import io.github.sumirenokai.vesqen.ui.navigation.NavigationRailSideInsets
@@ -735,7 +735,7 @@ fun VesqenAppContent(
         }
     }
     state.folderRenewalFailure?.let(::folderRenewalFailureText)?.let { failure ->
-        AlertDialog(
+        PaperDialog(
             onDismissRequest = onFolderRenewalFailureRead,
             text = { Text(stringResource(failure)) },
             confirmButton = {
@@ -756,7 +756,7 @@ fun VesqenAppContent(
         lyricsImportedAnnouncement,
     )
     lyricsImportResult?.let { result ->
-        AlertDialog(
+        PaperDialog(
             onDismissRequest = { lyricsImportResult = null },
             text = { Text(stringResource(lyricsImportMessage(result))) },
             confirmButton = {
