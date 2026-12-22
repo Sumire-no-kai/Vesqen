@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -30,6 +31,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -39,8 +41,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -49,8 +54,10 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.core.content.edit
 import io.github.sumirenokai.vesqen.R
@@ -174,7 +181,9 @@ internal fun SleepTimerSheet(
     var finishPreferred by remember { mutableStateOf(preferences.finishTrack) }
     val countingDown = timer.mode == SleepTimerMode.COUNTDOWN
     val finishTrack = if (countingDown) timer.finishCurrentTrack else finishPreferred
-    val enabled = snapshot.canSetSleepTimer && !busy
+    // Said up front: the service would refuse every choice, and trying again would not help.
+    val needsPlayback = snapshot.canSetSleepTimer && snapshot.sleepTimerNeedsPlayback && timer.mode == SleepTimerMode.OFF
+    val enabled = snapshot.canSetSleepTimer && !needsPlayback && !busy
 
     fun request(message: String?, command: suspend () -> Boolean) {
         if (busy) return
@@ -238,11 +247,17 @@ internal fun SleepTimerSheet(
                         TextButton(
                             onClick = { request(resources.getString(R.string.sleep_timer_off_notice), actions.cancel) },
                             enabled = enabled,
+                            // Flush with the status above it when the two take a line each.
+                            contentPadding = PaddingValues(0.dp),
                             modifier = Modifier.heightIn(min = 48.dp).testTag("vesqen.sleep-timer.off"),
                         ) { Text(stringResource(R.string.sleep_timer_turn_off)) }
                     }
                 }
-                if (failed) SleepTimerNote(R.string.sleep_timer_failed, "vesqen.sleep-timer.failed", error = true)
+                if (needsPlayback) {
+                    SleepTimerNote(R.string.sleep_timer_needs_playback, "vesqen.sleep-timer.needs-playback")
+                } else if (failed) {
+                    SleepTimerNote(R.string.sleep_timer_failed, "vesqen.sleep-timer.failed", error = true)
+                }
                 if (!snapshot.canSetSleepTimer) SleepTimerNote(R.string.playback_controls_connecting, "vesqen.sleep-timer.connecting")
                 PaperCard {
                     SleepTimerRow(stringResource(R.string.sleep_timer_after_track), "after-track", enabled) {
@@ -335,24 +350,35 @@ internal fun customSleepTimerMinutes(text: String): Int? = text.trim().toIntOrNu
 
 @Composable
 private fun CustomSleepTimerDialog(initialMinutes: Int, onDismiss: () -> Unit, onStart: (Int) -> Unit) {
-    var text by rememberSaveable { mutableStateOf(initialMinutes.toString()) }
-    val minutes = customSleepTimerMinutes(text)
+    // Selected and focused, so the first digit replaces the suggestion.
+    var field by rememberSaveable(stateSaver = TextFieldValue.Saver) {
+        val suggestion = initialMinutes.toString()
+        mutableStateOf(TextFieldValue(suggestion, TextRange(0, suggestion.length)))
+    }
+    val minutes = customSleepTimerMinutes(field.text)
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.sleep_timer_custom)) },
         text = {
+            // The dialog is its own window, and nothing in it can take the focus before the window has it.
+            val focusRequester = remember { FocusRequester() }
+            val windowFocused = LocalWindowInfo.current.isWindowFocused
+            LaunchedEffect(windowFocused) { if (windowFocused) focusRequester.requestFocus() }
             OutlinedTextField(
-                value = text,
-                onValueChange = { text = it.filter(Char::isDigit).take(3) },
+                value = field,
+                onValueChange = { typed ->
+                    val digits = typed.text.filter(Char::isDigit).take(3)
+                    field = if (digits == typed.text) typed else TextFieldValue(digits, TextRange(digits.length))
+                },
                 label = { Text(stringResource(R.string.sleep_timer_minutes_label)) },
                 supportingText = {
                     Text(stringResource(R.string.sleep_timer_minutes_range, SleepTimerCustomMinutes.first, SleepTimerCustomMinutes.last))
                 },
-                isError = text.isNotEmpty() && minutes == null,
+                isError = field.text.isNotEmpty() && minutes == null,
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = { minutes?.let(onStart) }),
-                modifier = Modifier.fillMaxWidth().testTag("vesqen.sleep-timer.custom.minutes"),
+                modifier = Modifier.fillMaxWidth().focusRequester(focusRequester).testTag("vesqen.sleep-timer.custom.minutes"),
             )
         },
         confirmButton = {

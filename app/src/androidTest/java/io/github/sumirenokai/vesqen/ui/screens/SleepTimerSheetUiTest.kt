@@ -11,6 +11,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
@@ -20,6 +21,7 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -118,11 +120,29 @@ class SleepTimerSheetUiTest {
         compose.runOnIdle { assertEquals(listOf("start ${100 * 60_000L} false"), sent) }
     }
 
+    @Test fun a_custom_time_can_be_typed_over_at_once() {
+        show()
+        node("custom").performScrollTo().performClick()
+        node("custom.minutes").assertIsFocused().performTextInput("25")
+        node("custom.start").performClick()
+        compose.runOnIdle { assertEquals(listOf("start ${25 * 60_000L} false"), sent) }
+    }
+
     @Test fun while_playback_connects_nothing_can_be_chosen() {
         snapshot = playing().copy(canSetSleepTimer = false)
         show()
         node("connecting").assertExists()
         node("30").assertIsNotEnabled()
+    }
+
+    @Test fun a_queue_that_has_not_started_says_so_instead_of_failing() {
+        snapshot = playing().copy(sleepTimerNeedsPlayback = true)
+        show()
+        node("needs-playback").assertExists()
+        node("30").assertIsNotEnabled()
+        compose.runOnIdle { snapshot = playing() }
+        node("30").assertIsEnabled()
+        compose.onAllNodesWithTag("vesqen.sleep-timer.needs-playback").assertCountEquals(0)
     }
 
     @Test fun every_row_can_be_reached_and_touched_at_200_percent_text() {

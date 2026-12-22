@@ -1143,6 +1143,7 @@
     <string name="sleep_timer_off_notice">スリープタイマーをオフにしました</string>
     <string name="sleep_timer_skipped_notice">曲が変わったため、スリープタイマーをオフにしました</string>
     <string name="sleep_timer_failed">スリープタイマーを設定できませんでした。もう一度お試しください。</string>
+    <string name="sleep_timer_needs_playback">再生を始めると、スリープタイマーを設定できます。</string>
     <string name="sleep_timer_minutes_label">分</string>
     <string name="sleep_timer_minutes_range">%1$d～%2$d の数字を入力してください</string>
     <string name="sleep_timer_start">開始</string>

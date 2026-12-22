@@ -1130,7 +1130,7 @@
         <item quantity="other">%1$d 分鐘</item>
     </plurals>
     <string name="sleep_timer_custom">自訂時間</string>
-    <string name="sleep_timer_finish_track">時間到後，播完目前曲目再暫停</string>
+    <string name="sleep_timer_finish_track">時間到後，播完曲目再暫停</string>
     <plurals name="sleep_timer_status_minutes">
         <item quantity="other">%1$d 分鐘後暫停</item>
     </plurals>
@@ -1143,6 +1143,7 @@
     <string name="sleep_timer_off_notice">睡眠定時已關閉</string>
     <string name="sleep_timer_skipped_notice">曲目已切換，睡眠定時已關閉</string>
     <string name="sleep_timer_failed">無法設定睡眠定時，請重試。</string>
+    <string name="sleep_timer_needs_playback">播放開始後，即可設定睡眠定時。</string>
     <string name="sleep_timer_minutes_label">分鐘</string>
     <string name="sleep_timer_minutes_range">請輸入 %1$d 至 %2$d 之間的數字</string>
     <string name="sleep_timer_start">開始</string>
