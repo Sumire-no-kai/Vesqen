@@ -3748,7 +3748,7 @@ class VesqenAppTest {
         composeRule.onAllNodesWithTag("vesqen.now.playback-order").assertCountEquals(1)
         composeRule.onAllNodesWithTag("vesqen.now.shuffle").assertCountEquals(0)
         composeRule.onAllNodesWithTag("vesqen.now.repeat").assertCountEquals(0)
-        composeRule.onAllNodesWithTag("vesqen.now.playback-order-feedback").assertCountEquals(0)
+        composeRule.onAllNodesWithTag("vesqen.now.feedback").assertCountEquals(0)
         composeRule.onNodeWithTag("vesqen.now.playback-order").assert(
             SemanticsMatcher.expectValue(
                 SemanticsProperties.StateDescription,
@@ -3770,7 +3770,7 @@ class VesqenAppTest {
                 context.getString(R.string.playback_order_shuffle_repeat_all),
             ),
         )
-        composeRule.onAllNodesWithTag("vesqen.now.playback-order-feedback").assertCountEquals(0)
+        composeRule.onAllNodesWithTag("vesqen.now.feedback").assertCountEquals(0)
         composeRule.runOnIdle {
             playbackOrder.value = PlaybackOrderMode.SEQUENTIAL
         }
@@ -3783,12 +3783,12 @@ class VesqenAppTest {
             ),
         )
         composeRule.waitUntil(timeoutMillis = 1_000) {
-            composeRule.onAllNodesWithTag("vesqen.now.playback-order-feedback")
+            composeRule.onAllNodesWithTag("vesqen.now.feedback")
                 .fetchSemanticsNodes()
                 .isNotEmpty()
         }
-        composeRule.onNodeWithTag("vesqen.now.playback-order-feedback").assertIsDisplayed()
-        val feedbackBounds = composeRule.onNodeWithTag("vesqen.now.playback-order-feedback")
+        composeRule.onNodeWithTag("vesqen.now.feedback").assertIsDisplayed()
+        val feedbackBounds = composeRule.onNodeWithTag("vesqen.now.feedback")
             .fetchSemanticsNode()
             .boundsInRoot
         val orderControlBounds = composeRule.onNodeWithTag("vesqen.now.playback-order")

@@ -1123,6 +1123,29 @@
     <string name="unmatched_record_discard">丢弃记录</string>
     <string name="unmatched_record_discard_confirm_title">丢弃“%1$s”的记录？</string>
     <string name="unmatched_record_discard_confirm_body">这首歌曲的收藏、播放次数、在播放列表中的位置和导入的歌词将被删除，且无法恢复。音乐文件不受影响。</string>
+    <!-- #326 sleep timer -->
+    <string name="sleep_timer">睡眠定时</string>
+    <string name="sleep_timer_after_track">播完这首曲目</string>
+    <plurals name="sleep_timer_minutes">
+        <item quantity="other">%1$d 分钟</item>
+    </plurals>
+    <string name="sleep_timer_custom">自定义时长</string>
+    <string name="sleep_timer_finish_track">时间到后，播完当前曲目再暂停</string>
+    <plurals name="sleep_timer_status_minutes">
+        <item quantity="other">%1$d 分钟后暂停</item>
+    </plurals>
+    <plurals name="sleep_timer_status_minutes_finish">
+        <item quantity="other">%1$d 分钟后，播完当时的曲目再暂停</item>
+    </plurals>
+    <string name="sleep_timer_status_after_track">播完这首曲目后暂停</string>
+    <string name="sleep_timer_status_waiting">时间已到，播完这首曲目后暂停</string>
+    <string name="sleep_timer_turn_off">关闭定时</string>
+    <string name="sleep_timer_off_notice">睡眠定时已关闭</string>
+    <string name="sleep_timer_skipped_notice">曲目已切换，睡眠定时已关闭</string>
+    <string name="sleep_timer_failed">无法设置睡眠定时，请重试。</string>
+    <string name="sleep_timer_minutes_label">分钟</string>
+    <string name="sleep_timer_minutes_range">请输入 %1$d 至 %2$d 之间的数字</string>
+    <string name="sleep_timer_start">开始</string>
     <!-- #169 local lyrics -->
     <string name="now_more_options">更多选项</string>
     <string name="lyrics_show">显示歌词</string>

@@ -158,6 +158,7 @@ import io.github.sumirenokai.vesqen.ui.screens.usesDirectUsb
 import io.github.sumirenokai.vesqen.ui.screens.PremiumScreen
 import io.github.sumirenokai.vesqen.ui.screens.PrivacyPolicyScreen
 import io.github.sumirenokai.vesqen.ui.screens.SettingsScreen
+import io.github.sumirenokai.vesqen.ui.screens.SleepTimerActions
 import io.github.sumirenokai.vesqen.ui.screens.StrictOutputIntroductionDialog
 import io.github.sumirenokai.vesqen.ui.screens.UsageIntroductionScreen
 import io.github.sumirenokai.vesqen.ui.screens.UsageStatisticsScreen
@@ -217,6 +218,9 @@ fun VesqenApp(viewModel: VesqenViewModel = viewModel(), openPremiumRequest: Int 
     val artistSplitPreferences = remember(application) { ArtistSplitPreferences(application) }
     val artistSplit by artistSplitPreferences.settings.collectAsStateWithLifecycle()
     val nowLyricsPreferences = remember(application) { NowLyricsPreferences(application) }
+    val sleepTimerActions = remember(viewModel) {
+        SleepTimerActions(viewModel::setSleepTimer, viewModel::pauseAfterCurrentTrack, viewModel::cancelSleepTimer)
+    }
     val lyricsShown by nowLyricsPreferences.shown.collectAsStateWithLifecycle()
     val importedLyrics by application.lyricsStore.importedLyrics.collectAsStateWithLifecycle()
     // Saved with the picker open: the result can arrive in a new process (#169).
@@ -458,6 +462,7 @@ fun VesqenApp(viewModel: VesqenViewModel = viewModel(), openPremiumRequest: Int 
         onCyclePlaybackOrder = viewModel::cyclePlaybackOrderMode,
         onSetUsbOutputMode = viewModel::setUsbOutputMode,
         onAnswerUsbOutputConsent = viewModel::answerUsbOutputConsent,
+        sleepTimerActions = sleepTimerActions,
         verificationRegistryState = verificationRegistryState,
         verificationImportResult = verificationImportResult,
         onImportVerificationRegistry = {
@@ -545,6 +550,7 @@ fun VesqenAppContent(
     onCyclePlaybackOrder: () -> Unit,
     onSetUsbOutputMode: (UsbOutputMode) -> Unit = {},
     onAnswerUsbOutputConsent: (UsbOutputStatus, Boolean) -> Unit = { _, _ -> },
+    sleepTimerActions: SleepTimerActions = SleepTimerActions(),
     onAddLibraryFolder: () -> Unit = {},
     onRemoveLibraryFolder: (String) -> Unit = {},
     onRemoveStorageSource: () -> Unit = {},
@@ -1047,6 +1053,7 @@ fun VesqenAppContent(
             artistSplit = artistSplit,
             onArtistSplitChange = onArtistSplitChange,
             lyricsHooks = lyricsHooks,
+            sleepTimerActions = sleepTimerActions,
             verificationRegistryState = verificationRegistryState,
             verificationImportResult = verificationImportResult,
             onImportVerificationRegistry = onImportVerificationRegistry,
@@ -1336,6 +1343,7 @@ private fun VesqenDestinationFrame(
     artistSplit: ArtistSplitSettings,
     onArtistSplitChange: (ArtistSplitSettings) -> Unit,
     lyricsHooks: LyricsHooks,
+    sleepTimerActions: SleepTimerActions,
     verificationRegistryState: OutputVerificationRegistryState,
     verificationImportResult: OutputVerificationImportResult?,
     onImportVerificationRegistry: () -> Unit,
@@ -1547,6 +1555,7 @@ private fun VesqenDestinationFrame(
                             lyrics = lyricsHooks.state,
                             loadLyrics = lyricsHooks.load,
                             onToggleLyrics = lyricsHooks.onToggle,
+                            sleepTimerActions = sleepTimerActions,
                             onImportLyrics = lyricsHooks.onImport,
                             onRemoveLyrics = lyricsHooks.onRemove,
                             modifier = destinationModifier,

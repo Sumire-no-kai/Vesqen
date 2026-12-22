@@ -1123,6 +1123,29 @@
     <string name="unmatched_record_discard">記録を破棄</string>
     <string name="unmatched_record_discard_confirm_title">「%1$s」の記録を破棄しますか？</string>
     <string name="unmatched_record_discard_confirm_body">お気に入り、再生回数、プレイリスト内の位置、インポートした歌詞が削除され、元に戻せません。音楽ファイルには影響しません。</string>
+    <!-- #326 sleep timer -->
+    <string name="sleep_timer">スリープタイマー</string>
+    <string name="sleep_timer_after_track">この曲の終わり</string>
+    <plurals name="sleep_timer_minutes">
+        <item quantity="other">%1$d 分</item>
+    </plurals>
+    <string name="sleep_timer_custom">時間を指定</string>
+    <string name="sleep_timer_finish_track">時間になったら、再生中の曲の終わりで一時停止</string>
+    <plurals name="sleep_timer_status_minutes">
+        <item quantity="other">%1$d 分後に一時停止</item>
+    </plurals>
+    <plurals name="sleep_timer_status_minutes_finish">
+        <item quantity="other">%1$d 分後、そのとき再生中の曲の終わりで一時停止</item>
+    </plurals>
+    <string name="sleep_timer_status_after_track">この曲の終わりで一時停止</string>
+    <string name="sleep_timer_status_waiting">時間になりました。この曲の終わりで一時停止します</string>
+    <string name="sleep_timer_turn_off">オフにする</string>
+    <string name="sleep_timer_off_notice">スリープタイマーをオフにしました</string>
+    <string name="sleep_timer_skipped_notice">曲が変わったため、スリープタイマーをオフにしました</string>
+    <string name="sleep_timer_failed">スリープタイマーを設定できませんでした。もう一度お試しください。</string>
+    <string name="sleep_timer_minutes_label">分</string>
+    <string name="sleep_timer_minutes_range">%1$d～%2$d の数字を入力してください</string>
+    <string name="sleep_timer_start">開始</string>
     <!-- #169 local lyrics -->
     <string name="now_more_options">その他のオプション</string>
     <string name="lyrics_show">歌詞を表示</string>

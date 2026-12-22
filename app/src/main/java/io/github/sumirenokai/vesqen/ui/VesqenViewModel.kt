@@ -47,7 +47,10 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import java.util.concurrent.ExecutionException
+import kotlin.coroutines.resume
 
 enum class MusicAccess {
     NEEDS_PERMISSION,
@@ -642,13 +645,13 @@ class VesqenViewModel(application: Application) : AndroidViewModel(application) 
 
     fun setUsbOutputMode(mode: UsbOutputMode) = playbackController().setUsbOutputMode(mode)
 
-    fun setSleepTimer(durationMs: Long, finishCurrentTrack: Boolean = false): ListenableFuture<SessionResult> =
-        playbackController().setSleepTimer(durationMs, finishCurrentTrack)
+    suspend fun setSleepTimer(durationMs: Long, finishCurrentTrack: Boolean): Boolean =
+        playbackController().setSleepTimer(durationMs, finishCurrentTrack).applied()
 
-    fun pauseAfterCurrentTrack(queueEntryId: String? = uiState.playback.queueEntryId): ListenableFuture<SessionResult> =
-        playbackController().pauseAfterCurrentTrack(queueEntryId)
+    suspend fun pauseAfterCurrentTrack(queueEntryId: String?): Boolean =
+        playbackController().pauseAfterCurrentTrack(queueEntryId).applied()
 
-    fun cancelSleepTimer(): ListenableFuture<SessionResult> = playbackController().cancelSleepTimer()
+    suspend fun cancelSleepTimer(): Boolean = playbackController().cancelSleepTimer().applied()
 
     fun refreshPlaybackPosition() = playbackController?.refreshPosition()
 
@@ -817,6 +820,20 @@ internal fun scanProgressAfterRead(
     current
 } else {
     snapshot.pausedProgress() ?: current?.takeIf(LibraryScanProgress::isPaused)
+}
+
+/** Whether the playback service carried out a command. Leaving the page does not take a sent command back. */
+private suspend fun ListenableFuture<SessionResult>.applied(): Boolean = suspendCancellableCoroutine { waiting ->
+    addListener({
+        val result = try {
+            get()
+        } catch (_: ExecutionException) {
+            null
+        } catch (_: CancellationException) {
+            null
+        }
+        waiting.resume(result?.resultCode == SessionResult.RESULT_SUCCESS)
+    }, Runnable::run)
 }
 
 /** A row reported before the cursor observes Pause cannot withdraw the user's pending request. */
