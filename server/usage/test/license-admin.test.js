@@ -82,7 +82,8 @@ test('owner follow-up lists region blocks that still need a refund review', asyn
   }
   const pending = db.rows(pendingRegionRefundsSql());
   assert.deepEqual(pending.map(row => [row.purchase_id, row.region_blocked_at, row.payment_revocation_reason]),
-    [['11'.repeat(12), now, null], ['44'.repeat(12), now + 3, 'dispute']]);
+    [['11'.repeat(12), now, null], ['22'.repeat(12), now + 1, null],
+      ['33'.repeat(12), now + 2, 'refund'], ['44'.repeat(12), now + 3, 'dispute']]);
 });
 
 test('code rotation skips a collision, checks the old generation and invalidates the old fingerprint', async t => {

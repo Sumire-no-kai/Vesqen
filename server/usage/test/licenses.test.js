@@ -94,6 +94,18 @@ test('the ingestion switch and a fixed-key limiter short-circuit redemption befo
   assert.deepEqual(env.calls, [{key:'license-redeem'}]);
 });
 
+// A competing request may arrive before the last signature is committed.
+async function assertCapacityResponses(responses, expected) {
+  const blocked = responses.filter(response => !response.ok);
+  assert.equal(blocked.length, expected);
+  for (const response of blocked) {
+    assert.ok([429, 503].includes(response.status));
+    assert.deepEqual(await response.json(), response.status === 429
+      ? {error:'ACTIVATION_LIMIT', remaining:0}
+      : {error:'SERVICE_UNAVAILABLE'});
+  }
+}
+
 test('five concurrent slots are atomic and simultaneous same-install retries use one license', async t => {
   const {env, code, redeem} = await setup(t);
   const firstProof = proof(code, installation());
@@ -103,10 +115,7 @@ test('five concurrent slots are atomic and simultaneous same-install retries use
   assert.equal(new Set(repeated.map(value => value.license)).size, 1);
   const competing = await Promise.all(Array.from({length:12}, () => redeem(proof(code, installation()))));
   assert.equal(competing.filter(response => response.status === 200).length, 4);
-  const denied = competing.filter(response => response.status === 429);
-  assert.equal(denied.length, 8);
-  for (const response of denied)
-    assert.deepEqual(await response.json(), {error:'ACTIVATION_LIMIT', remaining:0});
+  await assertCapacityResponses(competing, 8);
   assert.equal(licenseRows(env).length, 5);
   const original = await (await redeem(firstProof)).json();
   assert.equal(original.remaining, 0);
@@ -118,7 +127,7 @@ test('five concurrent slots are atomic and simultaneous same-install retries use
   assert.equal(active.length, 4);
   const replacements = await Promise.all(Array.from({length:6}, () => redeem(proof(code, installation()))));
   assert.equal(replacements.filter(response => response.status === 200).length, 1);
-  assert.equal(replacements.filter(response => response.status === 429).length, 5);
+  await assertCapacityResponses(replacements, 5);
   assert.equal((await replacements.find(response => response.ok).json()).remaining, 0);
   assert.equal(licenseRows(env).length, 6);
 });
@@ -172,11 +181,13 @@ test('unsigned holds constrain concurrent installs but do not reduce the issued 
     assert.equal((await (await redeem(proof(code, installation()))).json()).remaining, 5 - i);
 
   const before = now + hold - 1;
-  assert.equal((await redeem(proof(code, installation(), before), before)).status, 429);
+  const temporary = await redeem(proof(code, installation(), before), before);
+  assert.equal(temporary.status, 503);
+  assert.deepEqual(await temporary.json(), {error:'SERVICE_UNAVAILABLE'});
   const at = now + hold;
   const results = await Promise.all(Array.from({length:6}, () => redeem(proof(code, installation(), at), at)));
   assert.equal(results.filter(r => r.status === 200).length, 1);
-  assert.equal(results.filter(r => r.status === 429).length, 5);
+  await assertCapacityResponses(results, 5);
   const denied = await redeem(proof(code, original, at), at);
   assert.equal(denied.status, 429);
   assert.deepEqual(await denied.json(), {error:'ACTIVATION_LIMIT', remaining:0});

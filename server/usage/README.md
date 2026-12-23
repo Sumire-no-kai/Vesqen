@@ -157,13 +157,28 @@ template points to [a separate signer template](../signer/wrangler.test.example.
 See [LICENSES.md](../../docs/LICENSES.md#服务端接口) for the wire formats, response
 codes, secret names and owner operations. Run `node scripts/licenses.js show`
 with a purchase selector to inspect activation timestamps before deciding on a
-refund. Once sales open, run `node scripts/licenses.js pending-region-refunds`
-as part of the daily payment review. For deployed D1, add `--remote` and the
-explicit `--config` and `--database` for that environment. Investigate returned
-payments in Stripe before refunding. A locally recorded refund submission can
-still be pending in Stripe and is followed there. Mutation commands emit SQL
+refund. Mutation commands emit SQL
 for the owner to run against the intended database. Share a rotated code only
 after the matching `UPDATE ... RETURNING` confirms the change.
+
+### Regional refund review
+
+Before enabling sales, repeat these steps in each environment, starting in test mode.
+
+1. Apply D1 migrations through 0005 and then 0006 **before** deploying the updated API.
+2. Grant the restricted key refund read/list access alongside refund creation and the existing Checkout, PaymentIntent and payment method reads. Keep the existing webhook subscriptions and add `refund.updated` and `refund.failed` to the signed endpoint.
+3. Set the Payment Link redirect to `https://vesqen.sumirenokai.com/buy/return/?session_id={CHECKOUT_SESSION_ID}`. Use the test site origin in test mode. Verify the language redirect, fulfillment and refund events before opening sales. Either closed switch sends buyers to the sales pause page.
+
+Run `node scripts/licenses.js pending-region-refunds` daily. For deployed D1 add
+`--remote` and the explicit `--config` and `--database` for that environment.
+Keep all identifiers private. The list includes every region block until its
+refund reports `succeeded`. A charge notification alone cannot clear it.
+A later failure puts the order back on the list. Access remains revoked.
+
+- Match the payment and refund IDs to Stripe and check for an overlapping dispute before moving funds. For missing IDs or statuses, including old records, reconcile the payment and all refunds. Multiple refunds require manual review. Never assume a missing status means no refund was sent.
+- Monitor `pending` and check the available balance. For `requires_action`, follow Stripe's instructions. If an event is missing, check webhook delivery and resend the matching signed event after fixing delivery.
+- For `failed` or `canceled`, check the failure details, the returned funds and any dispute with Stripe. Contact the buyer privately to arrange an alternative if necessary. Record the resolution privately, including for rows that remain listed. Do not blindly submit another refund. The Worker does not retry a recorded failure, and reusing the idempotency key may replay the original result.
+
 
 ## Retention and logs
 

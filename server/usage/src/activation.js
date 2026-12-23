@@ -3,7 +3,7 @@ import {codeFingerprint, deriveCode, displayCode, randomLicenseId} from './purch
 import {salesUnavailable} from './sales-regions.js';
 import {languagePath} from './app-links.js';
 import {blockedCheckout, eligibleCheckout, refundBlockedPurchase, retrieveCheckout, SESSION_ID,
-  stripeId, stripeModeMatches, validPaymentIntent} from './stripe-purchases.js';
+  stripeId, stripeModeMatches, validPaymentIntent, validRefund} from './stripe-purchases.js';
 
 const SIGNATURE_TOLERANCE_SECONDS = 300;
 const SERVICE_UNAVAILABLE = {error:'SERVICE_UNAVAILABLE'};
@@ -40,13 +40,12 @@ export async function handleActivation(request, env, now, fetcher) {
 
 function buyRedirect(request, url, env) {
   const lang = url.searchParams.get('lang');
-  const closed = env.SALES_OPEN !== 'open';
+  const closed = env.SALES_OPEN !== 'open' || env.ACTIVATION_INGEST !== 'open';
   let location;
   if (closed || salesUnavailable(request.headers.get('CF-IPCountry'))) {
     location = new URL(languagePath(lang) + '/pro/', env.ACTIVATION_ORIGIN);
     location.search = closed ? 'sales=closed' : 'region=unavailable';
   } else {
-    if (env.ACTIVATION_INGEST !== 'open') return reply(503, {error:'SERVICE_PAUSED'});
     location = new URL(env.STRIPE_PAYMENT_LINK_URL);
     location.searchParams.set('locale', lang === 'zh-hant' ? 'zh-TW' : ['zh', 'ja'].includes(lang) ? lang : 'en');
   }
@@ -100,6 +99,12 @@ async function webhook(request, env, now, fetcher) {
     case 'checkout.session.completed':
     case 'checkout.session.async_payment_succeeded':
       if (eligibleCheckout(object, env) && object.payment_status === 'paid') await fulfill(env, object, now, fetcher);
+      break;
+    case 'refund.updated':
+    case 'refund.failed':
+      if (stripeModeMatches(event.livemode, env.STRIPE_MODE) && validRefund(object)) {
+        await updateRegionRefund(env, object, event.created ?? 0);
+      }
       break;
     case 'charge.refunded':
       if (stripeModeMatches(event.livemode, env.STRIPE_MODE) && object.refunded === true)
@@ -182,11 +187,44 @@ async function insertPurchase(env, checkoutId, paymentIntent, now, blocked, earl
 async function finishRegionRefund(env, purchase, now, fetcher) {
   if (purchase.region_refund_submitted_at === null && !await paymentRevocation(env, purchase.payment_intent)) {
     // Persist the revocation before contacting Stripe. Retrying a timeout uses the same refund key.
-    await refundBlockedPurchase(env, fetcher, purchase.payment_intent);
-    await env.DB.prepare('UPDATE purchases SET region_refund_submitted_at=COALESCE(region_refund_submitted_at,?) WHERE id=?')
-      .bind(now, purchase.id).run();
+    const refund = await refundBlockedPurchase(env, fetcher, purchase.payment_intent);
+    // Only the Stripe response identifies our refund. Consume an early event
+    // for that exact ID and discard other events for the payment atomically.
+    await env.DB.batch([
+      env.DB.prepare(`UPDATE purchases SET region_refund_submitted_at=?1, region_refund_id=?2,
+        region_refund_status=?3 WHERE id=?4 AND revoke_reason='region' AND region_refund_id IS NULL`)
+        .bind(now, refund.id, refund.status, purchase.id),
+      env.DB.prepare(`UPDATE purchases AS p SET region_refund_status=e.region_refund_status,
+        region_refund_event_at=e.region_refund_event_at FROM early_region_refunds AS e
+        WHERE p.id=?1 AND p.region_refund_id=e.refund_id AND p.payment_intent=e.payment_intent
+          AND p.region_refund_status NOT IN ('failed','canceled')
+          AND (p.region_refund_status<>'succeeded' OR e.region_refund_status IN ('failed','canceled'))`)
+        .bind(purchase.id),
+      env.DB.prepare('DELETE FROM early_region_refunds WHERE payment_intent=?').bind(purchase.payment_intent),
+    ]);
   }
   return purchase;
+}
+
+// A failure can follow success. Neither a duplicate nor a delayed in-progress
+// update can reverse a terminal outcome. Stripe event times order interim states.
+const refundCanAdvance = `region_refund_status NOT IN ('failed','canceled') AND
+  (?1 IN ('failed','canceled') OR (region_refund_status<>'succeeded' AND
+    (?1='succeeded' OR region_refund_event_at IS NULL OR ?2>=region_refund_event_at)))`;
+
+async function updateRegionRefund(env, refund, eventAt) {
+  const values = [refund.status, eventAt, refund.id, stripeId(refund.payment_intent)];
+  await env.DB.batch([
+    env.DB.prepare(`UPDATE purchases SET region_refund_status=?1, region_refund_event_at=?2
+      WHERE revoke_reason='region' AND region_refund_id=?3 AND (?4='' OR payment_intent=?4)
+        AND ${refundCanAdvance}`).bind(...values),
+    env.DB.prepare(`INSERT INTO early_region_refunds
+        (refund_id,payment_intent,region_refund_status,region_refund_event_at)
+      SELECT ?3,?4,?1,?2 FROM purchases WHERE payment_intent=?4 AND revoke_reason='region'
+        AND region_refund_id IS NULL AND region_refund_submitted_at IS NULL
+      ON CONFLICT(refund_id) DO UPDATE SET region_refund_status=?1,region_refund_event_at=?2
+        WHERE payment_intent=?4 AND ${refundCanAdvance}`).bind(...values),
+  ]);
 }
 
 async function revokePayment(env, paymentIntent, reason, now) {

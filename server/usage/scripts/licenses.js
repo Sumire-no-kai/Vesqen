@@ -20,7 +20,7 @@ export function purchaseStatusSql(column, value) {
   if (!Object.hasOwn(columns, column)) throw new Error('Invalid purchase selector.');
   return `SELECT p.id AS purchase_id,p.checkout_session,p.payment_intent,p.created_at AS purchased_at,
     p.revoked_at AS purchase_revoked_at,p.revoke_reason,p.code_generation,p.activation_count_from,
-    p.region_refund_submitted_at,a.id AS license_id,a.created_at AS reserved_at,
+    p.region_refund_submitted_at,p.region_refund_id,p.region_refund_status,a.id AS license_id,a.created_at AS reserved_at,
     CASE WHEN a.signed_license IS NOT NULL THEN a.created_at END AS activated_at,a.revoked_at AS license_revoked_at,
     a.signed_license IS NOT NULL AS license_issued
     FROM purchases p LEFT JOIN activations a ON p.id=a.purchase_id
@@ -29,11 +29,10 @@ export function purchaseStatusSql(column, value) {
 
 export function pendingRegionRefundsSql() {
   return `SELECT p.id AS purchase_id,p.checkout_session,p.payment_intent,p.revoked_at AS region_blocked_at,
-    r.revoke_reason AS payment_revocation_reason
+    p.region_refund_id,p.region_refund_status,r.revoke_reason AS payment_revocation_reason
     FROM purchases p
     LEFT JOIN activation_payment_revocations r ON r.payment_intent=p.payment_intent
-    WHERE p.revoke_reason='region' AND p.region_refund_submitted_at IS NULL
-      AND (r.revoke_reason IS NULL OR r.revoke_reason<>'refund')
+    WHERE p.revoke_reason='region' AND p.region_refund_status IS NOT 'succeeded'
     ORDER BY p.revoked_at,p.id;`;
 }
 

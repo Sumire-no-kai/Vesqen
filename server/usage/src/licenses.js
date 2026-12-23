@@ -73,7 +73,11 @@ async function redeem(request, env, now) {
   if (!activation) return reply(404, {error:'INVALID_CODE'});
   if (activation.purchase_revoked_at !== null || activation.license_revoked_at !== null)
     return reply(410, {error:'REVOKED'});
-  if (activation.license_id === null) return reply(429, {error:'ACTIVATION_LIMIT', remaining:0});
+  if (activation.license_id === null) {
+    return activation.used >= MAX_ACTIVATIONS
+      ? reply(429, {error:'ACTIVATION_LIMIT', remaining:0})
+      : reply(503, SERVICE_UNAVAILABLE);
+  }
   if (!activation.signed_license) {
     const license = await signLicense(env, activation, publicKeyFingerprint);
     // Concurrent retries may finish signing in any order. Store the first signature and return it

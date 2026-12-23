@@ -54,7 +54,12 @@ test('local D1 never exceeds five concurrent redemptions through the bound signe
       body:JSON.stringify(proof(code, installation(), at))})));
   assert.equal(response.filter(candidate => candidate.status === 200).length, 5,
     JSON.stringify(response.map(candidate => candidate.status)));
-  assert.equal(response.filter(candidate => candidate.status === 429).length, 5);
+  for (const blocked of response.filter(candidate => !candidate.ok)) {
+    assert.ok([429, 503].includes(blocked.status));
+    assert.deepEqual(await blocked.json(), blocked.status === 429
+      ? {error:'ACTIVATION_LIMIT', remaining:0}
+      : {error:'SERVICE_UNAVAILABLE'});
+  }
   const success = await response.find(candidate => candidate.ok).json();
   const binary = Buffer.from(success.license, 'base64url');
   assert.ok(signatureValid('vesqen.license.v1\n', binary.subarray(0, 61), binary.subarray(61)));

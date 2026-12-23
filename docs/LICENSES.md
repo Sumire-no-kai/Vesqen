@@ -136,12 +136,12 @@ Worker 以 Stripe 的每笔付款为准，在 D1 里记一条购买记录。激�
 
 ## 服务端接口
 
-`SALES_OPEN` 只控制新购买。`ACTIVATION_INGEST` 控制付款通知、成功页查询和兑换。两个开关默认均为 `closed`。先开启履约，再将 `SALES_OPEN` 设为 `open`。若只打开销售，允许销售的地区会收到 `503 SERVICE_PAUSED`，避免付款后无法履约。停售时只关销售开关，并在 Stripe 停用 Payment Link，已有买家仍可恢复购买。作废名单和 App Link 独立于这两个开关。
+`SALES_OPEN` 只控制新购买。`ACTIVATION_INGEST` 控制付款通知、成功页查询和兑换。两个开关默认均为 `closed`。先开启履约，再将 `SALES_OPEN` 设为 `open`。任一开关关闭时，购买入口跳转到官网的暂停销售说明页。停售时只关销售开关，并在 Stripe 停用 Payment Link，已有买家仍可恢复购买。作废名单和 App Link 独立于这两个开关。
 
 | 接口 | 请求与响应 |
 | --- | --- |
-| `GET /v1/buy?lang=<lang>` | `302`。先判断停售，再按 `CF-IPCountry` 判断地区限制。两者分别跳到 `ACTIVATION_ORIGIN` 下对应语言的 `/pro/?sales=closed` 和 `/pro/?region=unavailable`。其余情况跳到 `STRIPE_PAYMENT_LINK_URL` 并设置 `locale`。 |
-| `POST /v1/stripe/webhook` | 校验 `Stripe-Signature`。接受已付款的 `checkout.session.completed`、`checkout.session.async_payment_succeeded`，以及全额退款和拒付事件。处理成功或忽略不适用事件时返回 `200 {"received":true}`。地区退款请求不带金额，使用按 PaymentIntent 固定的幂等键。 |
+| `GET /v1/buy?lang=<lang>` | `302`。任一开关关闭均按停售处理，再按 `CF-IPCountry` 判断地区限制。两者分别跳到 `ACTIVATION_ORIGIN` 下对应语言的 `/pro/?sales=closed` 和 `/pro/?region=unavailable`。其余情况跳到 `STRIPE_PAYMENT_LINK_URL` 并设置 `locale`。 |
+| `POST /v1/stripe/webhook` | 校验 `Stripe-Signature`。接受已付款的 `checkout.session.completed`、`checkout.session.async_payment_succeeded`，以及 `charge.refunded`（全额）、`charge.dispute.created`、`refund.updated` 和 `refund.failed`。处理成功或忽略不适用事件时返回 `200 {"received":true}`。地区退款请求不带金额，使用按 PaymentIntent 固定的幂等键。 |
 | `GET /v1/activation?session=<id>` | 返回 `200 {"code":"XXXX-XXXX-XXXX-XXXX","emailStatus":"skipped"}`。没有记录时从 Stripe 核实订单，走与 Webhook 相同的履约路径。禁止缓存，仅允许 `ACTIVATION_ORIGIN` 跨域读取。 |
 | `POST /v1/licenses/redeem` | 请求为 JSON，包含 `code`、`publicKey`、`requestedAt`、`appVersion` 和 `signature`。成功返回 `200 {"license":"…","remaining":4}`。成功时 `remaining` 按已签发且仍计数的许可证计算。同一安装再次兑换返回原许可证。 |
 | `GET /v1/licenses/revocations` | 返回 `200 {"payload":"…","signature":"…","keyId":1}`，每个 Cloudflare 数据中心缓存已签好的响应，最长一小时。 |
@@ -174,13 +174,13 @@ Worker 以 Stripe 的每笔付款为准，在 D1 里记一条购买记录。激�
 | 405 / 408 / 413 / 415 | `METHOD_NOT_ALLOWED`，或因请求流超时、超出大小或媒体类型而返回 `INVALID_REQUEST`。 |
 | 409 | `NOT_PAID`。 |
 | 410 | `REVOKED` 购买或许可证已作废，成功页对地区作废返回 `REGION_UNAVAILABLE`。 |
-| 429 | `RATE_LIMITED` 路由限速，或 `ACTIVATION_LIMIT` 当前无可用名额（含有效预留），附 `remaining:0`。 |
-| 503 | `SERVICE_PAUSED` 或 `SERVICE_UNAVAILABLE`。签名失败后可在原预留的 15 分钟有效期内重试，过期后重新检查名额。 |
+| 429 | `RATE_LIMITED` 路由限速，或 `ACTIVATION_LIMIT` 过去 365 天已签发的有效许可证达到 5 张，附 `remaining:0`。 |
+| 503 | `SERVICE_PAUSED` 或 `SERVICE_UNAVAILABLE`。名额因未签发的预留暂时占满时返回 `SERVICE_UNAVAILABLE`。签名失败后可在原预留的 15 分钟有效期内重试，过期后重新检查名额。 |
 
 ### Worker 配置
 
 - API 变量为 `SALES_OPEN`、`ACTIVATION_INGEST`、`ACTIVATION_ORIGIN`（官网 HTTPS 源，不含路径或尾斜线）、`STRIPE_MODE`（`live` / `test`）、`STRIPE_PAYMENT_LINK`（Payment Link ID）、`STRIPE_PAYMENT_LINK_URL`（HTTPS）。Stripe Payment Link 固定数量为 1。API 绑定 `DB`、`ACTIVATION_LIMITER`、`REDEEM_LIMITER`、`REVOCATIONS_LIMITER` 和 `SIGNER`。兑换和作废名单各用固定路由键，在每个 Cloudflare 数据中心分别限制约每分钟 100 次和 120 次。WAF 规则也要覆盖作废名单路径，限制进入 Worker 的流量。
-- API 密钥为 `CODE_KEY`（32 个随机字节，标准 Base64）、`STRIPE_WEBHOOK_SECRET` 和 `STRIPE_SECRET_KEY`（读取 Checkout Session、PaymentIntent 和付款方式，创建退款）。密钥按环境分开。
+- API 密钥为 `CODE_KEY`（32 个随机字节，标准 Base64）、`STRIPE_WEBHOOK_SECRET` 和 `STRIPE_SECRET_KEY`（读取 Checkout Session、PaymentIntent 和付款方式，读取和创建退款）。密钥按环境分开。
 - 签名 Worker 只通过 service binding 访问。变量 `LICENSE_KEY_ID` 是十进制密钥编号，密钥 `LICENSE_SIGNING_KEY` 是 P-256 PKCS#8 PEM 私钥。API Worker 只持有绑定。正式和测试环境都先部署各自的签名 Worker，再部署 API。签名密钥可以后设，设置完成前签名接口返回 503。
 - Managed Payments 在成功读取 PaymentIntent 但取不到发卡国时使用账单国家。Stripe 请求失败时履约重试。地区退款在调用 Stripe 前已作废该购买。退款提交和最终到账是两个状态，仍需在 Stripe 测试环境核对字段可见性和退款行为。
 - `server/usage` 和 `server/signer` 各有独立的测试配置模板。现有线上和测试配置需由所有者另行设置。
@@ -197,11 +197,11 @@ GitHub 版用 Gradle 属性 `vesqen.licenseApiBaseUrl` 设置 HTTPS 源站（不
 
 `reset-activations --purchase <id>`、`revoke --purchase <id>` 和 `revoke-license --license <id>` 只打印 SQL。`rotate-code --purchase <id> --code-key-file <文件>` 只查询当前代数与冲突，再打印带有并发条件的 SQL 和新码。执行更新后，确认 `RETURNING` 返回了预期购买的新代数，再把码发给买家。重置后保留原有激活记录。
 
-开卖后每日运行 `pending-region-refunds`。它列出因地区作废、既没有本地退款提交记录也没有收到全额退款通知的购买。对照 Stripe 确认状态后再处理，已提交但未到账的退款在 Stripe 跟进。
+开卖后每日运行 `pending-region-refunds`。它列出因地区作废、退款状态尚未确认是 `succeeded` 的全部购买，包括旧记录和收到全额退款通知的记录。按退款编号在 Stripe 核对状态及拒付情况。失败或取消后不自动重试，由所有者按 [操作说明](../server/usage/README.md#regional-refund-review) 跟进。
 
 ## 实现顺序
 
-1. Worker：购买记录、激活码、#222 商品绑定、兑换接口、签名 Worker、作废名单，迁移 0005。
+1. Worker：购买记录、激活码、#222 商品绑定、兑换接口、签名 Worker、作废名单，迁移 0005 和 0006。
 2. App：安装密钥、许可证核对、兑换和替换（#194 B5）、作废名单下载；删除预签名码的验证。
 3. Google 登录（Worker 和 App）。
 0. Stripe 测试环境验证：Managed Payments 下的买家邮箱、付款页语言和付款完成跳转（所有者操作，开发前完成）。
@@ -215,8 +215,9 @@ GitHub 版用 Gradle 属性 `vesqen.licenseApiBaseUrl` 设置 HTTPS 源站（不
 
 ## 所有者要做的设置
 
-- Stripe 测试环境：Payment Link（数量固定为 1，价格设成含税）、指向测试 Worker 的 webhook、受限密钥（读取 Checkout Session、PaymentIntent 和付款方式，创建退款）。
-- 按 [Stripe 付款后跳转设置](https://docs.stripe.com/payment-links/post-payment)配置正式链接 `https://vesqen.sumirenokai.com/buy/done/?session_id={CHECKOUT_SESSION_ID}`，测试链接换成测试官网源。保留花括号，完成页的语言由官网处理。
+- 测试和正式环境分别先执行 D1 迁移 0005、0006，再部署新 Worker。保留原有 Webhook 事件，新增订阅 `refund.updated` 和 `refund.failed`。
+- Stripe 测试环境：Payment Link（数量固定为 1，价格设成含税）、指向测试 Worker 的 webhook、受限密钥（读取 Checkout Session、PaymentIntent 和付款方式，读取和创建退款）。
+- 按 [Stripe 付款后跳转设置](https://docs.stripe.com/payment-links/post-payment)配置正式链接 `https://vesqen.sumirenokai.com/buy/return/?session_id={CHECKOUT_SESSION_ID}`，测试链接换成测试官网源。保留花括号，完成页的语言由官网处理。
 - 生成许可证签名密钥（测试和正式）以及 `CODE_KEY`，并备份。`SUBJECT_KEY` 和 Google Cloud 设置等 Google 登录重新启用时再做。
 - Resend：添加发信域名，在 Cloudflare DNS 加三条记录，建一把只能发信的 key。关闭域名的[打开和点击追踪](https://resend.com/docs/dashboard/domains/tracking)。现有账号能否再加域名，开通时确认。
 - Managed Payments 的退款设置选“Email me for approval”（2026-12-10）。
@@ -227,7 +228,7 @@ GitHub 版用 Gradle 属性 `vesqen.licenseApiBaseUrl` 设置 HTTPS 源站（不
 - 从两个 `wrangler.test.example.jsonc` 分别复制出不入库的测试配置。新建独立 D1，填入测试库 UUID，应用全部迁移。给各限流器分配未占用、与正式环境分开的命名空间，模板为 1101 至 1105。
 - 用独立的测试签名密钥和编号设置无公网路由的 `vesqen-license-signer-test`，将测试公钥配给调试版。先部署签名服务，再通过 `SIGNER` 绑定给测试 API。设置独立的 `CODE_KEY`、Stripe 测试受限密钥、Webhook 密钥、测试 Payment Link 的 ID 和 URL，保持 `STRIPE_MODE=test`。
 - 在 Cloudflare 区域中为测试 API 绑定[自定义域名](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/) `vesqen-api-test.sumirenokai.com`。确认 DNS 和 TLS 生效，将测试 Webhook 指向该源的 `/v1/stripe/webhook`。官网测试构建的 `VESQEN_API_ORIGIN` 和调试版的 API 源都指向 `https://vesqen-api-test.sumirenokai.com`。确认环境隔离后依次开启履约和销售。
-- 建议使用独立 HTTPS 测试官网作为 `ACTIVATION_ORIGIN` 和付款完成跳转的源，覆盖地区限制、停售、支付回跳和跨域查询。激活链接和浏览器回落页仍指向正式域名，测试订单用测试版手动输入备用码，单独验证 App Link。
+- 建议使用独立 HTTPS 测试官网作为 `ACTIVATION_ORIGIN` 和付款完成跳转的源。测试 Payment Link 的回跳路径为 `/buy/return/?session_id={CHECKOUT_SESSION_ID}`，覆盖地区限制、停售、支付回跳和跨域查询。激活链接和浏览器回落页仍指向正式域名，测试订单用测试版手动输入备用码，单独验证 App Link。
 - 本机替代方案为官网 `npm run preview`，将测试 API 的 `ACTIVATION_ORIGIN` 精确设为 `http://localhost:8787`，仅在同一台电脑验证跨域查询。Stripe 公开说明未确认测试 Payment Link 能否保存 HTTP 本机回跳地址，需在后台验证。手机上的 localhost 指向手机自身。Worker 的停售和地区跳转仍要求 HTTPS，本机 HTTP 源会返回 503，不放宽校验。
 - 用测试订单核对付款通知和查询返回的 `customer_details.email`、`locale`（含繁体中文）、`session_id` 替换及退款行为。只记录字段是否可用和测试结论，勿粘贴订单、邮箱或激活码。
 

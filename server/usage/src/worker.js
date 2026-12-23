@@ -27,13 +27,14 @@ export async function prune(env, now) {
   const aggregateDays = retention(env.AGGREGATE_RETENTION_DAYS, 365);
   const cutoff = new Date(now - (aggregateDays - 1) * DAY).toISOString().slice(0,10);
   await env.DB.batch([
-    pruneReservations(env.DB, now),
     env.DB.prepare('DELETE FROM reports WHERE expires_at <= ? OR received_at <= ?').bind(now, now - reportDays * DAY),
     env.DB.prepare('DELETE FROM daily_dimensions WHERE day < ?').bind(cutoff),
     env.DB.prepare('DELETE FROM daily_dimension_sizes WHERE day < ?').bind(cutoff),
     env.DB.prepare('DELETE FROM daily_totals WHERE day < ?').bind(cutoff),
     env.DB.prepare('DELETE FROM daily_report_counts WHERE day < ?').bind(cutoff),
   ]);
+  // A delayed license migration must not roll back report or usage deletion.
+  await env.DB.batch([pruneReservations(env.DB, now)]);
 }
 async function incrementUsage(env, ping, day) {
   const capability = ping.bitPerfectMixer === null ? 'unknown' : ping.bitPerfectMixer ? 'supported' : 'not_supported';

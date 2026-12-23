@@ -1,3 +1,4 @@
+import {pendingRegionRefundsSql} from '../scripts/licenses.js';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createHmac} from 'node:crypto';
@@ -18,7 +19,7 @@ const session = (id, extra = {}) => ({
   ...extra,
 });
 
-function setup({ingest = 'open', stripe = {}, cards = {}, refund = () => Response.json({status:'succeeded'})} = {}) {
+function setup({ingest = 'open', stripe = {}, cards = {}, refund = init => Response.json({id:'re_' + init.body.get('payment_intent'),status:'succeeded'})} = {}) {
   const env = {...environment(), ACTIVATION_INGEST:ingest, ACTIVATION_ORIGIN:'https://vesqen.sumirenokai.com',
     STRIPE_WEBHOOK_SECRET:secret, STRIPE_SECRET_KEY:'rk_test_fixture', STRIPE_MODE:'test',
     STRIPE_PAYMENT_LINK:'plink_vesqen', STRIPE_PAYMENT_LINK_URL:'https://buy.stripe.com/test_checkout',
@@ -29,7 +30,7 @@ function setup({ingest = 'open', stripe = {}, cards = {}, refund = () => Respons
     const {pathname, searchParams} = new URL(url);
     const id = pathname.split('/').pop();
     requests.push({pathname, ...init});
-    if (pathname === '/v1/refunds') return refund(init);
+    if (pathname === '/v1/refunds') return refund(init, searchParams);
     if (pathname.startsWith('/v1/payment_intents/')) {
       assert.equal(searchParams.get('expand[0]'), 'payment_method');
       return Response.json({id, livemode:false, payment_method:cards[id] ?? null});
@@ -39,8 +40,8 @@ function setup({ingest = 'open', stripe = {}, cards = {}, refund = () => Respons
   return {env, requests, fetcher, deliver:(request, at = now) => handle(request, env, at, fetcher)};
 }
 
-function event(type, object, {at = now, key = secret, livemode = false} = {}) {
-  const payload = JSON.stringify({type, livemode, data:{object}});
+function event(type, object, {at = now, key = secret, livemode = false, created = Math.floor(at / 1000)} = {}) {
+  const payload = JSON.stringify({type, livemode, created, data:{object}});
   const t = Math.floor(at / 1000);
   const signature = createHmac('sha256', key).update(`${t}.${payload}`).digest('hex');
   return new Request('https://example.invalid/v1/stripe/webhook', {method:'POST', body:payload,
@@ -228,7 +229,7 @@ test('region revocation survives a refund error and retries with the same key', 
   const order = session('cs_test_refundretry', {customer_details:{address:{country:'NO'}}});
   let started = 0;
   const {env, deliver, requests} = setup({refund:() => ++started === 1
-    ? Response.json({error:{message:'private data'}}, {status:502}) : Response.json({status:'pending'})});
+    ? Response.json({error:{message:'private data'}}, {status:502}) : Response.json({id:'re_retry',status:'pending'})});
   t.after(() => env.DB.close());
   const notify = () => deliver(event('checkout.session.completed', order));
   const failed = await notify();
@@ -304,7 +305,7 @@ test('a sales pause preserves fulfillment and an ingestion pause never sends buy
   env.ACTIVATION_INGEST = 'closed';
   assert.equal((await buy()).headers.get('location'), env.ACTIVATION_ORIGIN + '/pro/?sales=closed');
   env.SALES_OPEN = 'open';
-  assert.equal((await buy()).status, 503);
+  assert.equal((await buy()).headers.get('location'), env.ACTIVATION_ORIGIN + '/pro/?sales=closed');
   const paused = await deliver(lookup(order.id));
   assert.equal(paused.status, 503);
   assert.deepEqual(await paused.json(), {error:'SERVICE_PAUSED'});
@@ -355,4 +356,122 @@ test('activation fallback matches the website language without consuming the cod
     assert.equal(response.headers.get('location'), 'https://vesqen.sumirenokai.com' + path + '/activate/', header);
     assert.equal(response.headers.get('vary'), 'accept-language');
   }
+});
+
+const restricted = session('cs_test_restrictedregion', {customer_details:{address:{country:'DE'}}});
+const regionRefund = {id:'re_1234567890', payment_intent:restricted.payment_intent, status:'pending'};
+const checkoutEvent = () => event('checkout.session.completed', restricted);
+
+for (const status of ['pending','requires_action','succeeded','failed','canceled']) {
+  test('region refund state is retained without another POST: ' + status, async t => {
+    const {env, deliver, requests} = setup({refund:() => Response.json({...regionRefund,status})});
+    t.after(() => env.DB.close());
+    assert.equal((await deliver(checkoutEvent())).status, 200);
+    assert.equal((await deliver(checkoutEvent())).status, 200);
+    assert.equal(requests.length, 1);
+    assert.equal(purchases(env)[0].region_refund_status, status);
+    const review = env.DB.rows(pendingRegionRefundsSql());
+    assert.deepEqual(review.map(r => [r.region_refund_id,r.region_refund_status]),
+      status === 'succeeded' ? [] : [[regionRefund.id,status]]);
+    assert.equal((await deliver(lookup(restricted.id))).status, 410);
+  });
+}
+
+test('refund events survive an early charge notice, duplicates and stale status updates', async t => {
+  const {env, deliver, requests} = setup({refund:async () => {
+    await deliver(event('charge.refunded', {payment_intent:restricted.payment_intent,refunded:true}));
+    await deliver(event('refund.failed', {...regionRefund,status:'failed'}));
+    return Response.json(regionRefund);
+  }});
+  t.after(() => env.DB.close());
+  assert.equal((await deliver(checkoutEvent())).status, 200);
+  assert.equal(purchases(env)[0].region_refund_status, 'failed');
+  for (const type of ['refund.failed','refund.updated','refund.updated'])
+    assert.equal((await deliver(event(type, {...regionRefund,status:type==='refund.failed'?'failed':'pending'}))).status, 200);
+  await deliver(checkoutEvent());
+  assert.equal(requests.length, 1);
+  assert.equal(env.DB.rows(pendingRegionRefundsSql())[0].region_refund_status, 'failed');
+});
+
+test('only matching mode and refund ID may resolve or reopen a region refund', async t => {
+  const {env, deliver} = setup({refund:() => Response.json(regionRefund)});
+  t.after(() => env.DB.close());
+  await deliver(checkoutEvent());
+  const success = {...regionRefund,status:'succeeded'};
+  await deliver(event('refund.updated', success, {livemode:true}));
+  await deliver(event('refund.updated', {...success,id:'re_other'}));
+  assert.equal(purchases(env)[0].region_refund_status, 'pending');
+  await deliver(event('refund.updated', success));
+  await deliver(event('refund.updated', regionRefund));
+  assert.equal(env.DB.rows(pendingRegionRefundsSql()).length, 0);
+  await deliver(event('refund.failed', {...regionRefund,status:'failed'}));
+  assert.equal(env.DB.rows(pendingRegionRefundsSql())[0].region_refund_status, 'failed');
+});
+
+test('an already refunded charge requires a confirmed Stripe refund lookup', async t => {
+  const {env, deliver, requests} = setup({refund:(init, params) => {
+    if (init.method === 'POST') return Response.json({error:{code:'charge_already_refunded'}},{status:400});
+    assert.equal(params.get('payment_intent'), restricted.payment_intent);
+    return Response.json({data:[regionRefund],has_more:false});
+  }});
+  t.after(() => env.DB.close());
+  await deliver(checkoutEvent());
+  assert.deepEqual(requests.map(r => r.method), ['POST','GET']);
+  assert.equal(env.DB.rows(pendingRegionRefundsSql())[0].region_refund_id, regionRefund.id);
+});
+
+test('a dispute never hides a pending refund and event timestamps order interim changes', async t => {
+  const {env, deliver, requests} = setup({refund:() => Response.json(regionRefund)});
+  t.after(() => env.DB.close());
+  await deliver(checkoutEvent());
+  await deliver(event('charge.dispute.created', {payment_intent:restricted.payment_intent}));
+  await deliver(event('refund.updated', {...regionRefund,status:'requires_action'}, {created:200}));
+  await deliver(event('refund.updated', regionRefund, {created:100}));
+  await deliver(checkoutEvent());
+  const review = env.DB.rows(pendingRegionRefundsSql());
+  assert.deepEqual(review.map(r => [r.region_refund_status,r.payment_revocation_reason]), [['requires_action','dispute']]);
+  assert.equal(requests.length, 1);
+  assert.equal((await deliver(lookup(restricted.id))).status, 410);
+});
+
+test('an ambiguous already-refunded response remains visible for manual review', async t => {
+  const {env, deliver} = setup({refund:init => init.method === 'POST'
+    ? Response.json({error:{code:'charge_already_refunded'}},{status:400})
+    : Response.json({data:[regionRefund,{...regionRefund,id:'re_other'}],has_more:false})});
+  t.after(() => env.DB.close());
+  assert.equal((await deliver(checkoutEvent())).status, 503);
+  const review = env.DB.rows(pendingRegionRefundsSql());
+  assert.equal(review.length, 1);
+  assert.equal(review[0].region_refund_status, null);
+  assert.equal((await deliver(lookup(restricted.id))).status, 410);
+});
+
+test('an unrelated refund on the same payment cannot bind before the POST returns', async t => {
+  const {env, deliver} = setup({refund:async () => {
+    await deliver(event('refund.updated', {...regionRefund,id:'re_partial',status:'succeeded'}));
+    await deliver(event('refund.failed', {...regionRefund,status:'failed'}));
+    return Response.json(regionRefund);
+  }});
+  t.after(() => env.DB.close());
+  assert.equal((await deliver(checkoutEvent())).status, 200);
+  assert.deepEqual(env.DB.rows('SELECT * FROM early_region_refunds'), []);
+  const review = env.DB.rows(pendingRegionRefundsSql());
+  assert.deepEqual(review.map(row => [row.region_refund_id,row.region_refund_status]), [[regionRefund.id,'failed']]);
+});
+
+test('migration 0006 keeps submitted purchases without a confirmed refund in the review list', t => {
+  const db = new DatabaseSync(':memory:');
+  t.after(() => db.close());
+  const apply = name => db.exec(readFileSync(new URL(`../migrations/${name}`, import.meta.url), 'utf8'));
+  apply('0003_activation.sql');
+  apply('0004_activation_payment_revocations.sql');
+  apply('0005_purchases_and_activations.sql');
+  db.prepare(`INSERT INTO purchases
+    (id,checkout_session,payment_intent,created_at,revoked_at,revoke_reason,region_refund_submitted_at)
+    VALUES(?,?,?,?,?,'region',?)`).run('ab'.repeat(12),restricted.id,restricted.payment_intent,now,now,now);
+  apply('0006_region_refunds.sql');
+  const [legacy] = db.prepare(pendingRegionRefundsSql()).all();
+  assert.equal(legacy.payment_intent, restricted.payment_intent);
+  assert.equal(legacy.region_refund_id, null);
+  assert.equal(legacy.region_refund_status, null);
 });

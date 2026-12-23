@@ -65,8 +65,25 @@ export async function refundBlockedPurchase(env, fetcher, paymentIntent) {
     method:'POST', body:new URLSearchParams({payment_intent:paymentIntent}),
     headers:{'idempotency-key':`vesqen-region-v1-${paymentIntent}`, 'content-type':'application/x-www-form-urlencoded'},
   });
-  const result = await stripeJson(response);
-  if (response.status === 400 && result?.error?.code === 'charge_already_refunded') return;
-  if (!response.ok || !['succeeded', 'pending', 'requires_action'].includes(result?.status))
+  let result = await stripeJson(response);
+  if (response.status === 400 && result?.error?.code === 'charge_already_refunded') {
+    // Multiple partial refunds cannot safely be represented as one successful full refund.
+    const query = new URLSearchParams({payment_intent:paymentIntent, limit:'2'});
+    const lookup = await stripeFetch(env, fetcher, `refunds?${query}`);
+    if (!lookup.ok) throw new Error('stripe_refund_lookup_unavailable');
+    const list = await stripeJson(lookup);
+    if (list?.has_more !== false || !Array.isArray(list.data) || list.data.length !== 1 ||
+        stripeId(list.data[0]?.payment_intent) !== paymentIntent) throw new Error('stripe_refund_ambiguous');
+    result = list.data[0];
+  } else if (!response.ok) {
     throw new Error('stripe_refund_unavailable');
+  }
+  if (!validRefund(result) || (result.payment_intent != null && stripeId(result.payment_intent) !== paymentIntent))
+    throw new Error('stripe_refund_mismatch');
+  return result;
+}
+
+export function validRefund(refund) {
+  return typeof refund?.id === 'string' && /^re_[A-Za-z0-9_]+$/.test(refund.id) &&
+    ['succeeded', 'pending', 'requires_action', 'failed', 'canceled'].includes(refund.status);
 }

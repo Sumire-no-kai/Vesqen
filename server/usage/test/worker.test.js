@@ -231,3 +231,13 @@ test('concurrent new models share the last free slot and the overflow bucket', a
   assert.ok(rows.every(row => row.count === 1));
   assert.deepEqual(env.DB.rows("SELECT distinct_values FROM daily_dimension_sizes WHERE dimension='model'"), [{distinct_values:DISTINCT_VALUES_PER_DAY}]);
 });
+
+test('reservation cleanup failure cannot roll back report and usage retention', async t => {
+  const env=environment();t.after(()=>env.DB.close());
+  env.DB.db.exec("INSERT INTO daily_totals VALUES('2020-01-01',1,1,0,0)");
+  assert.equal((await handle(request(report(),'/v1/reports'),env,now)).status,201);
+  env.DB.db.exec('DROP TABLE activations');
+  await assert.rejects(prune(env, now + 8 * 86400000), /activations/);
+  assert.equal(env.DB.rows('SELECT * FROM daily_totals').length,0);
+  assert.equal(env.DB.rows('SELECT * FROM reports').length,0);
+});
