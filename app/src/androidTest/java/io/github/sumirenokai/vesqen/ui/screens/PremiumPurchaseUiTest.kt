@@ -1,0 +1,180 @@
+package io.github.sumirenokai.vesqen.ui.screens
+
+import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.unit.dp
+import io.github.sumirenokai.vesqen.R
+import io.github.sumirenokai.vesqen.playback.UsbOutputStatus
+import io.github.sumirenokai.vesqen.premium.LicenseAccess
+import io.github.sumirenokai.vesqen.premium.LicenseLinkInput
+import io.github.sumirenokai.vesqen.premium.LicenseResult
+import io.github.sumirenokai.vesqen.premium.LicenseState
+import io.github.sumirenokai.vesqen.premium.PremiumAccess
+import io.github.sumirenokai.vesqen.premium.PremiumStore
+import io.github.sumirenokai.vesqen.premium.TrialRecord
+import io.github.sumirenokai.vesqen.ui.theme.VesqenTheme
+import kotlinx.coroutines.flow.MutableStateFlow
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+
+/** What the Pro page offers and says while a purchase is read or redeemed (#277), after an ended trial. */
+class PremiumPurchaseUiTest {
+    @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
+
+    /** A buyer could pay on the website and then not unlock Vesqen (#533). */
+    @Test fun aBuildThatCannotRedeemSellsNothing() {
+        show(Licenses(canRedeem = false))
+        compose.onNodeWithTag("vesqen.premium.status").assertTextContains(string(R.string.settings_premium_trial_ended))
+        compose.onAllNodesWithTag("vesqen.premium.buy").assertCountEquals(0)
+        compose.onAllNodesWithTag("vesqen.premium.steps").assertCountEquals(0)
+    }
+
+    /** After a cold start a buyer saw the trial end and the Buy button until the license was read (#505 N8). */
+    @Test fun aLicenseStillBeingReadShowsNoTrialAndSellsNothing() {
+        val licenses = Licenses(state = LicenseState.Checking)
+        show(licenses)
+        for (tag in listOf("status", "buy", "steps", "terms")) {
+            compose.onAllNodesWithTag("vesqen.premium.$tag").assertCountEquals(0)
+        }
+        compose.runOnIdle { licenses.state.value = LicenseState.Active(First, 4) }
+        compose.onNodeWithTag("vesqen.premium.status").assertTextContains(string(R.string.settings_premium_unlocked))
+        compose.onAllNodesWithTag("vesqen.premium.buy").assertCountEquals(0)
+    }
+
+    @Test fun theSettingsRowSaysNothingUntilTheLicenseIsRead() {
+        val licenses = Licenses(state = LicenseState.Checking)
+        val access = accessWith(licenses)
+        compose.setContent {
+            VesqenTheme(darkTheme = false) {
+                SettingsScreen(
+                    outputStatus = UsbOutputStatus(),
+                    onOpenPlaybackChain = {},
+                    onImportVerificationRegistry = {},
+                    onOpenAbout = {},
+                    versionName = "2.0.0",
+                    premiumAccess = access,
+                    licenseAccess = licenses,
+                )
+            }
+        }
+        compose.onNodeWithTag("vesqen.settings.premium").assertTextEquals(string(R.string.settings_premium))
+        compose.runOnIdle {
+            licenses.state.value = LicenseState.Active(First, 4)
+            access.refresh()
+        }
+        compose.onNodeWithTag("vesqen.settings.premium")
+            .assertTextEquals(string(R.string.settings_premium), string(R.string.settings_premium_unlocked))
+    }
+
+    /** The refused tap moved the running redemption's progress and error to the other place (#536). */
+    @Test fun oneRedemptionAtATimeKeepsItsOutcomeWhereItStarted() {
+        val licenses = Licenses()
+        show(licenses)
+        compose.runOnIdle { licenses.offerLinkCode(Second) }
+        enter(First)
+        scrollTo("confirm.unlock").assertIsNotEnabled()
+        compose.runOnIdle { licenses.finish(LicenseResult.NOT_GENUINE) }
+        scrollTo("activation.error").assertTextEquals(string(R.string.premium_activation_not_genuine))
+        compose.onNode(hasTestTag("vesqen.premium.activation.error") and hasAnyAncestor(hasTestTag("vesqen.premium.restore")))
+            .assertExists()
+
+        scrollTo("confirm.unlock").assertIsEnabled().performClick()
+        scrollTo("activation.activate").assertIsNotEnabled()
+        compose.runOnIdle { licenses.finish(LicenseResult.NETWORK) }
+        compose.onNodeWithTag("vesqen.premium").performScrollToNode(hasTestTag("vesqen.premium.confirm"))
+        compose.onNode(hasTestTag("vesqen.premium.activation.error") and hasAnyAncestor(hasTestTag("vesqen.premium.confirm")))
+            .assertTextEquals(string(R.string.premium_activation_network))
+        compose.runOnIdle { assertEquals(listOf(First, Second), licenses.requests) }
+    }
+
+    /** The new link took the place of the one being redeemed, and its success removed the new link too (#536). */
+    @Test fun aLinkThatArrivesDuringARedemptionWaitsForItsOutcome() {
+        val licenses = Licenses()
+        show(licenses)
+        compose.runOnIdle { licenses.offerLinkCode(First) }
+        scrollTo("confirm.unlock").performClick()
+        compose.runOnIdle { licenses.offerLinkCode(Second) }
+        scrollTo("activation.status").assertTextEquals(string(R.string.premium_activation_in_progress))
+        compose.runOnIdle {
+            licenses.state.value = LicenseState.Active(First, 4)
+            licenses.finish(LicenseResult.ACTIVATED)
+        }
+        scrollTo("confirm.unlock").assertIsEnabled().performClick()
+        compose.runOnIdle { assertEquals(listOf(First, Second), licenses.requests) }
+    }
+
+    private fun enter(code: String) {
+        scrollTo("restore.enter").performClick()
+        scrollTo("activation.input").performTextInput(code)
+        scrollTo("activation.activate").performClick()
+    }
+
+    private fun scrollTo(tag: String) = "vesqen.premium.$tag".let {
+        compose.onNodeWithTag("vesqen.premium").performScrollToNode(hasTestTag(it))
+        compose.onNodeWithTag(it)
+    }
+
+    private fun show(licenses: Licenses) {
+        val access = accessWith(licenses)
+        compose.setContent {
+            VesqenTheme(darkTheme = false) {
+                Box(Modifier.size(360.dp, 640.dp)) { PremiumScreen(access, onBack = {}, licenseAccess = licenses) }
+            }
+        }
+    }
+
+    private fun accessWith(licenses: Licenses) =
+        PremiumAccess(EndedTrial, enforced = true, isUnlocked = { licenses.state.value is LicenseState.Active })
+
+    private fun string(id: Int) = compose.activity.getString(id)
+
+    /** Like the GitHub build's own: one redemption at a time, a second one ignored, until [finish]. */
+    private class Licenses(override val canRedeem: Boolean = true, state: LicenseState = LicenseState.None) : LicenseAccess {
+        override val state = MutableStateFlow(state)
+        override val lastResult = MutableStateFlow<LicenseResult?>(null)
+        override val linkInput = MutableStateFlow<LicenseLinkInput?>(null)
+        override val redeeming = MutableStateFlow(false)
+        val requests = mutableListOf<String>()
+
+        override fun offerLinkCode(text: String) { linkInput.value = LicenseLinkInput(text) }
+        override fun clearLinkInput(input: LicenseLinkInput) { linkInput.compareAndSet(input, null) }
+        override fun redeem(text: String) {
+            if (!redeeming.compareAndSet(expect = false, update = true)) return
+            requests += text
+            lastResult.value = null
+        }
+
+        fun finish(result: LicenseResult) {
+            lastResult.value = result
+            redeeming.value = false
+        }
+    }
+
+    private object EndedTrial : PremiumStore {
+        override fun readTrial() = TrialRecord(startedAtEpochMs = 0, latestSeenEpochMs = 0)
+        override fun writeTrial(record: TrialRecord) = Unit
+        override fun strictIntroductionShown() = true
+        override fun markStrictIntroductionShown() = Unit
+    }
+
+    private companion object {
+        const val First = "ABCDE-FGHJK"
+        const val Second = "23456-789AB"
+    }
+}

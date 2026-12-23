@@ -89,19 +89,22 @@ fun PremiumScreen(
     // The state and result flows can reach this screen in different frames.
     val result = licenseAccess?.lastResult?.collectAsStateWithLifecycle()?.value
         ?.takeUnless { it == LicenseResult.ACTIVATED && activation !is LicenseState.Active }
-    LaunchedEffect(incoming) {
-        incoming?.let {
-            pendingLink = it.code
-            origin = null
-            licenseAccess.clearLinkInput(it)
-        }
+    LaunchedEffect(incoming, redeeming) {
+        // A link opened during a redemption waits for it to end: it would take the place of the code
+        // being redeemed, and that redemption's success would then remove the new link (#536).
+        if (incoming == null || redeeming) return@LaunchedEffect
+        pendingLink = incoming.code
+        origin = null
+        licenseAccess.clearLinkInput(incoming)
     }
     LaunchedEffect(result, origin) {
         if (result == LicenseResult.ACTIVATED && origin == RedeemOrigin.LINK) pendingLink = null
     }
     fun redeem(from: RedeemOrigin, code: String) {
+        // One redemption runs at a time and keeps its place: a refused one must not move its outcome (#536).
+        if (licenseAccess == null || licenseAccess.redeeming.value) return
         origin = from
-        licenseAccess?.redeem(code)
+        licenseAccess.redeem(code)
     }
     val linkResult = result.takeIf { origin == RedeemOrigin.LINK }
     val entryResult = result.takeIf { origin == RedeemOrigin.ENTRY }
@@ -120,13 +123,15 @@ fun PremiumScreen(
                 LinkConfirmation(
                     code = link,
                     activation = activation,
+                    busy = redeeming,
                     redeeming = redeeming && origin == RedeemOrigin.LINK,
                     result = linkResult,
                     onConfirm = { redeem(RedeemOrigin.LINK, link) },
                     onDismiss = { pendingLink = null },
                 )
             }
-            item { PremiumStatusCard(state) }
+            val awaitingLicense = state.awaits(activation)
+            if (!awaitingLicense) item { PremiumStatusCard(state) }
             // The status card above already reads Unlocked where Pro features are sold, so only the
             // activations left, when one or none remain, are added; a free beta still says it here.
             if (linkResult == LicenseResult.ACTIVATED && activation is LicenseState.Active &&
@@ -138,8 +143,9 @@ fun PremiumScreen(
                     modifier = Modifier.padding(start = VesqenSpacing.lg, end = VesqenSpacing.lg, top = VesqenSpacing.xs),
                 )
             }
-            // Someone arriving with a purchase link has bought already: one primary action, Confirm.
-            val offersPurchase = licenseAccess != null && state.forSale && link == null
+            // Nothing is sold that this build could not unlock (#533). Someone arriving with a purchase
+            // link has bought already: one primary action, Confirm.
+            val offersPurchase = licenseAccess?.canRedeem == true && state.forSale && !awaitingLicense && link == null
             if (offersPurchase) item { BuyEntry() }
             item {
                 SettingsGroup(stringResource(R.string.premium_included_title), Modifier.testTag("vesqen.premium.included")) {
@@ -154,7 +160,7 @@ fun PremiumScreen(
                 }
             }
             // How the trial and the purchase work; with Pro features unlocked there is nothing left to say.
-            if (state != PremiumState.Unlocked) item {
+            if (state != PremiumState.Unlocked && !awaitingLicense) item {
                 Text(
                     text = stringResource(
                         if (state == PremiumState.NotCharging) R.string.premium_terms_not_charging else R.string.premium_terms,
@@ -173,11 +179,11 @@ fun PremiumScreen(
                 val onEntry: (String) -> Unit = { redeem(RedeemOrigin.ENTRY, it) }
                 val entryRedeeming = redeeming && origin == RedeemOrigin.ENTRY
                 if (activation is LicenseState.Active) item {
-                    ManagePurchase(activation, licenseAccess.canRedeem, entryRedeeming, entryResult, onEntry)
+                    ManagePurchase(activation, licenseAccess.canRedeem, redeeming, entryRedeeming, entryResult, onEntry)
                 } else if (licenseAccess.canRedeem || activation == LicenseState.Revoked ||
                     activation == LicenseState.OtherInstallation
                 ) item {
-                    RestorePurchase(activation, licenseAccess.canRedeem, entryRedeeming, entryResult, onEntry)
+                    RestorePurchase(activation, licenseAccess.canRedeem, redeeming, entryRedeeming, entryResult, onEntry)
                 }
             }
         }
@@ -189,6 +195,9 @@ private enum class RedeemOrigin { LINK, ENTRY }
 /** Buying is offered while the trial is the only way in: not in a free beta, not once unlocked. */
 private val PremiumState.forSale: Boolean
     get() = this == PremiumState.TrialNotStarted || this is PremiumState.Trial || this == PremiumState.TrialEnded
+
+/** The trial says nothing to a buyer, so it is not shown until the phone's license has been read (#505). */
+internal fun PremiumState.awaits(license: LicenseState?): Boolean = forSale && license == LicenseState.Checking
 
 /** #503: where the trial stands, in the words of the Settings row, and what that means now. */
 @Composable
@@ -283,12 +292,13 @@ internal fun StrictOutputIntroductionDialog(
 /**
  * An activation link opens this card instead of redeeming at once: the confirmation is the
  * activation that the refund terms count (LICENSES.md). A phone already unlocked with the same
- * purchase has nothing to confirm.
+ * purchase has nothing to confirm. [busy] is any redemption, [redeeming] the one of this card.
  */
 @Composable
 private fun LinkConfirmation(
     code: String,
     activation: LicenseState,
+    busy: Boolean,
     redeeming: Boolean,
     result: LicenseResult?,
     onConfirm: () -> Unit,
@@ -322,7 +332,7 @@ private fun LinkConfirmation(
             PremiumNote(stringResource(if (active != null) R.string.premium_link_body_replace else R.string.premium_link_body))
             Button(
                 onClick = onConfirm,
-                enabled = !redeeming && canEnterLicenseCode(activation),
+                enabled = !busy && canEnterLicenseCode(activation),
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 52.dp)
@@ -445,6 +455,7 @@ private fun PurchaseStep(number: Int, text: String) {
 private fun RestorePurchase(
     activation: LicenseState,
     canRedeem: Boolean,
+    busy: Boolean,
     redeeming: Boolean,
     result: LicenseResult?,
     onRedeem: (String) -> Unit,
@@ -466,7 +477,7 @@ private fun RestorePurchase(
             DisclosureRow(stringResource(R.string.premium_restore_enter), entering, "vesqen.premium.restore.enter") {
                 entering = !entering
             }
-            if (entering) CodeEntry(redeeming, result, onRedeem)
+            if (entering) CodeEntry(busy, redeeming, result, onRedeem)
         }
     }
 }
@@ -476,6 +487,7 @@ private fun RestorePurchase(
 private fun ManagePurchase(
     active: LicenseState.Active,
     canRedeem: Boolean,
+    busy: Boolean,
     redeeming: Boolean,
     result: LicenseResult?,
     onRedeem: (String) -> Unit,
@@ -510,14 +522,14 @@ private fun ManagePurchase(
             DisclosureRow(stringResource(R.string.premium_activation_replace), replacing, "vesqen.premium.manage.replace") {
                 replacing = !replacing
             }
-            if (replacing) CodeEntry(redeeming, result, onRedeem)
+            if (replacing) CodeEntry(busy, redeeming, result, onRedeem)
         }
     }
 }
 
-/** The backup code field; its errors stay beside it. */
+/** The backup code field; its errors stay beside it. [busy] is any redemption, [redeeming] the one of this field. */
 @Composable
-private fun CodeEntry(redeeming: Boolean, result: LicenseResult?, onRedeem: (String) -> Unit) {
+private fun CodeEntry(busy: Boolean, redeeming: Boolean, result: LicenseResult?, onRedeem: (String) -> Unit) {
     var input by rememberSaveable { mutableStateOf("") }
     var submitted by rememberSaveable { mutableStateOf<String?>(null) }
     LaunchedEffect(result) {
@@ -536,7 +548,7 @@ private fun CodeEntry(redeeming: Boolean, result: LicenseResult?, onRedeem: (Str
                 autoCorrectEnabled = false,
                 keyboardType = KeyboardType.Ascii,
             ),
-            enabled = !redeeming,
+            enabled = !busy,
             isError = result == LicenseResult.MALFORMED || result == LicenseResult.NOT_GENUINE,
             maxLines = 4,
             modifier = Modifier
@@ -549,7 +561,7 @@ private fun CodeEntry(redeeming: Boolean, result: LicenseResult?, onRedeem: (Str
                 submitted = input
                 onRedeem(input)
             },
-            enabled = input.isNotBlank() && !redeeming,
+            enabled = input.isNotBlank() && !busy,
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = 52.dp)
