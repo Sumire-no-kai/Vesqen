@@ -1,12 +1,10 @@
 package io.github.sumirenokai.vesqen.ui.components
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SliderState
@@ -27,7 +25,8 @@ private val Knob = 10.dp
 internal fun ThinSliderThumb(color: Color) {
     // As tall as the slider, so the knob stays centred on the line.
     Box(Modifier.size(width = Knob, height = ThinSliderHeight), contentAlignment = Alignment.Center) {
-        Box(Modifier.size(Knob).background(color, CircleShape))
+        // Drawn, not a background with a shape: that adds an accessibility node, which takes the slider's name.
+        Canvas(Modifier.size(Knob)) { drawCircle(color) }
     }
 }
 
