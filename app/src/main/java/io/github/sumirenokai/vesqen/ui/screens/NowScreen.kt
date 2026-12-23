@@ -121,8 +121,6 @@ import io.github.sumirenokai.vesqen.R
 import io.github.sumirenokai.vesqen.library.AudioTrack
 import io.github.sumirenokai.vesqen.library.DSD_CODEC_LABEL
 import io.github.sumirenokai.vesqen.library.dsdRateLabel
-import io.github.sumirenokai.vesqen.lyrics.LyricsAdjustmentAction
-import io.github.sumirenokai.vesqen.lyrics.LyricsAdjustmentResult
 import io.github.sumirenokai.vesqen.lyrics.TrackLyrics
 import io.github.sumirenokai.vesqen.playback.PlaybackOrderMode
 import io.github.sumirenokai.vesqen.playback.DirectUsbVolume
@@ -361,8 +359,7 @@ fun NowScreen(
     onImportLyrics: (AudioTrack) -> Unit = {},
     onRemoveLyrics: (Long) -> Unit = {},
     sleepTimerActions: SleepTimerActions = SleepTimerActions(),
-    adjustLyricsTime: suspend (AudioTrack, TrackLyrics.Found, LyricsAdjustmentAction) -> LyricsAdjustmentResult =
-        { _, _, _ -> LyricsAdjustmentResult.UNAVAILABLE },
+    adjustLyricsTime: AdjustLyricsTime = { _, _, _, _ -> },
     playbackPosition: State<Long>? = null,
 ) {
     if (!snapshot.hasActiveTrack) {

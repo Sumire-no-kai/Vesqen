@@ -155,8 +155,21 @@ jobs:
           # only its license catalog test, as in Android CI.
           ./gradlew :app:checkPrivacyPolicyFinal :app:testGithubDebugUnitTest "${usb_tasks[@]}" \
             :app:testPlayDebugUnitTest --tests 'io.github.sumirenokai.vesqen.licenses.ThirdPartyLicensesTest' \
-            :app:lintDebug :app:assembleDebug :app:assembleDeviceTest :app:assembleDeviceTestAndroidTest :app:assembleGithubRelease :app:bundlePlayRelease \
+            :app:lintDebug :app:assembleDebug :app:assembleDeviceTest :app:assembleDeviceTestAndroidTest :app:bundlePlayRelease \
             -Pvesqen.usageEndpoint="$VESQEN_USAGE_ENDPOINT" --no-daemon
+      # #534: apart from the Play bundle, which refuses to charge. A version charges when its own
+      # version.properties says premiumEnforced=true; the betas and 1.x do not have that line.
+      - name: Build the GitHub release
+        working-directory: source
+        env:
+          VESQEN_USAGE_ENDPOINT: ${{ vars.VESQEN_USAGE_ENDPOINT }}
+        run: |
+          charges="$(sed -n 's/^premiumEnforced=//p' version.properties)"
+          options=(-Pvesqen.usageEndpoint="$VESQEN_USAGE_ENDPOINT" -Pvesqen.premiumEnforced="${charges:-false}")
+          if [[ "$charges" == true ]]; then
+            options+=(-Pvesqen.licenseApiBaseUrl=https://vesqen-api.sumirenokai.com)
+          fi
+          ./gradlew :app:assembleGithubRelease "${options[@]}" --no-daemon
       - name: Prepare unsigned candidate and source record
         env:
           SOURCE_BRANCH: ${{ needs.select.outputs.branch }}

@@ -73,6 +73,8 @@ val licenseApiBaseUrl = providers.gradleProperty("vesqen.licenseApiBaseUrl").orE
 require(licenseApiBaseUrl.isEmpty() || licenseApiBaseUrl.matches(Regex("https://[A-Za-z0-9.-]+(:[0-9]+)?/?"))) {
     "License API base URL must be empty or an HTTPS origin"
 }
+// Where activation links open Vesqen (src/github/AndroidManifest.xml), so also where paying buyers redeem.
+val productionLicenseApi = "https://vesqen-api.sumirenokai.com"
 val licenseTestKey = providers.gradleProperty("vesqen.licenseTestKey").orElse("").get()
 require(licenseTestKey.isEmpty() ||
     (licenseTestKey.matches(Regex("[0-9]{1,3}:[A-Za-z0-9+/]{122}==")) &&
@@ -340,18 +342,29 @@ tasks.matching { releasePackagingTask.matches(it.name) }.configureEach {
     dependsOn(checkPrivacyPolicyFinal)
 }
 
-/** A GitHub build that charges must be able to verify the licenses it redeems (#505 N3). */
-abstract class CheckGitHubLicenseKeysTask : DefaultTask() {
+/** A GitHub build that charges must be able to redeem purchases (#533) and verify their licenses (#505 N3). */
+abstract class CheckGitHubLicensingTask : DefaultTask() {
     @get:Input
     abstract val premiumEnforced: Property<Boolean>
 
     @get:Input
     abstract val productionKeyCount: Property<Int>
 
+    @get:Input
+    abstract val licenseApiBaseUrl: Property<String>
+
+    @get:Input
+    abstract val productionApiBaseUrl: Property<String>
+
     @TaskAction
-    fun verifyLicenseKeys() {
-        check(!premiumEnforced.get() || productionKeyCount.get() > 0) {
+    fun verifyLicensing() {
+        if (!premiumEnforced.get()) return
+        check(productionKeyCount.get() > 0) {
             "A GitHub build with vesqen.premiumEnforced needs a production license key in app/license-production-keys.txt."
+        }
+        check(licenseApiBaseUrl.get().trimEnd('/') == productionApiBaseUrl.get()) {
+            "A GitHub build with vesqen.premiumEnforced needs vesqen.licenseApiBaseUrl=${productionApiBaseUrl.get()}: " +
+                "without it, or with a test service, buyers could not unlock what they paid for."
         }
     }
 }
@@ -453,12 +466,16 @@ androidComponents {
         val variantName = variant.name.replaceFirstChar(Char::uppercaseChar)
         val enforcementEnabled = premiumEnforced.toBooleanStrict()
         val keyCount = licenseProductionKeys.size
-        val checkLicenseKeys = tasks.register<CheckGitHubLicenseKeysTask>("check${variantName}LicenseKeys") {
+        val apiBaseUrl = licenseApiBaseUrl
+        val productionApi = productionLicenseApi
+        val checkLicensing = tasks.register<CheckGitHubLicensingTask>("check${variantName}Licensing") {
             premiumEnforced.set(enforcementEnabled)
             productionKeyCount.set(keyCount)
+            licenseApiBaseUrl.set(apiBaseUrl)
+            productionApiBaseUrl.set(productionApi)
         }
         tasks.matching { it.name == "pre${variantName}Build" }.configureEach {
-            dependsOn(checkLicenseKeys)
+            dependsOn(checkLicensing)
         }
     }
     onVariants(selector().withFlavor("distribution" to "play").withBuildType("release")) { variant ->

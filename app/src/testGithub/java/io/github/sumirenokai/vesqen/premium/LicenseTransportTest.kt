@@ -3,6 +3,8 @@ package io.github.sumirenokai.vesqen.premium
 import android.app.Application
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
+import java.io.IOException
+import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import org.json.JSONObject
@@ -71,16 +73,42 @@ class LicenseTransportTest {
         assertFalse(connection.instanceFollowRedirects)
     }
 
+    /** Each byte restarts the read timeout, so such a server held a redemption, and with it the license, for hours. */
+    @Test fun aServerThatSendsAByteNowAndThenIsCutOffAtTheDeadline() {
+        val connection = object : FixtureConnection(200, "") {
+            override fun getInputStream() = object : InputStream() {
+                private var sent = 0
+                override fun read(): Int {
+                    if (disconnected) throw IOException("Socket closed")
+                    Thread.sleep(20)
+                    return if (sent++ < 200) ' '.code else -1
+                }
+
+                override fun read(b: ByteArray, off: Int, len: Int): Int {
+                    val byte = read()
+                    if (byte < 0) return -1
+                    b[off] = byte.toByte()
+                    return 1
+                }
+            }
+        }
+        val transport = HttpsLicenseTransport("https://example.invalid", deadlineMs = 200) { connection }
+        val failure = assertThrows(IOException::class.java) {
+            HttpLicenseRedemption(transport, "2.0.0").redeem(TestCode, "public", 234, "signature")
+        }
+        assertFalse("A late answer is a network failure", failure is InvalidLicenseResponse)
+    }
+
     private fun redeem(status: Int, body: String): RedeemReply = HttpLicenseRedemption(
         HttpsLicenseTransport("https://example.invalid") { FixtureConnection(status, body) }, "2.0.0",
     ).redeem(TestCode, "public", 234, "signature")
 
-    private class FixtureConnection(private val status: Int, private val body: String) :
+    private open class FixtureConnection(private val status: Int, private val body: String) :
         HttpURLConnection(URL("https://example.invalid")) {
         val written = ByteArrayOutputStream()
-        var disconnected = false
+        @Volatile var disconnected = false
         override fun getResponseCode() = status
-        override fun getInputStream() = ByteArrayInputStream(body.toByteArray())
+        override fun getInputStream(): InputStream = ByteArrayInputStream(body.toByteArray())
         override fun getErrorStream() = ByteArrayInputStream(body.toByteArray())
         override fun getOutputStream() = written
         override fun disconnect() { disconnected = true }

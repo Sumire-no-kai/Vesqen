@@ -183,7 +183,7 @@ Worker 以 Stripe 的每笔付款为准，在 D1 里记一条购买记录。激�
 
 ### App 构建参数
 
-GitHub 版用 Gradle 属性 `vesqen.licenseApiBaseUrl` 设置 HTTPS 源站（不含路径）。地址留空时隐藏激活入口。调试和仪器测试构建可通过本地 `vesqen.licenseTestKey` 指定 `密钥编号:Base64 SPKI`。其他构建只信任 `app/license-production-keys.txt` 中列出的正式公钥，每行一个 `密钥编号:Base64 SPKI`，构建时逐行校验必须是 P-256 公钥，编号不能重复。调试和仪器测试以外的 GitHub 构建打开 `vesqen.premiumEnforced` 时，这个列表为空就无法构建，避免服务器扣掉激活次数而 App 无法验证许可证。兑换和作废名单请求的 `User-Agent` 为空，不发送机型和系统构建信息。收费开关仍默认关闭。
+GitHub 版用 Gradle 属性 `vesqen.licenseApiBaseUrl` 设置 HTTPS 源站（不含路径）。地址留空时隐藏激活入口。调试和仪器测试构建可通过本地 `vesqen.licenseTestKey` 指定 `密钥编号:Base64 SPKI`。其他构建只信任 `app/license-production-keys.txt` 中列出的正式公钥，每行一个 `密钥编号:Base64 SPKI`，构建时逐行校验必须是 P-256 公钥，编号不能重复。调试和仪器测试以外的 GitHub 构建打开 `vesqen.premiumEnforced` 时，这个列表为空，或 `vesqen.licenseApiBaseUrl` 不是正式接口 `https://vesqen-api.sumirenokai.com`，就无法构建，避免用户付款后无法解锁（#533）。兑换和作废名单请求的 `User-Agent` 为空，不发送机型和系统构建信息。收费开关仍默认关闭。
 
 ### 所有者命令
 
