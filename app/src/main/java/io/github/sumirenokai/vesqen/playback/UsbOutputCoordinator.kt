@@ -709,7 +709,8 @@ internal class UsbOutputCoordinator(
 
     override fun onPlayerError(error: PlaybackException) {
         retainStoppedDeviceUntilPauseDeadline()
-        // An error can arrive before IDLE while playWhenReady is still true.
+        // Media3 1.11.0 already exposes IDLE here. If a listener ever calls prepare()
+        // synchronously, the state callback can skip the stale IDLE notification.
         suspendActiveOfficialOutput()
     }
 
