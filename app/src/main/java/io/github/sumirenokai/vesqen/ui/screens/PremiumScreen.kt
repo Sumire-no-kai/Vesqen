@@ -1,40 +1,48 @@
 package io.github.sumirenokai.vesqen.ui.screens
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Button
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.sumirenokai.vesqen.R
@@ -43,16 +51,21 @@ import io.github.sumirenokai.vesqen.premium.LicenseResult
 import io.github.sumirenokai.vesqen.premium.LicenseState
 import io.github.sumirenokai.vesqen.premium.PremiumAccess
 import io.github.sumirenokai.vesqen.premium.PremiumState
+import io.github.sumirenokai.vesqen.premium.purchasePageUrl
 import io.github.sumirenokai.vesqen.ui.components.PageWidth
 import io.github.sumirenokai.vesqen.ui.components.PaperCard
 import io.github.sumirenokai.vesqen.ui.components.PaperDialog
 import io.github.sumirenokai.vesqen.ui.components.PaperDivider
 import io.github.sumirenokai.vesqen.ui.components.ScrollableDialogBody
+import io.github.sumirenokai.vesqen.ui.components.hangTextButton
+import io.github.sumirenokai.vesqen.ui.theme.VesqenIcons
 import io.github.sumirenokai.vesqen.ui.theme.VesqenSpacing
 
 /**
  * #119: where the trial stands, what Pro features include, what is always free and, last, the terms
- * (#503). Purchase and activation entries join this page with the channel work (#120, #46).
+ * (#503). The GitHub build adds buying and restoring (#277, 2026-12-18): Buy opens the website, an
+ * activation link asks for one confirmation at the top, and the activation code waits under Restore
+ * purchase, or under Purchase once Pro features are unlocked.
  */
 @Composable
 fun PremiumScreen(
@@ -66,6 +79,36 @@ fun PremiumScreen(
     val activation = licenseAccess?.state?.collectAsStateWithLifecycle()?.value
     LaunchedEffect(premiumAccess, activation) { premiumAccess.refresh() }
     val state by premiumAccess.state.collectAsStateWithLifecycle()
+
+    // A link's code waits here for the user's confirmation; redeeming it is the activation.
+    var pendingLink by rememberSaveable { mutableStateOf<String?>(null) }
+    // Where the last redemption on this page started, so its outcome shows there and nowhere else.
+    var origin by rememberSaveable { mutableStateOf<RedeemOrigin?>(null) }
+    val incoming = licenseAccess?.linkInput?.collectAsStateWithLifecycle()?.value
+    val redeeming = licenseAccess?.redeeming?.collectAsStateWithLifecycle()?.value == true
+    // The state and result flows can reach this screen in different frames.
+    val result = licenseAccess?.lastResult?.collectAsStateWithLifecycle()?.value
+        ?.takeUnless { it == LicenseResult.ACTIVATED && activation !is LicenseState.Active }
+    LaunchedEffect(incoming, redeeming) {
+        // A link opened during a redemption waits for it to end: it would take the place of the code
+        // being redeemed, and that redemption's success would then remove the new link (#536).
+        if (incoming == null || redeeming) return@LaunchedEffect
+        pendingLink = incoming.code
+        origin = null
+        licenseAccess.clearLinkInput(incoming)
+    }
+    LaunchedEffect(result, origin) {
+        if (result == LicenseResult.ACTIVATED && origin == RedeemOrigin.LINK) pendingLink = null
+    }
+    fun redeem(from: RedeemOrigin, code: String) {
+        // One redemption runs at a time and keeps its place: a refused one must not move its outcome (#536).
+        if (licenseAccess == null || licenseAccess.redeeming.value) return
+        origin = from
+        licenseAccess.redeem(code)
+    }
+    val linkResult = result.takeIf { origin == RedeemOrigin.LINK }
+    val entryResult = result.takeIf { origin == RedeemOrigin.ENTRY }
+
     Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         LazyColumn(
             modifier = Modifier
@@ -75,7 +118,35 @@ fun PremiumScreen(
             contentPadding = PaddingValues(bottom = VesqenSpacing.xl),
         ) {
             item { SettingsDetailHeader(stringResource(R.string.settings_premium), "vesqen.premium.back", onBack) }
-            item { PremiumStatusCard(state) }
+            val link = pendingLink
+            if (activation != null && link != null) item {
+                LinkConfirmation(
+                    code = link,
+                    activation = activation,
+                    busy = redeeming,
+                    redeeming = redeeming && origin == RedeemOrigin.LINK,
+                    result = linkResult,
+                    onConfirm = { redeem(RedeemOrigin.LINK, link) },
+                    onDismiss = { pendingLink = null },
+                )
+            }
+            val awaitingLicense = state.awaits(activation)
+            if (!awaitingLicense) item { PremiumStatusCard(state) }
+            // The status card above already reads Unlocked where Pro features are sold, so only the
+            // activations left, when one or none remain, are added; a free beta still says it here.
+            if (linkResult == LicenseResult.ACTIVATED && activation is LicenseState.Active &&
+                (state != PremiumState.Unlocked || activation.remaining <= 1)
+            ) item {
+                ActivationOutcome(
+                    remaining = activation.remaining,
+                    sayUnlocked = state != PremiumState.Unlocked,
+                    modifier = Modifier.padding(start = VesqenSpacing.lg, end = VesqenSpacing.lg, top = VesqenSpacing.xs),
+                )
+            }
+            // Nothing is sold that this build could not unlock (#533). Someone arriving with a purchase
+            // link has bought already: one primary action, Confirm.
+            val offersPurchase = licenseAccess?.canRedeem == true && state.forSale && !awaitingLicense && link == null
+            if (offersPurchase) item { BuyEntry() }
             item {
                 SettingsGroup(stringResource(R.string.premium_included_title), Modifier.testTag("vesqen.premium.included")) {
                     PremiumFeatureRow(stringResource(R.string.settings_strict_usb_output))
@@ -89,7 +160,7 @@ fun PremiumScreen(
                 }
             }
             // How the trial and the purchase work; with Pro features unlocked there is nothing left to say.
-            if (state != PremiumState.Unlocked) item {
+            if (state != PremiumState.Unlocked && !awaitingLicense) item {
                 Text(
                     text = stringResource(
                         if (state == PremiumState.NotCharging) R.string.premium_terms_not_charging else R.string.premium_terms,
@@ -101,12 +172,32 @@ fun PremiumScreen(
                         .testTag("vesqen.premium.terms"),
                 )
             }
-            if (licenseAccess != null && (licenseAccess.canRedeem || activation is LicenseState.Active ||
-                    activation == LicenseState.Revoked || activation == LicenseState.OtherInstallation)
-            ) item { ActivationSection(licenseAccess) }
+            // What happens after Buy, read before paying; it sits above Restore purchase, which takes
+            // the same link and code from the purchase email.
+            if (offersPurchase) item { PurchaseSteps() }
+            if (licenseAccess != null && activation != null) {
+                val onEntry: (String) -> Unit = { redeem(RedeemOrigin.ENTRY, it) }
+                val entryRedeeming = redeeming && origin == RedeemOrigin.ENTRY
+                if (activation is LicenseState.Active) item {
+                    ManagePurchase(activation, licenseAccess.canRedeem, redeeming, entryRedeeming, entryResult, onEntry)
+                } else if (licenseAccess.canRedeem || activation == LicenseState.Revoked ||
+                    activation == LicenseState.OtherInstallation
+                ) item {
+                    RestorePurchase(activation, licenseAccess.canRedeem, redeeming, entryRedeeming, entryResult, onEntry)
+                }
+            }
         }
     }
 }
+
+private enum class RedeemOrigin { LINK, ENTRY }
+
+/** Buying is offered while the trial is the only way in: not in a free beta, not once unlocked. */
+private val PremiumState.forSale: Boolean
+    get() = this == PremiumState.TrialNotStarted || this is PremiumState.Trial || this == PremiumState.TrialEnded
+
+/** The trial says nothing to a buyer, so it is not shown until the phone's license has been read (#505). */
+internal fun PremiumState.awaits(license: LicenseState?): Boolean = forSale && license == LicenseState.Checking
 
 /** #503: where the trial stands, in the words of the Settings row, and what that means now. */
 @Composable
@@ -115,7 +206,11 @@ private fun PremiumStatusCard(state: PremiumState) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .semantics(mergeDescendants = true) { heading() }
+                // An unlock from the link card changes this card; TalkBack reads the change.
+                .semantics(mergeDescendants = true) {
+                    heading()
+                    liveRegion = LiveRegionMode.Polite
+                }
                 .testTag("vesqen.premium.status")
                 .padding(VesqenSpacing.md),
             verticalArrangement = Arrangement.spacedBy(VesqenSpacing.xxs),
@@ -194,104 +289,343 @@ internal fun StrictOutputIntroductionDialog(
     )
 }
 
-/** #120: the GitHub build's activation code, kept visible so it can be copied for a new phone. */
+/**
+ * An activation link opens this card instead of redeeming at once: the confirmation is the
+ * activation that the refund terms count (LICENSES.md). A phone already unlocked with the same
+ * purchase has nothing to confirm. [busy] is any redemption, [redeeming] the one of this card.
+ */
 @Composable
-private fun ActivationSection(licenseAccess: LicenseAccess) {
-    val activation by licenseAccess.state.collectAsStateWithLifecycle()
-    val result by licenseAccess.lastResult.collectAsStateWithLifecycle()
-    // The state and result flows can reach this screen in different frames.
-    val lastResult = result.takeUnless { it == LicenseResult.ACTIVATED && activation !is LicenseState.Active }
-    val redeeming by licenseAccess.redeeming.collectAsStateWithLifecycle()
-    val incoming by licenseAccess.linkInput.collectAsStateWithLifecycle()
-    var input by remember { mutableStateOf("") }
-    var submitted by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(incoming) {
-        incoming?.let {
-            input = it.code
-            submitted = null
-            licenseAccess.clearLinkInput(it)
-        }
-    }
-    LaunchedEffect(lastResult) {
-        if (lastResult == LicenseResult.ACTIVATED && submitted == input) input = ""
-    }
-    Column(
-        modifier = Modifier.padding(start = VesqenSpacing.lg, end = VesqenSpacing.lg, top = VesqenSpacing.lg),
-        verticalArrangement = Arrangement.spacedBy(VesqenSpacing.sm),
-    ) {
-        Text(
-            text = stringResource(R.string.premium_activation_title),
-            style = MaterialTheme.typography.titleLarge,
-            modifier = Modifier.semantics { heading() },
-        )
-        val current = activation
-        when (current) {
-            is LicenseState.Active -> {
-                PaperCard {
-                    SelectionContainer {
-                        Text(
-                            text = current.code,
-                            style = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
-                            modifier = Modifier
-                                .padding(VesqenSpacing.md)
-                                .testTag("vesqen.premium.activation.code"),
-                        )
-                    }
-                }
-                PremiumNote(stringResource(R.string.premium_activation_active))
-                PremiumNote(pluralStringResource(R.plurals.premium_activation_remaining, current.remaining, current.remaining))
+private fun LinkConfirmation(
+    code: String,
+    activation: LicenseState,
+    busy: Boolean,
+    redeeming: Boolean,
+    result: LicenseResult?,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val active = activation as? LicenseState.Active
+    PaperCard(Modifier.padding(start = VesqenSpacing.lg, end = VesqenSpacing.lg, top = VesqenSpacing.md).testTag("vesqen.premium.confirm")) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(VesqenSpacing.md),
+            verticalArrangement = Arrangement.spacedBy(VesqenSpacing.sm),
+        ) {
+            if (active != null && sameCode(active.code, code)) {
+                Text(
+                    text = stringResource(R.string.premium_link_already),
+                    style = MaterialTheme.typography.bodyLarge,
+                    modifier = Modifier.testTag("vesqen.premium.confirm.already"),
+                )
+                TextButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.hangTextButton().heightIn(min = 48.dp).testTag("vesqen.premium.confirm.done"),
+                ) { Text(stringResource(R.string.premium_strict_intro_ok)) }
+                return@Column
             }
-            LicenseState.Revoked -> PremiumNote(stringResource(R.string.premium_activation_revoked))
-            LicenseState.OtherInstallation -> PremiumNote(stringResource(R.string.premium_activation_other_installation))
-            else -> Unit
-        }
-        if (licenseAccess.canRedeem && canEnterLicenseCode(current)) {
-            PremiumNote(stringResource(R.string.premium_activation_connection))
-            OutlinedTextField(
-                value = input,
-                onValueChange = { input = it },
-                label = { Text(stringResource(R.string.premium_activation_hint)) },
-                keyboardOptions = KeyboardOptions(
-                    capitalization = KeyboardCapitalization.Characters,
-                    autoCorrectEnabled = false,
-                    keyboardType = KeyboardType.Ascii,
-                ),
-                enabled = !redeeming,
-                isError = lastResult == LicenseResult.MALFORMED || lastResult == LicenseResult.NOT_GENUINE,
-                maxLines = 4,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 48.dp)
-                    .testTag("vesqen.premium.activation.input"),
+            Text(
+                text = stringResource(R.string.premium_link_title),
+                style = MaterialTheme.typography.titleLarge,
+                modifier = Modifier.semantics { heading() },
             )
+            PremiumNote(stringResource(if (active != null) R.string.premium_link_body_replace else R.string.premium_link_body))
             Button(
-                onClick = {
-                    submitted = input
-                    licenseAccess.redeem(input)
-                },
-                enabled = input.isNotBlank() && !redeeming,
+                onClick = onConfirm,
+                enabled = !busy && canEnterLicenseCode(activation),
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 52.dp)
-                    .testTag("vesqen.premium.activation.activate"),
-            ) {
-                Text(stringResource(if (current is LicenseState.Active) R.string.premium_activation_replace else R.string.premium_activate))
-            }
-            val status = if (redeeming) R.string.premium_activation_in_progress else lastResult?.message()
-            if (status != null) {
-                val error = !redeeming && lastResult != LicenseResult.ACTIVATED
-                Text(
-                    text = stringResource(status),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = if (error) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier
-                        .semantics { liveRegion = LiveRegionMode.Polite }
-                        .testTag(if (error) "vesqen.premium.activation.error" else "vesqen.premium.activation.status"),
-                )
-            }
+                    .testTag("vesqen.premium.confirm.unlock"),
+            ) { Text(stringResource(R.string.premium_link_confirm)) }
+            TextButton(
+                onClick = onDismiss,
+                enabled = !redeeming,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .testTag("vesqen.premium.confirm.cancel"),
+            ) { Text(stringResource(R.string.cancel)) }
+            RedeemStatus(redeeming, result)
         }
     }
 }
+
+/** Says Pro features are unlocked before anything about the activations left (#277). */
+@Composable
+private fun ActivationOutcome(remaining: Int, modifier: Modifier = Modifier, sayUnlocked: Boolean = true) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }
+            .testTag("vesqen.premium.unlocked"),
+        verticalArrangement = Arrangement.spacedBy(VesqenSpacing.xxs),
+    ) {
+        if (sayUnlocked) Text(stringResource(R.string.premium_status_unlocked), style = MaterialTheme.typography.bodyLarge)
+        when (remaining) {
+            1 -> PremiumNote(stringResource(R.string.premium_unlocked_one_left))
+            0 -> PremiumNote(stringResource(R.string.premium_unlocked_none_left))
+        }
+    }
+}
+
+/** Opens the website's purchase page in the app's language; the website returns to Vesqen. */
+@Composable
+private fun BuyEntry() {
+    val context = LocalContext.current
+    val url = purchasePageUrl(context) ?: return
+    var browserUnavailable by rememberSaveable { mutableStateOf(false) }
+    Column(
+        modifier = Modifier.padding(start = VesqenSpacing.lg, end = VesqenSpacing.lg, top = VesqenSpacing.md),
+        verticalArrangement = Arrangement.spacedBy(VesqenSpacing.xs),
+    ) {
+        Button(
+            onClick = { browserUnavailable = !openInBrowser(context, url) },
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 52.dp)
+                .testTag("vesqen.premium.buy"),
+        ) { Text(stringResource(R.string.premium_buy)) }
+        Text(
+            text = stringResource(R.string.premium_buy_note),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        if (browserUnavailable) {
+            Text(
+                text = stringResource(R.string.privacy_policy_no_browser),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
+    }
+}
+
+/** The purchase from paying to unlocking, so nobody pays without knowing how to unlock (#277). */
+@Composable
+private fun PurchaseSteps() {
+    // Only builds that link to the purchase page explain it.
+    purchasePageUrl(LocalContext.current) ?: return
+    SettingsGroup(
+        title = stringResource(R.string.premium_steps_title),
+        modifier = Modifier.testTag("vesqen.premium.steps"),
+        footer = {
+            Text(
+                text = stringResource(R.string.premium_steps_note),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = VesqenSpacing.xs),
+            )
+        },
+    ) {
+        PurchaseStep(1, stringResource(R.string.premium_step_pay))
+        PaperDivider()
+        PurchaseStep(2, stringResource(R.string.premium_step_done))
+        PaperDivider()
+        PurchaseStep(3, stringResource(R.string.premium_step_confirm))
+    }
+}
+
+@Composable
+private fun PurchaseStep(number: Int, text: String) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .semantics(mergeDescendants = true) {}
+            .heightIn(min = 56.dp)
+            .padding(horizontal = VesqenSpacing.md, vertical = VesqenSpacing.sm)
+            // A step of one line stands in the middle of its row.
+            .wrapContentHeight(),
+        horizontalArrangement = Arrangement.spacedBy(VesqenSpacing.sm),
+    ) {
+        // The number shares the first line's baseline, and wrapped lines stay clear of it. Figures of
+        // one width start every step's text on the same edge at any text size.
+        Text(
+            text = number.toString(),
+            style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.alignByBaseline(),
+        )
+        Text(text = text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.alignByBaseline().weight(1f))
+    }
+}
+
+/** Before an unlock: the purchase email's link first, the backup code folded away under it. */
+@Composable
+private fun RestorePurchase(
+    activation: LicenseState,
+    canRedeem: Boolean,
+    busy: Boolean,
+    redeeming: Boolean,
+    result: LicenseResult?,
+    onRedeem: (String) -> Unit,
+) {
+    var entering by rememberSaveable { mutableStateOf(false) }
+    SettingsGroup(stringResource(R.string.premium_restore_title), Modifier.testTag("vesqen.premium.restore")) {
+        val problem = when (activation) {
+            LicenseState.Revoked -> R.string.premium_activation_revoked
+            LicenseState.OtherInstallation -> R.string.premium_activation_other_installation
+            else -> null
+        }
+        if (problem != null) {
+            CardText(stringResource(problem))
+            PaperDivider()
+        }
+        CardText(stringResource(R.string.premium_restore_body))
+        if (canRedeem && canEnterLicenseCode(activation)) {
+            PaperDivider()
+            DisclosureRow(stringResource(R.string.premium_restore_enter), entering, "vesqen.premium.restore.enter") {
+                entering = !entering
+            }
+            if (entering) CodeEntry(busy, redeeming, result, onRedeem)
+        }
+    }
+}
+
+/** After an unlock: where the code is kept, the code itself on request, and switching to another. */
+@Composable
+private fun ManagePurchase(
+    active: LicenseState.Active,
+    canRedeem: Boolean,
+    busy: Boolean,
+    redeeming: Boolean,
+    result: LicenseResult?,
+    onRedeem: (String) -> Unit,
+) {
+    var showCode by rememberSaveable { mutableStateOf(false) }
+    var replacing by rememberSaveable { mutableStateOf(false) }
+    val activated = result == LicenseResult.ACTIVATED
+    LaunchedEffect(activated) { if (activated) replacing = false }
+    SettingsGroup(stringResource(R.string.premium_manage_title), Modifier.testTag("vesqen.premium.manage")) {
+        if (activated) {
+            ActivationOutcome(active.remaining, Modifier.padding(horizontal = VesqenSpacing.md, vertical = VesqenSpacing.sm))
+            PaperDivider()
+        }
+        CardText(stringResource(R.string.premium_manage_body))
+        PaperDivider()
+        DisclosureRow(stringResource(R.string.premium_manage_show_code), showCode, "vesqen.premium.manage.code") {
+            showCode = !showCode
+        }
+        if (showCode) {
+            SelectionContainer {
+                Text(
+                    text = active.code,
+                    style = MaterialTheme.typography.bodyLarge.copy(fontFamily = FontFamily.Monospace),
+                    modifier = Modifier
+                        .padding(start = VesqenSpacing.md, end = VesqenSpacing.md, top = VesqenSpacing.xxs, bottom = VesqenSpacing.md)
+                        .testTag("vesqen.premium.activation.code"),
+                )
+            }
+        }
+        if (canRedeem) {
+            PaperDivider()
+            DisclosureRow(stringResource(R.string.premium_activation_replace), replacing, "vesqen.premium.manage.replace") {
+                replacing = !replacing
+            }
+            if (replacing) CodeEntry(busy, redeeming, result, onRedeem)
+        }
+    }
+}
+
+/** The backup code field; its errors stay beside it. [busy] is any redemption, [redeeming] the one of this field. */
+@Composable
+private fun CodeEntry(busy: Boolean, redeeming: Boolean, result: LicenseResult?, onRedeem: (String) -> Unit) {
+    var input by rememberSaveable { mutableStateOf("") }
+    var submitted by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(result) {
+        if (result == LicenseResult.ACTIVATED && submitted == input) input = ""
+    }
+    Column(
+        modifier = Modifier.padding(start = VesqenSpacing.md, end = VesqenSpacing.md, bottom = VesqenSpacing.md),
+        verticalArrangement = Arrangement.spacedBy(VesqenSpacing.sm),
+    ) {
+        OutlinedTextField(
+            value = input,
+            onValueChange = { input = it },
+            label = { Text(stringResource(R.string.premium_activation_hint)) },
+            keyboardOptions = KeyboardOptions(
+                capitalization = KeyboardCapitalization.Characters,
+                autoCorrectEnabled = false,
+                keyboardType = KeyboardType.Ascii,
+            ),
+            enabled = !busy,
+            isError = result == LicenseResult.MALFORMED || result == LicenseResult.NOT_GENUINE,
+            maxLines = 4,
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .testTag("vesqen.premium.activation.input"),
+        )
+        Button(
+            onClick = {
+                submitted = input
+                onRedeem(input)
+            },
+            enabled = input.isNotBlank() && !busy,
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 52.dp)
+                .testTag("vesqen.premium.activation.activate"),
+        ) { Text(stringResource(R.string.premium_unlock)) }
+        PremiumNote(stringResource(R.string.premium_activation_connection))
+        RedeemStatus(redeeming, result)
+    }
+}
+
+/** Progress while redeeming, then any failure; success is told by [ActivationOutcome]. */
+@Composable
+private fun RedeemStatus(redeeming: Boolean, result: LicenseResult?) {
+    val message = when {
+        redeeming -> R.string.premium_activation_in_progress
+        result == null || result == LicenseResult.ACTIVATED -> return
+        else -> result.message()
+    }
+    Text(
+        text = stringResource(message),
+        style = MaterialTheme.typography.bodyMedium,
+        color = if (redeeming) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
+        modifier = Modifier
+            .semantics { liveRegion = LiveRegionMode.Polite }
+            .testTag(if (redeeming) "vesqen.premium.activation.status" else "vesqen.premium.activation.error"),
+    )
+}
+
+/** A row that shows or hides what follows it, like Full information in track details. */
+@Composable
+private fun DisclosureRow(title: String, expanded: Boolean, tag: String, onToggle: () -> Unit) {
+    val stateText = stringResource(if (expanded) R.string.now_notes_expanded else R.string.now_notes_collapsed)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(role = Role.Button, onClick = onToggle)
+            .semantics(mergeDescendants = true) { stateDescription = stateText }
+            .heightIn(min = 56.dp)
+            .padding(horizontal = VesqenSpacing.md, vertical = VesqenSpacing.sm)
+            .testTag(tag),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(text = title, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+        Icon(
+            imageVector = VesqenIcons.ChevronDown,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.rotate(if (expanded) 180f else 0f),
+        )
+    }
+}
+
+@Composable
+private fun CardText(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.bodyMedium,
+        modifier = Modifier.padding(horizontal = VesqenSpacing.md, vertical = VesqenSpacing.sm),
+    )
+}
+
+/** Codes from a link and from storage may differ in grouping and case only. */
+private fun sameCode(a: String, b: String): Boolean =
+    a.filter(Char::isLetterOrDigit).equals(b.filter(Char::isLetterOrDigit), ignoreCase = true)
 
 private fun LicenseResult.message(): Int = when (this) {
     LicenseResult.ACTIVATED -> R.string.premium_status_unlocked

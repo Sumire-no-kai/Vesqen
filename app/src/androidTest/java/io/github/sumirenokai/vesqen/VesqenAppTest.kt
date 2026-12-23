@@ -16,6 +16,7 @@ import androidx.compose.ui.test.assertWidthIsEqualTo
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.assertHasNoClickAction
@@ -388,10 +389,7 @@ class VesqenAppTest {
         composeRule.onNodeWithTag("vesqen.settings.premium")
             .assertTextContains(context.getString(R.string.settings_premium_trial_ended))
         composeRule.onNodeWithTag("vesqen.settings.premium").performClick()
-        composeRule.onNodeWithTag("vesqen.premium").performScrollToNode(hasTestTag("vesqen.premium.activation.input"))
-        composeRule.onNodeWithTag("vesqen.premium.activation.input").performTextInput("abcde fghjk")
-        composeRule.onNodeWithTag("vesqen.premium").performScrollToNode(hasTestTag("vesqen.premium.activation.activate"))
-        composeRule.onNodeWithTag("vesqen.premium.activation.activate").performClick()
+        enterBackupCode("abcde fghjk")
         composeRule.onNodeWithTag("vesqen.premium").performScrollToNode(hasTestTag("vesqen.premium.back"))
         composeRule.onNodeWithTag("vesqen.premium.back").performClick()
         // #50: Settings stayed composed under the Pro page, so it must follow the activation itself.
@@ -400,45 +398,53 @@ class VesqenAppTest {
     }
 
     @Test
-    fun an_activation_code_is_entered_on_the_pro_page_and_then_shown_for_copying() {
+    fun a_backup_code_restores_the_purchase_and_the_code_is_shown_only_on_request() {
         val codes = FakeLicenseAccess(valid = "ABCDE-FGHJK")
         render(grantedState(), premiumAccess = PremiumAccess(MemoryPremiumStore(), enforced = false), licenseAccess = codes)
         composeRule.onNodeWithTag("vesqen.nav.settings").performClick()
         composeRule.onNodeWithTag("vesqen.settings.premium").performClick()
-        composeRule.onNodeWithTag("vesqen.premium").performScrollToNode(hasTestTag("vesqen.premium.activation.input"))
-        composeRule.onNodeWithTag("vesqen.premium.activation.input").performTextInput("wrong")
-        composeRule.onNodeWithTag("vesqen.premium").performScrollToNode(hasTestTag("vesqen.premium.activation.activate"))
-        composeRule.onNodeWithTag("vesqen.premium.activation.activate").performClick()
+        val page = composeRule.onNodeWithTag("vesqen.premium")
+        // #277: the field waits folded under Restore purchase.
+        page.performScrollToNode(hasTestTag("vesqen.premium.restore"))
+        composeRule.onAllNodesWithTag("vesqen.premium.activation.input").assertCountEquals(0)
+        enterBackupCode("wrong")
         composeRule.onNodeWithTag("vesqen.premium.activation.error")
             .assertTextEquals(context.getString(R.string.premium_activation_not_genuine))
         composeRule.onNodeWithTag("vesqen.premium.activation.input").performTextClearance()
         composeRule.onNodeWithTag("vesqen.premium.activation.input").performTextInput("abcde fghjk")
-        composeRule.onNodeWithTag("vesqen.premium").performScrollToNode(hasTestTag("vesqen.premium.activation.activate"))
+        page.performScrollToNode(hasTestTag("vesqen.premium.activation.activate"))
         composeRule.onNodeWithTag("vesqen.premium.activation.activate").performClick()
-        composeRule.onNodeWithTag("vesqen.premium").performScrollToNode(hasTestTag("vesqen.premium.activation.code"))
+
+        // Restore gives way to Purchase, which says first that Pro features are unlocked.
+        page.performScrollToNode(hasTestTag("vesqen.premium.manage"))
+        composeRule.onAllNodesWithTag("vesqen.premium.restore").assertCountEquals(0)
+        composeRule.onNodeWithTag("vesqen.premium.unlocked")
+            .assertTextContains(context.getString(R.string.premium_status_unlocked))
+        composeRule.onAllNodesWithTag("vesqen.premium.activation.code").assertCountEquals(0)
+        page.performScrollToNode(hasTestTag("vesqen.premium.manage.code"))
+        composeRule.onNodeWithTag("vesqen.premium.manage.code").performClick()
+        page.performScrollToNode(hasTestTag("vesqen.premium.activation.code"))
         composeRule.onNodeWithTag("vesqen.premium.activation.code").assertTextEquals("ABCDE-FGHJK")
-        composeRule.onNodeWithTag("vesqen.premium.activation.input").assertExists()
     }
 
     @Test
     fun revocation_hides_activation_success_even_when_reopening_the_pro_page() {
         val codes = FakeLicenseAccess(valid = "ABCDE-FGHJK")
-        codes.redeem("ABCDE-FGHJK")
         render(grantedState(), premiumAccess = PremiumAccess(MemoryPremiumStore(), enforced = false), licenseAccess = codes)
         composeRule.onNodeWithTag("vesqen.nav.settings").performClick()
         composeRule.onNodeWithTag("vesqen.settings.premium").performClick()
         val page = composeRule.onNodeWithTag("vesqen.premium")
-        val status = composeRule.onNodeWithTag("vesqen.premium.activation.status")
-        page.performScrollToNode(hasTestTag("vesqen.premium.activation.status"))
-        status.assertTextEquals(context.getString(R.string.premium_status_unlocked))
+        enterBackupCode("ABCDE-FGHJK")
+        page.performScrollToNode(hasTestTag("vesqen.premium.manage"))
+        composeRule.onNodeWithTag("vesqen.premium.unlocked").assertExists()
 
         // Simulate the state arriving before the old result is cleared.
         composeRule.runOnIdle { codes.state.value = LicenseState.Revoked }
         fun assertRevoked() {
-            page.performScrollToNode(hasTestTag("vesqen.premium.activation.input"))
+            page.performScrollToNode(hasTestTag("vesqen.premium.restore"))
             composeRule.onNodeWithText(context.getString(R.string.premium_activation_revoked)).assertExists()
-            composeRule.onNodeWithTag("vesqen.premium.activation.input").assertIsEnabled()
-            status.assertDoesNotExist()
+            composeRule.onAllNodesWithTag("vesqen.premium.unlocked").assertCountEquals(0)
+            composeRule.onAllNodesWithTag("vesqen.premium.manage").assertCountEquals(0)
         }
         assertRevoked()
         page.performScrollToNode(hasTestTag("vesqen.premium.back"))
@@ -448,35 +454,144 @@ class VesqenAppTest {
     }
 
     @Test
-    fun activation_link_only_prefills_and_manual_replacement_keeps_old_code_on_failure() {
+    fun an_activation_link_waits_for_confirmation_and_the_same_purchase_needs_none() {
         val original = "ABCDE-FGHJK"
         val replacement = "23456-789AB"
-        val codes = FakeLicenseAccess(valid = original, replacement = replacement)
-        codes.redeem(original)
+        val codes = FakeLicenseAccess(valid = original, replacement = replacement, remaining = 1)
         render(grantedState(), premiumAccess = PremiumAccess(MemoryPremiumStore(), enforced = false), licenseAccess = codes)
         composeRule.onNodeWithTag("vesqen.nav.settings").performClick()
         composeRule.onNodeWithTag("vesqen.settings.premium").performClick()
-        val form = composeRule.onNodeWithTag("vesqen.premium")
-        val input = composeRule.onNodeWithTag("vesqen.premium.activation.input")
-        // Below the current code and the field, Activate starts off screen on a 360 dp phone.
-        fun tapActivate() {
-            form.performScrollToNode(hasTestTag("vesqen.premium.activation.activate"))
-            composeRule.onNodeWithTag("vesqen.premium.activation.activate").performClick()
-        }
-        form.performScrollToNode(hasTestTag("vesqen.premium.activation.input"))
-        input.performTextInput("wrong")
-        tapActivate()
+        val page = composeRule.onNodeWithTag("vesqen.premium")
+
+        // The link only asks: nothing is redeemed, and the code itself is not shown.
+        composeRule.runOnIdle { codes.offerLinkCode(original) }
+        page.performScrollToNode(hasTestTag("vesqen.premium.confirm"))
+        composeRule.onNodeWithText(context.getString(R.string.premium_link_body)).assertIsDisplayed()
+        composeRule.onAllNodesWithText(original).assertCountEquals(0)
+        composeRule.runOnIdle { assertEquals(emptyList<String>(), codes.requests) }
+
+        // Confirming is the activation; success comes first, then the one activation left.
+        composeRule.onNodeWithTag("vesqen.premium.confirm.unlock").performClick()
         composeRule.runOnIdle {
-            assertEquals(LicenseState.Active(original, 4), codes.state.value)
-            codes.offerLinkCode(replacement)
+            assertEquals(listOf(original), codes.requests)
+            assertEquals(LicenseState.Active(original, 1), codes.state.value)
         }
-        input.assertTextContains(replacement)
+        composeRule.onAllNodesWithTag("vesqen.premium.confirm").assertCountEquals(0)
+        composeRule.onNodeWithTag("vesqen.premium.unlocked")
+            .assertTextContains(context.getString(R.string.premium_status_unlocked))
+            .assertTextContains(context.getString(R.string.premium_unlocked_one_left))
+
+        // The same purchase again has nothing to confirm.
+        composeRule.runOnIdle { codes.offerLinkCode(original) }
+        page.performScrollToNode(hasTestTag("vesqen.premium.confirm"))
+        composeRule.onNodeWithTag("vesqen.premium.confirm.already").assertIsDisplayed()
+        composeRule.onAllNodesWithTag("vesqen.premium.confirm.unlock").assertCountEquals(0)
+        composeRule.onNodeWithTag("vesqen.premium.confirm.done").performClick()
+        composeRule.onAllNodesWithTag("vesqen.premium.confirm").assertCountEquals(0)
+
+        // Another purchase says it replaces this one, and Cancel keeps the current license.
+        composeRule.runOnIdle { codes.offerLinkCode(replacement) }
+        page.performScrollToNode(hasTestTag("vesqen.premium.confirm"))
+        composeRule.onNodeWithText(context.getString(R.string.premium_link_body_replace)).assertIsDisplayed()
+        composeRule.onNodeWithTag("vesqen.premium.confirm.cancel").performClick()
+        composeRule.onAllNodesWithTag("vesqen.premium.confirm").assertCountEquals(0)
         composeRule.runOnIdle {
-            assertEquals(listOf(original, "wrong"), codes.requests)
-            assertEquals(LicenseState.Active(original, 4), codes.state.value)
+            assertEquals(listOf(original), codes.requests)
+            assertEquals(LicenseState.Active(original, 1), codes.state.value)
         }
-        tapActivate()
-        composeRule.runOnIdle { assertEquals(LicenseState.Active(replacement, 4), codes.state.value) }
+    }
+
+    @Test
+    fun a_failed_link_confirmation_shows_its_error_in_the_card_and_uses_no_activation() {
+        val codes = FakeLicenseAccess(valid = "ABCDE-FGHJK", remaining = 0)
+        render(grantedState(), premiumAccess = PremiumAccess(MemoryPremiumStore(), enforced = false), licenseAccess = codes)
+        composeRule.onNodeWithTag("vesqen.nav.settings").performClick()
+        composeRule.onNodeWithTag("vesqen.settings.premium").performClick()
+        val page = composeRule.onNodeWithTag("vesqen.premium")
+
+        composeRule.runOnIdle { codes.offerLinkCode("23456-789AB") }
+        page.performScrollToNode(hasTestTag("vesqen.premium.confirm.unlock"))
+        composeRule.onNodeWithTag("vesqen.premium.confirm.unlock").performClick()
+        composeRule.onNodeWithTag("vesqen.premium.activation.error")
+            .assertTextEquals(context.getString(R.string.premium_activation_not_genuine))
+        composeRule.onNodeWithTag("vesqen.premium.confirm").assertExists()
+        composeRule.runOnIdle { assertEquals(LicenseState.None, codes.state.value) }
+
+        // With no activations left after this one, the page still leads with success.
+        composeRule.runOnIdle { codes.offerLinkCode("ABCDE-FGHJK") }
+        page.performScrollToNode(hasTestTag("vesqen.premium.confirm.unlock"))
+        composeRule.onNodeWithTag("vesqen.premium.confirm.unlock").performClick()
+        composeRule.onNodeWithTag("vesqen.premium.unlocked")
+            .assertTextContains(context.getString(R.string.premium_status_unlocked))
+            .assertTextContains(context.getString(R.string.premium_unlocked_none_left))
+        composeRule.onAllNodesWithTag("vesqen.premium.activation.error").assertCountEquals(0)
+    }
+
+    @Test
+    fun only_a_github_build_that_charges_offers_buying_and_only_before_an_unlock() {
+        val codes = FakeLicenseAccess(valid = "ABCDE-FGHJK")
+        val premium = PremiumAccess(
+            MemoryPremiumStore(),
+            enforced = true,
+            isUnlocked = { codes.state.value is LicenseState.Active },
+        )
+        render(grantedState(), premiumAccess = premium, licenseAccess = codes)
+        composeRule.onNodeWithTag("vesqen.nav.settings").performClick()
+        composeRule.onNodeWithTag("vesqen.settings.premium").performClick()
+        // The Play build has no website purchase link (#46, docs/PRD.md).
+        if (BuildConfig.FLAVOR == "github") {
+            composeRule.onNodeWithTag("vesqen.premium").performScrollToNode(hasTestTag("vesqen.premium.buy"))
+            composeRule.onNodeWithTag("vesqen.premium.buy")
+                .assertTextEquals(context.getString(R.string.premium_buy))
+                .assertHasClickAction()
+                .assertIsDisplayed()
+            // The steps from paying to unlocking can be read before paying.
+            composeRule.onNodeWithTag("vesqen.premium").performScrollToNode(hasTestTag("vesqen.premium.steps"))
+            composeRule.onNodeWithTag("vesqen.premium.steps").assertIsDisplayed()
+            for (step in listOf(R.string.premium_step_pay, R.string.premium_step_done, R.string.premium_step_confirm)) {
+                composeRule.onNode(hasText(context.getString(step)) and hasAnyAncestor(hasTestTag("vesqen.premium.steps")))
+                    .assertExists()
+            }
+        } else {
+            composeRule.onAllNodesWithTag("vesqen.premium.buy").assertCountEquals(0)
+            composeRule.onAllNodesWithTag("vesqen.premium.steps").assertCountEquals(0)
+        }
+        // Arriving with a purchase link leaves one primary action, Confirm and unlock.
+        composeRule.runOnIdle { codes.offerLinkCode("ABCDE-FGHJK") }
+        composeRule.onNodeWithTag("vesqen.premium").performScrollToNode(hasTestTag("vesqen.premium.confirm"))
+        composeRule.onAllNodesWithTag("vesqen.premium.buy").assertCountEquals(0)
+        composeRule.onNodeWithTag("vesqen.premium.confirm.unlock").performClick()
+        composeRule.onNodeWithTag("vesqen.premium.status")
+            .assertTextContains(context.getString(R.string.settings_premium_unlocked))
+        // The status card already says so, and four activations are left: no second line.
+        composeRule.onAllNodesWithTag("vesqen.premium.unlocked").assertCountEquals(0)
+        composeRule.onAllNodesWithTag("vesqen.premium.buy").assertCountEquals(0)
+        composeRule.onAllNodesWithTag("vesqen.premium.steps").assertCountEquals(0)
+    }
+
+    @Test
+    fun a_free_beta_offers_no_purchase() {
+        render(
+            grantedState(),
+            premiumAccess = PremiumAccess(MemoryPremiumStore(), enforced = false),
+            licenseAccess = FakeLicenseAccess(valid = "ABCDE-FGHJK"),
+        )
+        composeRule.onNodeWithTag("vesqen.nav.settings").performClick()
+        composeRule.onNodeWithTag("vesqen.settings.premium").performClick()
+        composeRule.onNodeWithTag("vesqen.premium").performScrollToNode(hasTestTag("vesqen.premium.terms"))
+        composeRule.onAllNodesWithTag("vesqen.premium.buy").assertCountEquals(0)
+        composeRule.onAllNodesWithTag("vesqen.premium.steps").assertCountEquals(0)
+    }
+
+    /** Opens Restore purchase's folded field on the Pro page and submits [code]. */
+    private fun enterBackupCode(code: String) {
+        val page = composeRule.onNodeWithTag("vesqen.premium")
+        page.performScrollToNode(hasTestTag("vesqen.premium.restore.enter"))
+        composeRule.onNodeWithTag("vesqen.premium.restore.enter").performClick()
+        page.performScrollToNode(hasTestTag("vesqen.premium.activation.input"))
+        composeRule.onNodeWithTag("vesqen.premium.activation.input").performTextInput(code)
+        page.performScrollToNode(hasTestTag("vesqen.premium.activation.activate"))
+        composeRule.onNodeWithTag("vesqen.premium.activation.activate").performClick()
     }
 
     @Test
@@ -5957,7 +6072,11 @@ private class MemoryPremiumStore(private var trial: TrialRecord = TrialRecord())
 }
 
 /** Accepts exactly [valid], however it is spaced or cased; anything else is not genuine. */
-private class FakeLicenseAccess(private val valid: String, private val replacement: String? = null) : LicenseAccess {
+private class FakeLicenseAccess(
+    private val valid: String,
+    private val replacement: String? = null,
+    private val remaining: Int = 4,
+) : LicenseAccess {
     private val mutableState = kotlinx.coroutines.flow.MutableStateFlow<LicenseState>(LicenseState.None)
     private val mutableResult = kotlinx.coroutines.flow.MutableStateFlow<LicenseResult?>(null)
     override val state = mutableState
@@ -5974,7 +6093,7 @@ private class FakeLicenseAccess(private val valid: String, private val replaceme
             text.uppercase().filter(Char::isLetterOrDigit) == it.filter(Char::isLetterOrDigit)
         }
         val result = if (matched != null) {
-            mutableState.value = LicenseState.Active(matched, remaining = 4)
+            mutableState.value = LicenseState.Active(matched, remaining)
             LicenseResult.ACTIVATED
         } else {
             LicenseResult.NOT_GENUINE

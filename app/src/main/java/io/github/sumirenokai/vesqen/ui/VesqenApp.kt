@@ -1653,6 +1653,7 @@ private fun VesqenDestinationFrame(
                             versionName = versionName,
                             modifier = destinationModifier,
                             premiumAccess = premiumAccess,
+                            licenseAccess = licenseAccess,
                             onOpenPremium = onOpenPremium,
                             artistSplit = artistSplit,
                             onArtistSplitChange = onArtistSplitChange,

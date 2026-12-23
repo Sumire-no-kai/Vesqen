@@ -54,6 +54,7 @@ import io.github.sumirenokai.vesqen.playback.UsbOutputFailure
 import io.github.sumirenokai.vesqen.playback.UsbOutputMode
 import io.github.sumirenokai.vesqen.playback.UsbOutputPhase
 import io.github.sumirenokai.vesqen.playback.UsbOutputStatus
+import io.github.sumirenokai.vesqen.premium.LicenseAccess
 import io.github.sumirenokai.vesqen.premium.PremiumAccess
 import io.github.sumirenokai.vesqen.service.ServiceState
 import io.github.sumirenokai.vesqen.ui.StorageScanDialogs
@@ -98,6 +99,7 @@ fun SettingsScreen(
     verificationImportResult: OutputVerificationImportResult? = null,
     onOpenAudioOutput: () -> Unit = {},
     premiumAccess: PremiumAccess? = null,
+    licenseAccess: LicenseAccess? = null,
     onOpenPremium: () -> Unit = {},
     artistSplit: ArtistSplitSettings = ArtistSplitSettings(),
     onArtistSplitChange: (ArtistSplitSettings) -> Unit = {},
@@ -127,7 +129,7 @@ fun SettingsScreen(
                     SettingsAudioOutputRow(outputStatus, outputModeSelectionEnabled, onOpenAudioOutput)
                     if (premiumAccess != null) {
                         PaperDivider()
-                        SettingsPremiumRow(premiumAccess, onOpenPremium)
+                        SettingsPremiumRow(premiumAccess, licenseAccess, onOpenPremium)
                     }
                     PaperDivider()
                     // #495: the evidence for this output; a group of its own held only this row.
@@ -396,12 +398,13 @@ private fun SettingsAudioOutputRow(outputStatus: UsbOutputStatus, controlsReady:
 
 /** #119: strict USB output is the paid feature today, so its status sits next to the way into Audio output. */
 @Composable
-private fun SettingsPremiumRow(premiumAccess: PremiumAccess, onOpenPremium: () -> Unit) {
+private fun SettingsPremiumRow(premiumAccess: PremiumAccess, licenseAccess: LicenseAccess?, onOpenPremium: () -> Unit) {
     LaunchedEffect(premiumAccess) { premiumAccess.refresh() }
     val state by premiumAccess.state.collectAsStateWithLifecycle()
+    val license = licenseAccess?.state?.collectAsStateWithLifecycle()?.value
     SettingsRow(
         title = stringResource(R.string.settings_premium),
-        value = premiumSettingsValue(state),
+        value = if (state.awaits(license)) null else premiumSettingsValue(state),
         onClick = onOpenPremium,
         modifier = Modifier.testTag("vesqen.settings.premium"),
     )
