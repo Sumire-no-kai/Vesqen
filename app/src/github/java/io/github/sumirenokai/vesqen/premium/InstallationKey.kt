@@ -16,7 +16,12 @@ internal interface InstallationKey {
 internal class AndroidInstallationKey(private val alias: String = "vesqen_license_installation_v1") : InstallationKey {
     private val store: KeyStore by lazy { KeyStore.getInstance("AndroidKeyStore").apply { load(null) } }
 
-    override fun existingPublicKey(): ByteArray? = store.getCertificate(alias)?.publicKey?.encoded
+    override fun existingPublicKey(): ByteArray? {
+        val certificate = store.getCertificate(alias)
+        if (certificate == null && !store.containsAlias(alias)) return null
+        return certificate?.publicKey?.encoded
+            ?: throw java.security.KeyStoreException("Installation certificate unavailable")
+    }
 
     override fun getOrCreatePublicKey(): ByteArray = existingPublicKey() ?: KeyPairGenerator
         .getInstance(KeyProperties.KEY_ALGORITHM_EC, "AndroidKeyStore")

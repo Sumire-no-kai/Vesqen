@@ -98,7 +98,46 @@ class LicenseBookTest {
         }
         val book = LicenseBook(this, failingStore, installation, verifier, null,
             LicenseRevocations(), {}, io = Dispatchers.Unconfined)
-        assertEquals(LicenseState.None, book.state.value)
+        assertEquals(LicenseResult.LOCAL_FAILURE, book.lastResult.value)
+        assertEquals(LicenseState.Unavailable, book.state.value)
+    }
+
+    @Test fun temporaryStartupFaultsBlockReplacementWithoutSpendingAnActivation() = runBlocking {
+        val saved = KeptLicense(TestCode, testLicense(signer, installation.getOrCreatePublicKey()), 3)
+        for (fileError in listOf(true, false)) {
+            var unavailable = true
+            var writes = 0
+            var requests = 0
+            val store = object : LicenseStore {
+                override fun read(): KeptLicense {
+                    if (unavailable && fileError) throw java.io.IOException("storage unavailable")
+                    return saved
+                }
+                override fun write(license: KeptLicense) { writes++ }
+            }
+            val key = object : InstallationKey by installation {
+                override fun existingPublicKey(): ByteArray? {
+                    if (unavailable) throw java.security.KeyStoreException("provider unavailable")
+                    return installation.existingPublicKey()
+                }
+            }
+            val book = LicenseBook(this, store, key, verifier, { _, _, _, _ ->
+                requests++
+                RedeemReply.Failed(LicenseResult.NETWORK)
+            }, LicenseRevocations(), {}, io = Dispatchers.Unconfined)
+            assertEquals(LicenseState.Unavailable, book.state.value)
+            assertTrue(!book.canRedeem)
+            book.redeem(TestCode)
+            assertEquals(0, requests)
+            assertEquals(0, writes)
+            unavailable = false
+            if (fileError) book.refreshRevocations() else book.retryLocalRead()
+            assertEquals(null, book.lastResult.value)
+            assertTrue(book.state.value is LicenseState.Active)
+            assertTrue(book.canRedeem)
+            assertEquals(0, requests)
+            assertEquals(0, writes)
+        }
     }
 
     @Test fun unexpectedRedemptionFailureReportsLocalFailure() = runBlocking {

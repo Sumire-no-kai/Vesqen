@@ -12,6 +12,8 @@ interface LicenseAccess {
 
     fun offerLinkCode(text: String)
     fun clearLinkInput(input: LicenseLinkInput)
+    /** Recheck local storage after a transient startup failure, without network access. */
+    fun retryLocalRead() = Unit
     fun refreshRevocations() = Unit
 
     /** Starts redemption after the user confirms the code. */
@@ -23,6 +25,7 @@ class LicenseLinkInput(val code: String)
 
 sealed interface LicenseState {
     data object Checking : LicenseState
+    data object Unavailable : LicenseState
     data object None : LicenseState
     data class Active(val code: String, val remaining: Int) : LicenseState
     data object Revoked : LicenseState
