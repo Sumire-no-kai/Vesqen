@@ -15,17 +15,20 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -139,6 +142,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.sumirenokai.vesqen.R
 import io.github.sumirenokai.vesqen.library.ArtistSplitSettings
@@ -448,6 +452,9 @@ fun LibraryScreen(
     }
 
     val browsing = state.tracks.isNotEmpty() && orderTarget == null
+    // The tabs, search and sort stand in their places while the songs are read, so the page does not move
+    // when they arrive. Without access the page that follows has none of them.
+    val awaitingTracks = state.isLoading && state.tracks.isEmpty() && state.musicAccess == MusicAccess.GRANTED
     val topRow = when {
         browsing && showSearch -> LibraryTopRow.SEARCH
         openAlbum != null -> LibraryTopRow.ALBUM
@@ -475,9 +482,10 @@ fun LibraryScreen(
             },
             label = "vesqen.library-header-hierarchy",
         ) { shownRow ->
-            val sortButton: (@Composable () -> Unit)? = if (browsing) {
+            val sortButton: (@Composable () -> Unit)? = if (browsing || awaitingTracks) {
                 {
                     LibrarySortButton(
+                        enabled = browsing,
                         sortOrder = sortOrder,
                         onSortOrderChanged = {
                             if (favoritesOnly) { favoriteSortName = it.name; favoriteCustomOrder = false }
@@ -511,7 +519,8 @@ fun LibraryScreen(
                 LibraryTopRow.ROOT, LibraryTopRow.FAVORITES -> LibraryHeader(
                     favoritesOnly = shownRow == LibraryTopRow.FAVORITES,
                     navigationEnabled = !orderSaving,
-                    onOpenSearch = if (browsing) ({ searchOpen = true }) else null,
+                    onOpenSearch = if (browsing || awaitingTracks) ({ searchOpen = true }) else null,
+                    searchEnabled = browsing,
                     sortButton = sortButton,
                     onOpenFavorites = {
                         favoritesOnly = true
@@ -600,7 +609,7 @@ fun LibraryScreen(
                 onDiscard = onDiscardUnmatchedRecord,
             )
         }
-        if (browsing && !favoritesOnly) {
+        if ((browsing || awaitingTracks) && !favoritesOnly) {
             AnimatedVisibility(visible = topRow != LibraryTopRow.ALBUM, enter = rowEnter, exit = rowExit) {
                 LibraryBrowseTabs(
                     browseMode = browseMode,
@@ -1182,6 +1191,7 @@ internal fun libraryTabScrollTarget(start: Int, end: Int, margin: Int, current: 
 
 @Composable
 private fun LibrarySortButton(
+    enabled: Boolean,
     sortOrder: LibrarySortOrder,
     onSortOrderChanged: (LibrarySortOrder) -> Unit,
     customOrderAvailable: Boolean,
@@ -1196,6 +1206,7 @@ private fun LibrarySortButton(
     Box {
         IconButton(
             onClick = { showSortMenu = true },
+            enabled = enabled,
             modifier = Modifier.size(48.dp).testTag("vesqen.library.sort"),
         ) {
             Icon(
@@ -1868,6 +1879,7 @@ private fun LibraryHeader(
     favoritesOnly: Boolean,
     navigationEnabled: Boolean,
     onOpenSearch: (() -> Unit)?,
+    searchEnabled: Boolean,
     sortButton: (@Composable () -> Unit)?,
     onOpenFavorites: () -> Unit,
     onBack: () -> Unit,
@@ -1908,7 +1920,7 @@ private fun LibraryHeader(
             onOpenSearch?.let { open ->
                 IconButton(
                     onClick = open,
-                    enabled = navigationEnabled,
+                    enabled = navigationEnabled && searchEnabled,
                     modifier = Modifier.size(48.dp).testTag("vesqen.library.search-toggle"),
                 ) { Icon(VesqenIcons.Search, searchLabel(favoritesOnly)) }
             }
@@ -2648,17 +2660,25 @@ private fun NotificationNotice(onOpenNotificationSettings: () -> Unit) {
     }
 }
 
+/** Rows with the measures of the song list, so the songs arrive where these stood. */
 @Composable
 private fun LibraryLoading() {
     Column(
+        // Whole rows: one that does not fit runs under the end of the page, as a song would.
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = VesqenSpacing.md, vertical = VesqenSpacing.sm),
-        verticalArrangement = Arrangement.spacedBy(VesqenSpacing.xs),
+            .clipToBounds()
+            .wrapContentHeight(Alignment.Top, unbounded = true)
+            .padding(start = VesqenSpacing.lg, end = VesqenSpacing.lg, top = VesqenSpacing.xs),
     ) {
-        repeat(6) {
+        repeat(6) { index ->
             Row(
-                modifier = Modifier.height(72.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("vesqen.library.loading.$index")
+                    .hairlineBelow()
+                    .heightIn(min = 72.dp)
+                    .padding(vertical = VesqenSpacing.xs),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Surface(
@@ -2667,20 +2687,24 @@ private fun LibraryLoading() {
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 ) {}
                 Spacer(Modifier.width(VesqenSpacing.sm))
-                Column(verticalArrangement = Arrangement.spacedBy(VesqenSpacing.xs)) {
-                    Surface(
-                        modifier = Modifier.width(176.dp).height(14.dp),
-                        shape = androidx.compose.foundation.shape.RoundedCornerShape(8.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    ) {}
-                    Surface(
-                        modifier = Modifier.width(112.dp).height(12.dp),
-                        shape = androidx.compose.foundation.shape.RoundedCornerShape(8.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    ) {}
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    LibraryLoadingLine(MaterialTheme.typography.titleMedium, width = 176.dp, height = 14.dp)
+                    LibraryLoadingLine(MaterialTheme.typography.bodySmall, width = 112.dp, height = 12.dp)
                 }
             }
         }
+    }
+}
+
+/** A bar in the middle of the line of text it stands for. */
+@Composable
+private fun LibraryLoadingLine(style: TextStyle, width: Dp, height: Dp) {
+    Box(Modifier.height(with(LocalDensity.current) { style.lineHeight.toDp() }), contentAlignment = Alignment.CenterStart) {
+        Surface(
+            modifier = Modifier.width(width).height(height),
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(8.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        ) {}
     }
 }
 

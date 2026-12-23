@@ -10,13 +10,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -42,6 +45,8 @@ import io.github.sumirenokai.vesqen.lyrics.LyricsAdjustmentAction
 import io.github.sumirenokai.vesqen.lyrics.LyricsAdjustmentResult
 import io.github.sumirenokai.vesqen.lyrics.TrackLyrics
 import io.github.sumirenokai.vesqen.ui.components.EqualButtons
+import io.github.sumirenokai.vesqen.ui.components.SheetWithoutNavigationBand
+import io.github.sumirenokai.vesqen.ui.components.underSheetHandle
 import io.github.sumirenokai.vesqen.ui.theme.LocalVesqenColors
 import io.github.sumirenokai.vesqen.ui.theme.VesqenIcons
 import io.github.sumirenokai.vesqen.ui.theme.VesqenSpacing
@@ -115,63 +120,128 @@ private fun lyricsTimingStatus(advanceMs: Long): String {
 
 /**
  * Moves the lyrics against the sound in steps of half a second (#324). It stands under the lyrics instead
- * of over them, so each step shows at once on the highlighted line.
+ * of over them, so each step shows at once on the highlighted line. Where it does not fit there,
+ * [LyricsTimingSheet] takes its place.
  */
 @Composable
 internal fun LyricsTimingControls(timing: LyricsTiming, modifier: Modifier = Modifier) {
     val title = stringResource(R.string.lyrics_timing)
-    val advanceMs = timing.advanceMs
     Column(
         modifier = modifier
             .fillMaxWidth()
             .testTag("vesqen.now.lyrics-timing")
-            .semantics { paneTitle = title }
-            .verticalScroll(rememberScrollState()),
+            .semantics { paneTitle = title },
     ) {
         HorizontalDivider(thickness = 1.dp, color = LocalVesqenColors.current.hairline)
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f).padding(vertical = VesqenSpacing.xxs)) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.semantics { heading() },
-                )
-                Text(
-                    text = advanceMs?.let { lyricsTimingStatus(it) }.orEmpty(),
-                    style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier
-                        .testTag("vesqen.now.lyrics-timing.status")
-                        .semantics { liveRegion = LiveRegionMode.Polite },
-                )
+                LyricsTimingTitle()
+                LyricsTimingStatus(timing)
             }
-            TextButton(
-                onClick = { timing.onAdjust(LyricsAdjustmentAction.RESET) },
-                enabled = advanceMs != null && advanceMs != 0L,
-                modifier = Modifier.heightIn(min = 48.dp).testTag("vesqen.now.lyrics-timing.reset"),
-            ) { Text(stringResource(R.string.lyrics_timing_reset)) }
-            IconButton(onClick = timing.onClose, modifier = Modifier.size(48.dp).testTag("vesqen.now.lyrics-timing.close")) {
-                Icon(VesqenIcons.Close, stringResource(R.string.close))
-            }
+            LyricsTimingReset(timing)
+            LyricsTimingClose(timing)
         }
-        timing.failure?.let { failure ->
-            Text(
-                text = stringResource(failure),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error,
+        LyricsTimingFailure(timing)
+        LyricsTimingSteps(timing)
+    }
+}
+
+/**
+ * The same controls for a window too short for them under the lyrics, as with large text on a small phone.
+ * The two steps come first, so they are in view as soon as the sheet opens.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun LyricsTimingSheet(timing: LyricsTiming) {
+    ModalBottomSheet(
+        onDismissRequest = timing.onClose,
+        modifier = Modifier.testTag("vesqen.now.lyrics-timing"),
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+    ) {
+        SheetWithoutNavigationBand()
+        Column(Modifier.underSheetHandle().fillMaxWidth()) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(start = VesqenSpacing.lg, end = VesqenSpacing.xs),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                LyricsTimingTitle(Modifier.weight(1f))
+                LyricsTimingClose(timing)
+            }
+            Column(
                 modifier = Modifier
-                    .padding(bottom = VesqenSpacing.xs)
-                    .testTag("vesqen.now.lyrics-timing.failure")
-                    .semantics { liveRegion = LiveRegionMode.Polite },
-            )
+                    .weight(1f, fill = false)
+                    .verticalScroll(rememberScrollState())
+                    .padding(start = VesqenSpacing.lg, end = VesqenSpacing.lg, bottom = VesqenSpacing.lg),
+            ) {
+                LyricsTimingSteps(timing)
+                Row(Modifier.fillMaxWidth().padding(top = VesqenSpacing.xs), verticalAlignment = Alignment.CenterVertically) {
+                    LyricsTimingStatus(timing, Modifier.weight(1f))
+                    LyricsTimingReset(timing)
+                }
+                LyricsTimingFailure(timing)
+            }
         }
-        EqualButtons(Modifier.fillMaxWidth()) {
-            LyricsTimingStep(R.string.lyrics_timing_advance, "advance", advanceMs != null) {
-                timing.onAdjust(LyricsAdjustmentAction.ADVANCE)
-            }
-            LyricsTimingStep(R.string.lyrics_timing_delay, "delay", advanceMs != null) {
-                timing.onAdjust(LyricsAdjustmentAction.DELAY)
-            }
+    }
+}
+
+@Composable
+private fun LyricsTimingTitle(modifier: Modifier = Modifier) {
+    Text(
+        text = stringResource(R.string.lyrics_timing),
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = modifier.semantics { heading() },
+    )
+}
+
+@Composable
+private fun LyricsTimingStatus(timing: LyricsTiming, modifier: Modifier = Modifier) {
+    Text(
+        text = timing.advanceMs?.let { lyricsTimingStatus(it) }.orEmpty(),
+        style = MaterialTheme.typography.bodyMedium,
+        modifier = modifier
+            .testTag("vesqen.now.lyrics-timing.status")
+            .semantics { liveRegion = LiveRegionMode.Polite },
+    )
+}
+
+@Composable
+private fun LyricsTimingReset(timing: LyricsTiming) {
+    TextButton(
+        onClick = { timing.onAdjust(LyricsAdjustmentAction.RESET) },
+        enabled = timing.advanceMs != null && timing.advanceMs != 0L,
+        modifier = Modifier.heightIn(min = 48.dp).testTag("vesqen.now.lyrics-timing.reset"),
+    ) { Text(stringResource(R.string.lyrics_timing_reset)) }
+}
+
+@Composable
+private fun LyricsTimingClose(timing: LyricsTiming) {
+    IconButton(onClick = timing.onClose, modifier = Modifier.size(48.dp).testTag("vesqen.now.lyrics-timing.close")) {
+        Icon(VesqenIcons.Close, stringResource(R.string.close))
+    }
+}
+
+@Composable
+private fun LyricsTimingFailure(timing: LyricsTiming) {
+    Text(
+        text = stringResource(timing.failure ?: return),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.error,
+        modifier = Modifier
+            .padding(bottom = VesqenSpacing.xs)
+            .testTag("vesqen.now.lyrics-timing.failure")
+            .semantics { liveRegion = LiveRegionMode.Polite },
+    )
+}
+
+@Composable
+private fun LyricsTimingSteps(timing: LyricsTiming) {
+    EqualButtons(Modifier.fillMaxWidth()) {
+        LyricsTimingStep(R.string.lyrics_timing_advance, "advance", timing.advanceMs != null) {
+            timing.onAdjust(LyricsAdjustmentAction.ADVANCE)
+        }
+        LyricsTimingStep(R.string.lyrics_timing_delay, "delay", timing.advanceMs != null) {
+            timing.onAdjust(LyricsAdjustmentAction.DELAY)
         }
     }
 }

@@ -18,11 +18,11 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
@@ -135,13 +135,38 @@ class LyricsTimingUiTest {
         compose.onAllNodesWithTag("vesqen.now.lyrics-timing").assertCountEquals(0)
     }
 
-    @Test fun a_small_window_with_200_percent_text_reaches_every_button() {
+    /** Under the lyrics both steps lay below the end of a 124 dp strip, and nothing said that they were there. */
+    @Test fun a_small_window_with_200_percent_text_shows_both_steps_without_scrolling() {
         show(width = 320.dp, height = 640.dp, fontScale = 2f)
         open()
-        listOf("reset", "close", "advance", "delay").forEach { tag ->
-            node(tag).performScrollTo().assertIsDisplayed().assertHeightIsAtLeast(48.dp)
-        }
+        listOf("advance", "delay", "close").forEach(::assertWhole)
+        node("status").assertIsDisplayed()
+        node("advance").performClick()
+        status(R.string.lyrics_timing_earlier, "0.5")
         compose.onNodeWithTag("vesqen.now.lyrics").assertIsDisplayed()
+        node("close").performClick()
+        compose.onAllNodesWithTag("vesqen.now.lyrics-timing").assertCountEquals(0)
+        compose.onNodeWithTag("vesqen.now.lyrics").assertIsDisplayed()
+    }
+
+    /** A window without room for the lyrics offered the adjustment in its menu and then showed nothing. */
+    @Test fun a_window_without_room_for_the_lyrics_still_shows_the_controls() {
+        show(width = 320.dp, height = 420.dp, fontScale = 2f)
+        compose.onAllNodesWithTag("vesqen.now.lyrics").assertCountEquals(0)
+        open()
+        listOf("advance", "delay", "close").forEach(::assertWhole)
+    }
+
+    @Test fun a_window_with_room_keeps_the_controls_under_the_lyrics() {
+        show()
+        open()
+        listOf("advance", "delay", "reset", "close").forEach(::assertWhole)
+        compose.onAllNodes(isDialog()).assertCountEquals(0)
+    }
+
+    private fun assertWhole(tag: String) {
+        val button = node(tag).assertIsDisplayed().assertHeightIsAtLeast(48.dp).fetchSemanticsNode()
+        assertEquals("$tag is cut off", button.size.height.toFloat(), button.boundsInRoot.height, 1f)
     }
 
     private fun show(width: Dp = 360.dp, height: Dp = 720.dp, fontScale: Float = 1f) = compose.setContent {

@@ -19,7 +19,9 @@ import androidx.compose.ui.test.Locales
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -67,6 +69,7 @@ class LibraryLayoutUiTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
 
     private val tracks = mutableStateOf(emptyList<AudioTrack>())
+    private val loading = mutableStateOf(false)
     private val projections = LibraryProjections()
     private var musicAccess = MusicAccess.GRANTED
     private var notificationsAllowed = true
@@ -98,7 +101,9 @@ class LibraryLayoutUiTest {
             VesqenTheme {
                 Box(Modifier.width(width).height(height)) {
                     LibraryScreen(
-                        state = LibraryUiState(musicAccess = musicAccess, notificationsAllowed = notificationsAllowed, tracks = tracks.value),
+                        state = LibraryUiState(
+                            musicAccess = musicAccess, notificationsAllowed = notificationsAllowed, isLoading = loading.value, tracks = tracks.value,
+                        ),
                         playback = playback,
                         onRequestMusicAccess = {}, onOpenAppSettings = {}, onOpenNotificationSettings = {},
                         onRescan = {}, onTrackSelected = {},
@@ -387,6 +392,50 @@ class LibraryLayoutUiTest {
             assertFalse("$title is cut off", layout.didOverflowHeight)
             if (last > 0) assertTrue("The last line of $title holds one character", title.length - layout.getLineStart(last) > 1)
         }
+    }
+
+    /** The loading rows stood 8 dp to the left, 80 dp apart and a row of tabs higher, so the page jumped as the songs came. */
+    @Test fun theSongsArriveWhereTheLoadingRowsStood() = assertSongsReplaceLoadingRows(fontScale = 1f)
+
+    @Test fun theSongsArriveWhereTheLoadingRowsStoodAtTwiceTheText() = assertSongsReplaceLoadingRows(fontScale = 2f)
+
+    private fun assertSongsReplaceLoadingRows(fontScale: Float) {
+        loading.value = true
+        show(fontScale = fontScale)
+        val controls = listOf("search-toggle", "sort", "favorites", "menu", "mode.songs", "mode.albums").map { "vesqen.library.$it" }
+        val controlsWhileLoading = controls.map(::bounds)
+        val rows = (0..2).map { bounds("vesqen.library.loading.$it") }
+        // Nothing to search or sort yet.
+        node("vesqen.library.search-toggle").assertIsNotEnabled()
+        node("vesqen.library.sort").assertIsNotEnabled()
+
+        compose.runOnIdle {
+            // Latin names: "Unknown artist" in Chinese or Japanese stands on a taller line.
+            tracks.value = (0L..20L).map { track(it, "Track ${it.toString().padStart(3, '0')}", album = "Album", artist = "Artist") }
+            loading.value = false
+        }
+        compose.waitUntil(5_000) { compose.onAllNodesWithTag("vesqen.library.track.0").fetchSemanticsNodes().isNotEmpty() }
+
+        missing("vesqen.library.loading.0")
+        assertEquals(controlsWhileLoading, controls.map(::bounds))
+        node("vesqen.library.search-toggle").assertIsEnabled()
+        node("vesqen.library.sort").assertIsEnabled()
+        rows.forEachIndexed { index, row ->
+            val song = bounds("vesqen.library.track.$index")
+            assertEquals("Left of row $index", song.left.value, row.left.value, .5f)
+            // Text rounds each line to whole pixels, so large text may add up to 1 dp a row.
+            assertEquals("Top of row $index", song.top.value, row.top.value, .5f + index)
+            assertEquals("Height of row $index", (song.bottom - song.top).value, (row.bottom - row.top).value, 1f)
+        }
+    }
+
+    /** Without access nothing is on its way, and the page that asks for it has no tabs. */
+    @Test fun aLibraryWithoutAccessShowsNoTabsWhileItIsRead() {
+        musicAccess = MusicAccess.NEEDS_PERMISSION
+        loading.value = true
+        show()
+        missing("vesqen.library.mode.songs")
+        missing("vesqen.library.search-toggle")
     }
 
     private enum class Spot { START, MIDDLE, END }

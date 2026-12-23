@@ -1,12 +1,18 @@
 package io.github.sumirenokai.vesqen.ui.screens
 
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.DeviceConfigurationOverride
+import androidx.compose.ui.test.Locales
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
@@ -19,17 +25,26 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.intl.LocaleList
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.sumirenokai.vesqen.R
 import io.github.sumirenokai.vesqen.playback.PlaybackSnapshot
+import io.github.sumirenokai.vesqen.telemetry.TelemetryDataSource
 import io.github.sumirenokai.vesqen.telemetry.TelemetryEvidence
 import io.github.sumirenokai.vesqen.telemetry.TelemetryMetricCatalog as Metrics
 import io.github.sumirenokai.vesqen.telemetry.TelemetryPowerMode
+import io.github.sumirenokai.vesqen.telemetry.TelemetryReading
 import io.github.sumirenokai.vesqen.telemetry.TelemetryRefreshInterval
 import io.github.sumirenokai.vesqen.telemetry.TelemetrySnapshot
+import io.github.sumirenokai.vesqen.telemetry.TelemetrySourceId
 import io.github.sumirenokai.vesqen.telemetry.TelemetryUnavailableReason
+import io.github.sumirenokai.vesqen.telemetry.TelemetryUnit
 import io.github.sumirenokai.vesqen.ui.chain.ChainObservationState
 import io.github.sumirenokai.vesqen.ui.chain.ChainUnitDisplayMode
 import io.github.sumirenokai.vesqen.ui.chain.FakeAppSegmentTelemetry
@@ -37,6 +52,7 @@ import io.github.sumirenokai.vesqen.ui.chain.FakeAppSegmentTelemetry.CapturedAtM
 import io.github.sumirenokai.vesqen.ui.theme.VesqenTheme
 import kotlin.math.roundToInt
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -175,6 +191,34 @@ class ChainPageStateUiTest {
         assertTrue("$heights", heights.getValue(ChainPinnedReading.OUTPUT) < heights.getValue(ChainPinnedReading.SOURCE))
     }
 
+    /** At 360 dp English cut "Measured · not verified" where it says what the reading is worth. */
+    @Test
+    fun the_evidence_on_a_pinned_card_is_never_cut_and_a_row_stays_level() {
+        observation = ChainObservationState.Waiting
+        show(width = 360.dp, language = "en")
+        val placesWhileWaiting = places()
+
+        // One card of the row now has a shorter evidence line than the other.
+        val estimated = TelemetryEvidence.Estimated(
+            TelemetryReading.Integer(0, TelemetryUnit.COUNT), TelemetryDataSource(TelemetrySourceId("test.pinned")), CapturedAtMs, methodId = "test.pinned",
+        )
+        composeRule.runOnIdle {
+            observation = ChainObservationState.Content(FakeAppSegmentTelemetry.speakerSession(mapOf(Metrics.PLAYBACK_UNDERRUN_COUNT to estimated)))
+        }
+
+        ChainPinnedReading.entries.forEach { reading ->
+            val layouts = mutableListOf<TextLayoutResult>()
+            composeRule.onNodeWithTag("vesqen.chain.pinned-evidence.${reading.tag}", useUnmergedTree = true)
+                .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+            val layout = layouts.single()
+            assertFalse("${reading.tag}: ${layout.layoutInput.text}", layout.isLineEllipsized(layout.lineCount - 1) || layout.didOverflowHeight)
+        }
+        assertEquals("the first reading moves nothing", placesWhileWaiting, places())
+        val heights = cardHeights()
+        assertEquals(heights.getValue(ChainPinnedReading.OUTPUT), heights.getValue(ChainPinnedReading.UNDERRUNS))
+        assertEquals(heights.getValue(ChainPinnedReading.SOURCE), heights.getValue(ChainPinnedReading.HANDOFF))
+    }
+
     @Test
     fun a_restored_queue_that_has_not_played_claims_no_last_playback() {
         playback = paused
@@ -305,21 +349,26 @@ class ChainPageStateUiTest {
 
     private fun cadence() = context.getString(R.string.chain_pinned_refresh, string(R.string.chain_refresh_1s))
 
-    private fun show() {
+    private fun show(width: Dp? = null, language: String? = null) {
         composeRule.setContent {
-            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 1f)) {
-                VesqenTheme {
-                    ChainSummaryScreen(
-                        playback = playback,
-                        observationState = observation,
-                        nowElapsedRealtimeMs = now,
-                        refreshInterval = TelemetryRefreshInterval.ONE_SECOND,
-                        powerMode = TelemetryPowerMode.STANDARD,
-                        unitDisplayMode = ChainUnitDisplayMode.AUTO,
-                        onOpenAdvanced = {},
-                        onUseSystemOutput = null,
-                        onRetry = {},
-                    )
+            val locales = if (language == null) LocaleList.current else LocaleList(language)
+            DeviceConfigurationOverride(DeviceConfigurationOverride.Locales(locales)) {
+                CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 1f)) {
+                    VesqenTheme {
+                        Box(if (width == null) Modifier else Modifier.requiredWidth(width)) {
+                            ChainSummaryScreen(
+                                playback = playback,
+                                observationState = observation,
+                                nowElapsedRealtimeMs = now,
+                                refreshInterval = TelemetryRefreshInterval.ONE_SECOND,
+                                powerMode = TelemetryPowerMode.STANDARD,
+                                unitDisplayMode = ChainUnitDisplayMode.AUTO,
+                                onOpenAdvanced = {},
+                                onUseSystemOutput = null,
+                                onRetry = {},
+                            )
+                        }
+                    }
                 }
             }
         }

@@ -23,9 +23,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -77,6 +79,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
@@ -1249,9 +1252,10 @@ private fun ChainPinnedMetrics(
                     } else {
                         !state.unplayed && contents.any { it.detail != null }
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(VesqenSpacing.sm)) {
+                    // A label or an evidence line that takes two lines must not leave its neighbour shorter.
+                    Row(Modifier.height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(VesqenSpacing.sm)) {
                         row.zip(contents) { reading, content ->
-                            ChainPinnedCard(reading, content, state, detailLine, Modifier.weight(1f))
+                            ChainPinnedCard(reading, content, state, detailLine, Modifier.weight(1f).fillMaxHeight())
                         }
                         if (row.size < columns) Spacer(Modifier.weight(1f))
                     }
@@ -1444,6 +1448,8 @@ private fun ChainPinnedCard(
             )
             if (!state.unplayed) Text(
                 text = when {
+                    // Held blank: the room of the evidence nearly every reading has.
+                    state == ChainPageState.SAMPLING -> stringResource(R.string.chain_confidence_measured)
                     read.isEmpty() -> stringResource(R.string.chain_sampling_starting_short)
                     // The weakest fact shown decides; one the card leaves out (an MP3 has no bit depth) does not.
                     else -> telemetryConfidenceLabel(
@@ -1451,9 +1457,11 @@ private fun ChainPinnedCard(
                         read.filterNot { it is TelemetryEvidence.Unavailable }.ifEmpty { read }.maxBy { it.confidence.ordinal }.confidence,
                     )
                 },
-                style = evidenceStyle(),
+                // Two lines where a language needs them: a cut line lost "not verified". Balanced, so that
+                // the negation is not split.
+                style = evidenceStyle().copy(lineBreak = LineBreak.Heading),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.testTag("vesqen.chain.pinned-evidence.${reading.tag}").heldBlank(state.kept || state == ChainPageState.SAMPLING),
             )

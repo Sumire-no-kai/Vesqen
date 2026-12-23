@@ -717,7 +717,11 @@ private fun NowPortraitPage(
                             pane(Modifier.height(artworkSize))
                             Spacer(Modifier.weight(1f).fillMaxWidth().stageTap(actions.onToggleLyrics))
                         }
-                        else -> Spacer(Modifier.weight(1f))
+                        else -> {
+                            Spacer(Modifier.weight(1f))
+                            // No room for the lyrics; More still offers to move them.
+                            actions.lyricsTiming?.let { LyricsTimingSheet(it) }
+                        }
                     }
                 } else {
                     // Tall phones have height the cover cannot use; share it around the cover so the
@@ -855,25 +859,32 @@ private fun NowLandscapePage(
                 motionPolicy = motionPolicy,
                 showArtist = !compressed,
             )
-            Spacer(Modifier.weight(1f))
-            PlaybackProgress(snapshot = snapshot, playbackPosition = playbackPosition, onSeek = actions.onSeek)
-            NowTransport(
-                snapshot = snapshot,
-                currentTrack = currentTrack,
-                actions = actions,
-                motionPolicy = motionPolicy,
-                modifier = Modifier.widthIn(max = 400.dp),
-            )
-            if (volumeBar != null) DirectUsbVolumeBar(volumeBar, onSetUsbVolume, Modifier.widthIn(max = 400.dp))
-            else if (fixedVolume) FixedUsbVolumeLabel()
-            NowLinerNotesHeader(
-                currentTrack = currentTrack,
-                snapshot = snapshot,
-                open = notesOpen,
-                compact = true,
-                motionPolicy = motionPolicy,
-                onToggle = actions.onToggleNotes,
-            )
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.Bottom,
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                PlaybackProgress(snapshot = snapshot, playbackPosition = playbackPosition, onSeek = actions.onSeek)
+                NowTransport(
+                    snapshot = snapshot,
+                    currentTrack = currentTrack,
+                    actions = actions,
+                    motionPolicy = motionPolicy,
+                    modifier = Modifier.widthIn(max = 400.dp),
+                )
+                if (volumeBar != null) DirectUsbVolumeBar(volumeBar, onSetUsbVolume, Modifier.widthIn(max = 400.dp))
+                else if (fixedVolume) FixedUsbVolumeLabel()
+                // Clear of the line under it, as far as the room goes: a weighted child is measured last.
+                Spacer(Modifier.weight(1f, fill = false).height(VesqenSpacing.sm))
+                NowLinerNotesHeader(
+                    currentTrack = currentTrack,
+                    snapshot = snapshot,
+                    open = notesOpen,
+                    compact = true,
+                    motionPolicy = motionPolicy,
+                    onToggle = actions.onToggleNotes,
+                )
+            }
         }
       }
     }
@@ -915,14 +926,7 @@ private fun NowTopBar(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            snapshot.queuePosition?.let { position ->
-                Text(
-                    text = stringResource(R.string.queue_position, position, snapshot.queueSize),
-                    style = VesqenDataStyle.copy(fontSize = 12.sp),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                )
-            }
+            snapshot.queuePosition?.let { NowQueuePosition(it, snapshot.queueSize) }
         }
         Row(modifier = Modifier.align(Alignment.CenterEnd)) {
             IconButton(
@@ -935,6 +939,29 @@ private fun NowTopBar(
         }
     }
 }
+
+/** "4 of 24" where the bar has room for it, else "4 / 24"; a screen reader hears the first either way. */
+@Composable
+private fun NowQueuePosition(position: Int, queueSize: Int) {
+    val full = stringResource(R.string.queue_position, position, queueSize)
+    val style = VesqenDataStyle.copy(fontSize = 12.sp)
+    BoxWithConstraints {
+        val fits = rememberTextMeasurer().measure(full, style, softWrap = false, maxLines = 1).size.width <= constraints.maxWidth
+        Text(
+            text = if (fits) full else "$position / $queueSize",
+            style = style,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            autoSize = QueuePositionAutoSize,
+            modifier = Modifier
+                .testTag("vesqen.now.queue-position")
+                .then(if (fits) Modifier else Modifier.semantics { contentDescription = full }),
+        )
+    }
+}
+
+/** Only a queue of thousands at 200 % text is too long even in the short form. */
+private val QueuePositionAutoSize = LargestFirstAutoSize(minFontSize = 8.sp, maxFontSize = 12.sp, stepSize = .5.sp)
 
 /** Says that a sleep timer runs, in the room opposite the queue and the menu; it is there only then (#326). */
 @Composable

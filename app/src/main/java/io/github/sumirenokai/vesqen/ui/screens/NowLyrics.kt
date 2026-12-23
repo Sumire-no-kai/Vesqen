@@ -65,6 +65,7 @@ import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -211,11 +212,13 @@ internal fun NowLyricsPane(
                 )
             }
         }
-        // Outside the lyrics, so a tap between its buttons does not bring the cover back. Large text in a
-        // short stage scrolls inside the controls, and the lyrics being adjusted keep a third of the stage.
+        // Outside the lyrics, so a tap between its buttons does not bring the cover back. The lyrics being
+        // adjusted keep a third of the stage; where that leaves too little for the controls, as with large
+        // text on a small phone, they open in a sheet and stay there until they are closed.
+        var timingInSheet by remember(timing != null) { mutableStateOf(false) }
         AnimatedVisibility(
-            visible = timing != null,
-            modifier = Modifier.atMostShareOfRemainingHeight(2f / 3f),
+            visible = timing != null && !timingInSheet,
+            modifier = Modifier.whereItFits(share = 2f / 3f) { timingInSheet = true },
             enter = fadeIn(tween(motionPolicy.modeChangeMillis)),
             exit = fadeOut(tween(motionPolicy.modeChangeMillis)),
         ) {
@@ -224,6 +227,18 @@ internal fun NowLyricsPane(
             SideEffect { if (timing != null) shown.value = timing }
             (timing ?: shown.value)?.let { LyricsTimingControls(it) }
         }
+        if (timing != null && timingInSheet) LyricsTimingSheet(timing)
+    }
+}
+
+/** Takes no room and calls [onTooTall] when the content needs more than [share] of the height it is offered. */
+private fun Modifier.whereItFits(share: Float, onTooTall: () -> Unit): Modifier = layout { measurable, constraints ->
+    if (measurable.maxIntrinsicHeight(constraints.maxWidth) > constraints.maxHeight * share) {
+        onTooTall()
+        layout(0, 0) {}
+    } else {
+        val placeable = measurable.measure(constraints)
+        layout(placeable.width, placeable.height) { placeable.place(0, 0) }
     }
 }
 
