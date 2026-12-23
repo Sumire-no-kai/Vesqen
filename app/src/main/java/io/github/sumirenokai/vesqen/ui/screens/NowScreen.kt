@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -43,26 +44,12 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.QueueMusic
-import androidx.compose.material.icons.filled.FormatListNumbered
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Repeat
-import androidx.compose.material.icons.filled.RepeatOne
-import androidx.compose.material.icons.filled.Shuffle
-import androidx.compose.material.icons.outlined.Delete
-import androidx.compose.material.icons.outlined.FileOpen
-import androidx.compose.material.icons.outlined.Folder
-import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material.icons.outlined.Lyrics
-import androidx.compose.material.icons.outlined.ScreenRotation
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -78,6 +65,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -93,7 +81,6 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
@@ -134,10 +121,14 @@ import io.github.sumirenokai.vesqen.R
 import io.github.sumirenokai.vesqen.library.AudioTrack
 import io.github.sumirenokai.vesqen.library.DSD_CODEC_LABEL
 import io.github.sumirenokai.vesqen.library.dsdRateLabel
+import io.github.sumirenokai.vesqen.lyrics.LyricsAdjustmentAction
+import io.github.sumirenokai.vesqen.lyrics.LyricsAdjustmentResult
 import io.github.sumirenokai.vesqen.lyrics.TrackLyrics
 import io.github.sumirenokai.vesqen.playback.PlaybackOrderMode
 import io.github.sumirenokai.vesqen.playback.DirectUsbVolume
 import io.github.sumirenokai.vesqen.playback.PlaybackSnapshot
+import io.github.sumirenokai.vesqen.playback.SleepTimerMode
+import io.github.sumirenokai.vesqen.playback.SleepTimerState
 import io.github.sumirenokai.vesqen.playback.UsbOutputMode
 import io.github.sumirenokai.vesqen.playback.UsbOutputPhase
 import io.github.sumirenokai.vesqen.telemetry.PlaybackTelemetry
@@ -160,18 +151,28 @@ import io.github.sumirenokai.vesqen.ui.components.BluetoothCodecPermissionButton
 import io.github.sumirenokai.vesqen.ui.components.ConfirmDestructiveDialog
 import io.github.sumirenokai.vesqen.ui.components.FavoriteToggle
 import io.github.sumirenokai.vesqen.ui.components.OutputStatusChip
+import io.github.sumirenokai.vesqen.ui.components.PaperDialog
 import io.github.sumirenokai.vesqen.ui.components.PaperMenu
 import io.github.sumirenokai.vesqen.ui.components.PaperMenuItem
 import io.github.sumirenokai.vesqen.ui.components.PlaybackControls
 import io.github.sumirenokai.vesqen.ui.components.QueueSheet
 import io.github.sumirenokai.vesqen.ui.components.ScrollableDialogBody
+import io.github.sumirenokai.vesqen.ui.components.ThinSliderHeight
+import io.github.sumirenokai.vesqen.ui.components.ThinSliderThumb
+import io.github.sumirenokai.vesqen.ui.components.ThinSliderTrack
 import io.github.sumirenokai.vesqen.ui.components.TrackDetailsSheet
+import io.github.sumirenokai.vesqen.ui.components.VesqenEmptyState
+import io.github.sumirenokai.vesqen.ui.components.coverShadow
+import io.github.sumirenokai.vesqen.ui.components.hangTextButton
+import io.github.sumirenokai.vesqen.ui.components.horizontalBleed
 import io.github.sumirenokai.vesqen.ui.components.outputDeclarationLabel
+import io.github.sumirenokai.vesqen.ui.components.textButtonInset
 import io.github.sumirenokai.vesqen.ui.components.rememberAlbumBackground
 import io.github.sumirenokai.vesqen.ui.formatDuration
 import io.github.sumirenokai.vesqen.ui.theme.LargestFirstAutoSize
 import io.github.sumirenokai.vesqen.ui.theme.LocalVesqenColors
 import io.github.sumirenokai.vesqen.ui.theme.VesqenDataStyle
+import io.github.sumirenokai.vesqen.ui.theme.VesqenIcons
 import io.github.sumirenokai.vesqen.ui.theme.VesqenMotionPolicy
 import io.github.sumirenokai.vesqen.ui.theme.VesqenRadii
 import io.github.sumirenokai.vesqen.ui.theme.VesqenSpacing
@@ -287,14 +288,14 @@ internal data class NowPortraitLayout(
 internal fun nowPortraitLayout(height: Dp, width: Dp, fontScale: Float, volumeBar: Boolean = false): NowPortraitLayout {
     // The own USB output's volume bar is one more fixed row under the transport.
     val volumeRow = if (volumeBar) DirectUsbVolumeBarHeight.value else 0f
-    val roomy = 236f + 78f * fontScale + maxOf(56f, 46f * fontScale) + volumeRow
+    val roomy = 234f + 78f * fontScale + maxOf(56f, 46f * fontScale) + volumeRow
     val compact = height.value < roomy + 64f
     // The liner-notes header's two lines and the rule above them, and what the page reserves for them.
     val notesLines = 3f + 41f * fontScale
     val notesRow = maxOf(56f, if (compact) notesLines else 46f * fontScale)
     // The compact page's other rows, measured on Android 9 and 16 (2026-12-17). An earlier sum was up to
     // 7 dp short at 130 and 150 % text, which cut the header's second line. From 200 % on the artist is hidden.
-    val compactRows = 181f + 49f * fontScale - if (fontScale >= 2f) 18f * fontScale else 0f
+    val compactRows = 177f + 52f * fontScale - if (fontScale >= 2f) 18f * fontScale else 0f
     val unpadded = height.value - if (compact) compactRows + notesRow + volumeRow else roomy
     // The header's padding may make the cover smaller, but it neither drops the cover nor pushes the rows
     // off the page. Where it takes all it may, rounding must not leave the cover a hair under its minimum.
@@ -302,7 +303,7 @@ internal fun nowPortraitLayout(height: Dp, width: Dp, fontScale: Float, volumeBa
     val notesPadding = ((notesRow - notesLines + unpadded - smallestCover) / 2).coerceIn(0f, NotesTwoLinePadding.value)
     val available = (unpadded - (notesLines + 2 * notesPadding - notesRow).coerceAtLeast(0f)).coerceAtLeast(smallestCover)
     // Budget the three evidence rows and the claim chip; the rest of the open notes scrolls.
-    val notesContent = 3 * maxOf(42f, 38f * fontScale) + 60f * fontScale
+    val notesContent = 3 * maxOf(NotesRowHeight.value, 39f * fontScale) + 60f * fontScale
     val artwork = if (available >= 64f) minOf(available, width.value, COVER_MAX_DP.toFloat()) else 0f
     val notesArtwork = (available - notesContent).let { room -> if (room >= 96f) room.coerceAtMost(164f) else 0f }
     return NowPortraitLayout(artwork.dp, notesArtwork.dp, compact, notesPadding.dp)
@@ -353,15 +354,26 @@ fun NowScreen(
     onSetUsbOutputMode: (UsbOutputMode) -> Unit = {},
     onExplainStrictUsbUnavailable: () -> Unit = {},
     onOpenAudioOutput: () -> Unit = {},
+    onBrowseLibrary: () -> Unit = {},
     lyrics: NowLyricsState = NowLyricsState(),
     loadLyrics: suspend (AudioTrack) -> TrackLyrics = { TrackLyrics.None(folderHint = false) },
     onToggleLyrics: () -> Unit = {},
     onImportLyrics: (AudioTrack) -> Unit = {},
     onRemoveLyrics: (Long) -> Unit = {},
+    sleepTimerActions: SleepTimerActions = SleepTimerActions(),
+    adjustLyricsTime: suspend (AudioTrack, TrackLyrics.Found, LyricsAdjustmentAction) -> LyricsAdjustmentResult =
+        { _, _, _ -> LyricsAdjustmentResult.UNAVAILABLE },
     playbackPosition: State<Long>? = null,
 ) {
     if (!snapshot.hasActiveTrack) {
-        NowEmbeddedEmptyState(modifier = modifier)
+        VesqenEmptyState(
+            title = stringResource(R.string.now_empty_title),
+            body = stringResource(R.string.now_empty_body),
+            actionLabel = stringResource(R.string.browse_library),
+            onAction = onBrowseLibrary,
+            modifier = modifier.testTag("vesqen.now.empty").padding(horizontal = VesqenSpacing.lg),
+            primaryAction = false,
+        )
         return
     }
 
@@ -375,7 +387,9 @@ fun NowScreen(
     var showDetails by rememberSaveable { mutableStateOf(false) }
     var showQueue by rememberSaveable { mutableStateOf(false) }
     var showOutputMode by rememberSaveable { mutableStateOf(false) }
+    var showSleepTimer by rememberSaveable { mutableStateOf(false) }
     var notesOpen by rememberSaveable { mutableStateOf(false) }
+    var lyricsTimingOpen by rememberSaveable { mutableStateOf(false) }
     // The track the remove confirmation was opened for; playback may move on while it is open.
     var removeLyricsTrackId by rememberSaveable { mutableStateOf<Long?>(null) }
     // Read only while the lyrics or the track details show them (owner decision 12).
@@ -395,21 +409,26 @@ fun NowScreen(
         playbackOrderStateLabel(playbackOrderMode),
     )
     var requestedPlaybackOrderMode by remember { mutableStateOf<PlaybackOrderMode?>(null) }
-    var playbackOrderFeedback by remember { mutableStateOf<String?>(null) }
+    var feedback by remember { mutableStateOf<NowFeedbackMessage?>(null) }
 
     // Controller updates are asynchronous. Announce the applied state only after Media3 has
     // returned a different mode, rather than predicting that a request will succeed.
     LaunchedEffect(playbackOrderMode, requestedPlaybackOrderMode) {
         val requestedMode = requestedPlaybackOrderMode
         if (requestedMode != null && requestedMode != playbackOrderMode) {
-            playbackOrderFeedback = playbackOrderFeedbackText
+            feedback = NowFeedbackMessage(playbackOrderFeedbackText, millis = 1_500)
             requestedPlaybackOrderMode = null
         }
     }
-    LaunchedEffect(playbackOrderFeedback) {
-        val feedback = playbackOrderFeedback ?: return@LaunchedEffect
-        delay(1_500)
-        if (playbackOrderFeedback == feedback) playbackOrderFeedback = null
+    LaunchedEffect(feedback) {
+        val shown = feedback ?: return@LaunchedEffect
+        delay(shown.millis)
+        if (feedback === shown) feedback = null
+    }
+    val afterTrackTimer = remember { AfterTrackTimerWatch() }
+    val sleepTimerSkipped = stringResource(R.string.sleep_timer_skipped_notice)
+    LaunchedEffect(snapshot.sleepTimer, snapshot.queueEntryId, snapshot.showsPauseAction) {
+        if (afterTrackTimer.endedByTrackChange(snapshot)) feedback = NowFeedbackMessage(sleepTimerSkipped)
     }
     val requestPlaybackOrder = {
         requestedPlaybackOrderMode = playbackOrderMode
@@ -421,8 +440,25 @@ fun NowScreen(
     LaunchedEffect(currentTrack?.id) {
         if (removeLyricsTrackId != currentTrack?.id) removeLyricsTrackId = null
     }
-    BackHandler(enabled = showDetails || notesOpen) {
-        if (showDetails) showDetails = false else notesOpen = false
+    val canAdjustLyrics = lyrics.shown && trackLyrics.withTimes() != null
+    val lyricsTiming = rememberLyricsTiming(
+        open = lyricsTimingOpen && lyrics.shown && !notesOpen,
+        track = currentTrack,
+        lyrics = trackLyrics,
+        adjust = adjustLyricsTime,
+        onClose = { lyricsTimingOpen = false },
+    )
+    // The controls follow the listener to the next track, but not to the cover, to the open notes or to
+    // lyrics without times: there they would come back later without being asked for.
+    LaunchedEffect(lyrics.shown, notesOpen, trackLyrics) {
+        if (!lyrics.shown || notesOpen || (trackLyrics != null && !canAdjustLyrics)) lyricsTimingOpen = false
+    }
+    BackHandler(enabled = showDetails || notesOpen || lyricsTiming != null) {
+        when {
+            showDetails -> showDetails = false
+            notesOpen -> notesOpen = false
+            else -> lyricsTimingOpen = false
+        }
     }
 
     val dark = MaterialTheme.colorScheme.background.luminance() < .5f
@@ -435,6 +471,7 @@ fun NowScreen(
         onOpenDetails = { if (currentTrack != null) showDetails = true },
         canOpenDetails = currentTrack != null,
         onOpenOutputMode = { showOutputMode = true },
+        onOpenSleepTimer = { showSleepTimer = true },
         onOpenChain = onOpenChain,
         onToggleOrientation = onToggleOrientation,
         showOrientationToggle = showOrientationToggle,
@@ -453,6 +490,8 @@ fun NowScreen(
         onToggleLyrics = onToggleLyrics,
         onImportLyrics = currentTrack?.let { track -> { onImportLyrics(track) } },
         onRemoveLyrics = currentTrack?.takeIf { hasImportedLyrics }?.let { track -> { removeLyricsTrackId = track.id } },
+        onOpenLyricsTiming = if (canAdjustLyrics) ({ notesOpen = false; lyricsTimingOpen = true }) else null,
+        lyricsTiming = lyricsTiming,
     )
 
     Surface(
@@ -495,13 +534,14 @@ fun NowScreen(
                     onSetUsbVolume = usbVolumeControl?.let { it::set } ?: {},
                 )
             }
-            PlaybackOrderFeedback(
-                text = playbackOrderFeedback,
+            NowFeedback(
+                text = feedback?.text,
                 motionPolicy = motionPolicy,
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .statusBarsPadding()
-                    .padding(top = 56.dp),
+                    // Clear of the top bar's buttons.
+                    .padding(top = 48.dp + VesqenSpacing.xs),
             )
         }
     }
@@ -516,6 +556,26 @@ fun NowScreen(
                 showOutputMode = false
                 onOpenAudioOutput()
             },
+        )
+    }
+    if (showSleepTimer) {
+        SleepTimerSheet(
+            snapshot = snapshot,
+            actions = remember(sleepTimerActions, afterTrackTimer) {
+                SleepTimerActions(
+                    start = sleepTimerActions.start,
+                    pauseAfterTrack = sleepTimerActions.pauseAfterTrack,
+                    cancel = {
+                        afterTrackTimer.forget()
+                        sleepTimerActions.cancel()
+                    },
+                )
+            },
+            onApplied = { message ->
+                showSleepTimer = false
+                feedback = NowFeedbackMessage(message)
+            },
+            onDismiss = { showSleepTimer = false },
         )
     }
     if (showDetails && currentTrack != null) {
@@ -572,6 +632,7 @@ private class NowActions(
     val onOpenDetails: () -> Unit,
     val canOpenDetails: Boolean,
     val onOpenOutputMode: () -> Unit,
+    val onOpenSleepTimer: () -> Unit,
     val onOpenChain: () -> Unit,
     val onToggleOrientation: () -> Unit,
     val showOrientationToggle: Boolean,
@@ -592,6 +653,9 @@ private class NowActions(
     val onImportLyrics: (() -> Unit)?,
     /** Only for lyrics the listener imported; it asks first. */
     val onRemoveLyrics: (() -> Unit)?,
+    /** Only while lyrics with times are shown (#324). */
+    val onOpenLyricsTiming: (() -> Unit)?,
+    val lyricsTiming: LyricsTiming?,
 )
 
 @Composable
@@ -641,7 +705,11 @@ private fun NowPortraitPage(
                 label = "vesqen.now.cover-size",
             )
             Column(
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .widthIn(max = CONTROLS_MAX_WIDTH)
+                    .fillMaxSize()
+                    .testTag("vesqen.now.portrait-controls"),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Spacer(Modifier.height(VesqenSpacing.xs))
@@ -662,6 +730,7 @@ private fun NowPortraitPage(
                             onImportLyrics = actions.onImportLyrics,
                             onShowCover = actions.onToggleLyrics,
                             modifier = stage.fillMaxWidth(),
+                            timing = actions.lyricsTiming,
                         )
                     }
                     when {
@@ -671,7 +740,11 @@ private fun NowPortraitPage(
                             pane(Modifier.height(artworkSize))
                             Spacer(Modifier.weight(1f).fillMaxWidth().stageTap(actions.onToggleLyrics))
                         }
-                        else -> Spacer(Modifier.weight(1f))
+                        else -> {
+                            Spacer(Modifier.weight(1f))
+                            // No room for the lyrics; More still offers to move them.
+                            actions.lyricsTiming?.let { LyricsTimingSheet(it) }
+                        }
                     }
                 } else {
                     // Tall phones have height the cover cannot use; share it around the cover so the
@@ -696,13 +769,13 @@ private fun NowPortraitPage(
                     isControllerReady = snapshot.isControllerReady,
                     compact = layout.compact,
                     motionPolicy = motionPolicy,
-                    modifier = Modifier.padding(top = if (layout.compact) VesqenSpacing.sm else 22.dp),
+                    modifier = Modifier.padding(top = if (layout.compact) VesqenSpacing.sm else VesqenSpacing.lg),
                 )
                 PlaybackProgress(
                     snapshot = snapshot,
                     playbackPosition = playbackPosition,
                     onSeek = actions.onSeek,
-                    modifier = Modifier.padding(top = VesqenSpacing.sm),
+                    modifier = Modifier.padding(top = VesqenSpacing.sm, bottom = VesqenSpacing.sm),
                 )
                 NowTransport(
                     snapshot = snapshot,
@@ -730,6 +803,13 @@ private fun NowPortraitPage(
 
 private val LANDSCAPE_VOLUME_BAR_MIN_HEIGHT = 360.dp
 
+/** The rows of the grouped controls and 96 dp to stand in, 480 dp at default text; the second part grows with the text. */
+private val LANDSCAPE_GROUP_FIXED_HEIGHT = 352.dp
+private val LANDSCAPE_GROUP_TEXT_HEIGHT = 128.dp
+
+/** Wider than this, the buttons of a tablet stood too far apart to read as one group. */
+private val CONTROLS_MAX_WIDTH = 560.dp
+
 /** Landscape keeps the cover beside the controls; open notes take the cover's place. */
 @Composable
 private fun NowLandscapePage(
@@ -750,6 +830,28 @@ private fun NowLandscapePage(
     val compressed = LocalDensity.current.fontScale >= 1.5f || height < 320.dp
     // A short landscape window has no room for one more row; the volume keys still change the level.
     val volumeBar = usbVolume?.takeIf { !compressed && height >= LANDSCAPE_VOLUME_BAR_MIN_HEIGHT }
+    // A tall window has room to keep the title, the progress and the buttons together beside the
+    // cover; a phone on its side needs all of its height and stands the controls on the bottom edge.
+    val grouped = height >= LANDSCAPE_GROUP_FIXED_HEIGHT + LANDSCAPE_GROUP_TEXT_HEIGHT * LocalDensity.current.fontScale
+    val identity: @Composable () -> Unit = {
+        NowTrackIdentity(
+            presentation = presentation,
+            isControllerReady = snapshot.isControllerReady,
+            compact = !grouped,
+            motionPolicy = motionPolicy,
+            showArtist = !compressed || grouped,
+        )
+    }
+    val notesHeader: @Composable () -> Unit = {
+        NowLinerNotesHeader(
+            currentTrack = currentTrack,
+            snapshot = snapshot,
+            open = notesOpen,
+            compact = true,
+            motionPolicy = motionPolicy,
+            onToggle = actions.onToggleNotes,
+        )
+    }
     Row(
         modifier = Modifier
             .fillMaxSize()
@@ -766,7 +868,14 @@ private fun NowLandscapePage(
         ) {
             // Open notes take the left pane over the lyrics; closing them brings the lyrics back.
             if (notesOpen) {
-                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                val bleed = textButtonInset()
+                Column(
+                    Modifier
+                        .horizontalBleed(bleed)
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = bleed),
+                ) {
                     NowLinerNotesBody(snapshot, currentTrack, telemetry, actions)
                 }
             } else if (actions.lyricsShown) {
@@ -781,6 +890,7 @@ private fun NowLandscapePage(
                     onImportLyrics = actions.onImportLyrics,
                     onShowCover = actions.onToggleLyrics,
                     modifier = Modifier.fillMaxSize(),
+                    timing = actions.lyricsTiming,
                 )
             } else {
                 NowCover(
@@ -797,36 +907,47 @@ private fun NowLandscapePage(
                 .weight(.57f)
                 .fillMaxHeight()
                 .padding(end = VesqenSpacing.lg, bottom = VesqenSpacing.xs)
+                .wrapContentWidth()
+                .widthIn(max = CONTROLS_MAX_WIDTH)
                 .testTag("vesqen.now.landscape-controls"),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             NowTopBar(snapshot = snapshot, actions = actions, isLandscape = true)
-            NowTrackIdentity(
-                presentation = presentation,
-                isControllerReady = snapshot.isControllerReady,
-                compact = true,
-                motionPolicy = motionPolicy,
-                showArtist = !compressed,
-            )
-            Spacer(Modifier.weight(1f))
-            PlaybackProgress(snapshot = snapshot, playbackPosition = playbackPosition, onSeek = actions.onSeek)
-            NowTransport(
-                snapshot = snapshot,
-                currentTrack = currentTrack,
-                actions = actions,
-                motionPolicy = motionPolicy,
-                modifier = Modifier.widthIn(max = 400.dp),
-            )
-            if (volumeBar != null) DirectUsbVolumeBar(volumeBar, onSetUsbVolume, Modifier.widthIn(max = 400.dp))
-            else if (fixedVolume) FixedUsbVolumeLabel()
-            NowLinerNotesHeader(
-                currentTrack = currentTrack,
-                snapshot = snapshot,
-                open = notesOpen,
-                compact = true,
-                motionPolicy = motionPolicy,
-                onToggle = actions.onToggleNotes,
-            )
+            if (!grouped) identity()
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = if (grouped) Arrangement.Center else Arrangement.Bottom,
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                if (grouped) {
+                    // As much as the row under the group is taller than the bar over it, so that the
+                    // middle of the group is the middle of the cover.
+                    Spacer(Modifier.height(VesqenSpacing.xs))
+                    identity()
+                    Spacer(Modifier.height(VesqenSpacing.lg))
+                }
+                PlaybackProgress(
+                    snapshot = snapshot,
+                    playbackPosition = playbackPosition,
+                    onSeek = actions.onSeek,
+                    modifier = Modifier.padding(bottom = VesqenSpacing.md),
+                )
+                NowTransport(
+                    snapshot = snapshot,
+                    currentTrack = currentTrack,
+                    actions = actions,
+                    motionPolicy = motionPolicy,
+                    modifier = Modifier.widthIn(max = 400.dp),
+                )
+                if (volumeBar != null) DirectUsbVolumeBar(volumeBar, onSetUsbVolume, Modifier.widthIn(max = 400.dp))
+                else if (fixedVolume) FixedUsbVolumeLabel()
+                if (!grouped) {
+                    // Clear of the line under it, as far as the room goes: a weighted child is measured last.
+                    Spacer(Modifier.weight(1f, fill = false).height(VesqenSpacing.sm))
+                    notesHeader()
+                }
+            }
+            if (grouped) notesHeader()
         }
       }
     }
@@ -851,14 +972,15 @@ private fun NowTopBar(
                     .size(48.dp)
                     .testTag("vesqen.now.back"),
             ) {
-                Icon(Icons.Filled.KeyboardArrowDown, stringResource(R.string.collapse_player))
+                Icon(VesqenIcons.ChevronDown, stringResource(R.string.collapse_player))
             }
+            if (snapshot.sleepTimer.mode != SleepTimerMode.OFF) SleepTimerButton(snapshot.sleepTimer, actions.onOpenSleepTimer)
         }
         // Landscape gives the title row's height to the controls; the page header stays portrait-only.
         if (!isLandscape) Column(
             modifier = Modifier
                 .align(Alignment.Center)
-                .padding(horizontal = 96.dp),
+                .padding(horizontal = 48.dp * 2),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Text(
@@ -867,28 +989,53 @@ private fun NowTopBar(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            snapshot.queuePosition?.let { position ->
-                Text(
-                    text = stringResource(R.string.queue_position, position, snapshot.queueSize),
-                    style = VesqenDataStyle.copy(fontSize = 12.sp),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                )
-            }
+            snapshot.queuePosition?.let { NowQueuePosition(it, snapshot.queueSize) }
         }
         Row(modifier = Modifier.align(Alignment.CenterEnd)) {
             IconButton(
                 onClick = actions.onOpenQueue,
                 modifier = Modifier.size(48.dp).testTag("vesqen.now.queue"),
             ) {
-                Icon(Icons.AutoMirrored.Filled.QueueMusic, stringResource(R.string.queue))
+                Icon(VesqenIcons.Queue, stringResource(R.string.queue))
             }
             NowMoreMenu(actions = actions, isLandscape = isLandscape)
         }
     }
 }
 
-/** Lyrics import and removal, track information and, on a phone that can rotate, the orientation (#169). */
+/** "4 of 24" where the bar has room for it, else "4 / 24"; a screen reader hears the first either way. */
+@Composable
+private fun NowQueuePosition(position: Int, queueSize: Int) {
+    val full = stringResource(R.string.queue_position, position, queueSize)
+    val style = VesqenDataStyle.copy(fontSize = 12.sp)
+    BoxWithConstraints {
+        val fits = rememberTextMeasurer().measure(full, style, softWrap = false, maxLines = 1).size.width <= constraints.maxWidth
+        Text(
+            text = if (fits) full else "$position / $queueSize",
+            style = style,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            autoSize = QueuePositionAutoSize,
+            modifier = Modifier
+                .testTag("vesqen.now.queue-position")
+                .then(if (fits) Modifier else Modifier.semantics { contentDescription = full }),
+        )
+    }
+}
+
+/** Only a queue of thousands at 200 % text is too long even in the short form. */
+private val QueuePositionAutoSize = LargestFirstAutoSize(minFontSize = 8.sp, maxFontSize = 12.sp, stepSize = .5.sp)
+
+/** Says that a sleep timer runs, in the room opposite the queue and the menu; it is there only then (#326). */
+@Composable
+private fun SleepTimerButton(timer: SleepTimerState, onClick: () -> Unit) {
+    val description = stringResource(R.string.sleep_timer) + ", " + sleepTimerStatus(timer)
+    IconButton(onClick = onClick, modifier = Modifier.size(48.dp).testTag("vesqen.now.sleep-timer")) {
+        Icon(VesqenIcons.SleepTimer, description)
+    }
+}
+
+/** Lyrics import and removal, the sleep timer, track information and, on a phone that can rotate, the orientation (#169). */
 @Composable
 private fun NowMoreMenu(actions: NowActions, isLandscape: Boolean) {
     var expanded by remember { mutableStateOf(false) }
@@ -897,20 +1044,20 @@ private fun NowMoreMenu(actions: NowActions, isLandscape: Boolean) {
             onClick = { expanded = true },
             modifier = Modifier.size(48.dp).testTag("vesqen.now.more"),
         ) {
-            Icon(Icons.Filled.MoreVert, stringResource(R.string.now_more_options))
+            Icon(VesqenIcons.More, stringResource(R.string.now_more_options))
         }
         PaperMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             if (actions.canSkipPreviousFolder || actions.canSkipNextFolder) {
                 PaperMenuItem(
                     label = stringResource(R.string.folder_previous),
-                    icon = Icons.Outlined.Folder,
+                    icon = VesqenIcons.Folder,
                     enabled = actions.canSkipPreviousFolder,
                     onClick = { expanded = false; actions.onPreviousFolder() },
                     modifier = Modifier.testTag("vesqen.now.previous-folder"),
                 )
                 PaperMenuItem(
                     label = stringResource(R.string.folder_next),
-                    icon = Icons.Outlined.Folder,
+                    icon = VesqenIcons.Folder,
                     enabled = actions.canSkipNextFolder,
                     onClick = { expanded = false; actions.onNextFolder() },
                     modifier = Modifier.testTag("vesqen.now.next-folder"),
@@ -920,29 +1067,43 @@ private fun NowMoreMenu(actions: NowActions, isLandscape: Boolean) {
             // #209: the switch for accessibility services and keyboards, which cannot use the tap.
             PaperMenuItem(
                 label = stringResource(if (actions.lyricsShown) R.string.lyrics_show_cover else R.string.lyrics_show),
-                icon = Icons.Outlined.Lyrics,
+                icon = VesqenIcons.Lyrics,
                 onClick = { expanded = false; actions.onToggleLyrics() },
                 modifier = Modifier.testTag("vesqen.now.toggle-lyrics"),
             )
             actions.onImportLyrics?.let { importLyrics ->
                 PaperMenuItem(
                     label = stringResource(R.string.lyrics_import),
-                    icon = Icons.Outlined.FileOpen,
+                    icon = VesqenIcons.LyricsImport,
                     onClick = { expanded = false; importLyrics() },
                     modifier = Modifier.testTag("vesqen.now.import-lyrics"),
+                )
+            }
+            actions.onOpenLyricsTiming?.let { openTiming ->
+                PaperMenuItem(
+                    label = stringResource(R.string.lyrics_timing_adjust),
+                    icon = VesqenIcons.LyricsTime,
+                    onClick = { expanded = false; openTiming() },
+                    modifier = Modifier.testTag("vesqen.now.adjust-lyrics-time"),
                 )
             }
             actions.onRemoveLyrics?.let { removeLyrics ->
                 PaperMenuItem(
                     label = stringResource(R.string.lyrics_remove),
-                    icon = Icons.Outlined.Delete,
+                    icon = VesqenIcons.Delete,
                     onClick = { expanded = false; removeLyrics() },
                     modifier = Modifier.testTag("vesqen.now.remove-lyrics"),
                 )
             }
             PaperMenuItem(
+                label = stringResource(R.string.sleep_timer),
+                icon = VesqenIcons.SleepTimer,
+                onClick = { expanded = false; actions.onOpenSleepTimer() },
+                modifier = Modifier.testTag("vesqen.now.more.sleep-timer"),
+            )
+            PaperMenuItem(
                 label = stringResource(R.string.track_information),
-                icon = Icons.Outlined.Info,
+                icon = VesqenIcons.Info,
                 onClick = { expanded = false; actions.onOpenDetails() },
                 enabled = actions.canOpenDetails,
                 modifier = Modifier.testTag("vesqen.now.more.info"),
@@ -950,7 +1111,7 @@ private fun NowMoreMenu(actions: NowActions, isLandscape: Boolean) {
             if (actions.showOrientationToggle) {
                 PaperMenuItem(
                     label = stringResource(if (isLandscape) R.string.switch_to_portrait else R.string.switch_to_landscape),
-                    icon = Icons.Outlined.ScreenRotation,
+                    icon = VesqenIcons.Rotate,
                     onClick = { expanded = false; actions.onToggleOrientation() },
                     modifier = Modifier.testTag("vesqen.now.orientation-toggle"),
                 )
@@ -970,8 +1131,6 @@ private fun NowCover(
     motionPolicy: VesqenMotionPolicy,
     onClick: () -> Unit,
 ) {
-    val shape = RoundedCornerShape(VesqenRadii.album)
-    val shadowColor = LocalVesqenColors.current.shadow
     // The cover settles when playback pauses and returns to full presence on play: a one-shot
     // state change, not a decorative loop. It follows the play button, since the player also stops
     // playing for a moment after every seek, which is no pause.
@@ -1001,6 +1160,13 @@ private fun NowCover(
     ) {
         AnimatedContent(
             targetState = presentation.animationIdentity,
+            // The shadow stays while one cover gives way to the next: a fading layer would cut it off at its edges.
+            modifier = Modifier
+                .graphicsLayer {
+                    scaleX = playScale
+                    scaleY = playScale
+                }
+                .coverShadow(LocalVesqenColors.current.coverShadow, VesqenRadii.album),
             transitionSpec = {
                 if (motionPolicy.reduceMotion) {
                     fadeIn(tween(motionPolicy.coverChangeMillis)) togetherWith fadeOut(tween(motionPolicy.coverChangeMillis))
@@ -1014,24 +1180,14 @@ private fun NowCover(
             label = "vesqen.now.artwork-transition",
         ) { key ->
             val cover = shownPresentation(key, latest)
-            Box(
+            AlbumArtwork(
+                track = cover.artworkTrack,
+                targetSize = COVER_MAX_DP.dp,
                 modifier = Modifier
                     .size(size)
-                    .graphicsLayer {
-                        scaleX = playScale
-                        scaleY = playScale
-                    }
-                    .shadow(24.dp, shape, ambientColor = shadowColor.copy(alpha = .24f), spotColor = shadowColor.copy(alpha = .24f)),
-            ) {
-                AlbumArtwork(
-                    track = cover.artworkTrack,
-                    targetSize = COVER_MAX_DP.dp,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .testTag("vesqen.now.artwork"),
-                    emphasized = true,
-                )
-            }
+                    .testTag("vesqen.now.artwork"),
+                emphasized = true,
+            )
         }
     }
 }
@@ -1205,8 +1361,11 @@ private fun NowLinerNotes(
             motionPolicy = motionPolicy,
             onToggle = actions.onToggleNotes,
         )
+        // While it opens and closes the body is clipped, so it is wider than the page by what its buttons hang out.
+        val bleed = textButtonInset()
         AnimatedVisibility(
             visible = open,
+            modifier = Modifier.horizontalBleed(bleed),
             enter = expandVertically(tween(motionPolicy.notesExpandMillis, easing = PaperEasing)) +
                 fadeIn(tween(motionPolicy.notesContentMillis, easing = PaperEasing)) +
                 slideInVertically(tween(motionPolicy.notesContentMillis, easing = PaperEasing)) { -it / 40 },
@@ -1215,7 +1374,7 @@ private fun NowLinerNotes(
             label = "vesqen.now.notes-body",
         ) {
             // The body scrolls inside its own bounds so transport never leaves the screen.
-            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = bleed)) {
                 NowLinerNotesBody(snapshot, currentTrack, telemetry, actions)
             }
         }
@@ -1300,7 +1459,7 @@ private fun NowLinerNotesHeader(
                 }
             }
             Icon(
-                imageVector = Icons.Filled.KeyboardArrowDown,
+                imageVector = VesqenIcons.ChevronDown,
                 contentDescription = null,
                 modifier = Modifier.rotate(chevron),
             )
@@ -1313,7 +1472,7 @@ private fun NowLinerNotesHeader(
  * the header's 56 dp hold it anyway; at large text the lines fill them, and where no navigation bar
  * follows, the last one stood on the screen's edge.
  */
-private val NotesTwoLinePadding = 6.dp
+private val NotesTwoLinePadding = VesqenSpacing.xs
 
 /** How the liner notes' header shows their name, the file's format and the output declaration. */
 internal enum class NotesHeaderForm { ONE_LINE, SUMMARY_BELOW, DECLARATION_BELOW, DECLARATION_ALONE }
@@ -1452,7 +1611,7 @@ private fun NowLinerNotesBody(
         if (declaration != null) {
             OutputStatusChip(declaration, onClick = actions.onOpenChain, modifier = Modifier.testTag("vesqen.now.open-chain"))
         } else {
-            TextButton(onClick = actions.onOpenChain, modifier = Modifier.testTag("vesqen.now.open-chain")) {
+            TextButton(onClick = actions.onOpenChain, modifier = Modifier.hangTextButton().testTag("vesqen.now.open-chain")) {
                 Text(stringResource(R.string.destination_chain))
             }
         }
@@ -1461,7 +1620,7 @@ private fun NowLinerNotesBody(
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(VesqenSpacing.xs)) {
+        Row(modifier = Modifier.hangTextButton(), horizontalArrangement = Arrangement.spacedBy(VesqenSpacing.xs)) {
             val outputModeDescription = stringResource(
                 if (snapshot.usbOutputStatus.mode == UsbOutputMode.STRICT_BIT_PERFECT) {
                     R.string.settings_strict_usb_output
@@ -1482,17 +1641,20 @@ private fun NowLinerNotesBody(
     }
 }
 
+/** The taller of the rows with a Latin and with a Chinese or Japanese value, so the rows keep one rhythm. */
+private val NotesRowHeight = 48.dp
+
 // The confidence note sits at the end of the row while it fits; otherwise it moves under the value,
 // so large text never squeezes the step label until a word breaks in the middle (#35).
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun NotesRow(step: String, valueAndConfidence: Pair<String, String>, tag: String) {
+internal fun NotesRow(step: String, valueAndConfidence: Pair<String, String>, tag: String) {
     Column(Modifier.fillMaxWidth()) {
         HorizontalDivider(color = LocalVesqenColors.current.hairline.copy(alpha = .1f))
         FlowRow(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 42.dp)
+                .heightIn(min = NotesRowHeight)
                 .padding(vertical = VesqenSpacing.xxs)
                 .semantics(mergeDescendants = true) {}
                 .testTag("vesqen.now.notes.$tag"),
@@ -1505,7 +1667,7 @@ private fun NotesRow(step: String, valueAndConfidence: Pair<String, String>, tag
                     style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp, letterSpacing = .08.em),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Text(text = valueAndConfidence.first, style = VesqenDataStyle.copy(fontSize = 14.sp))
+                Text(text = valueAndConfidence.first, style = VesqenDataStyle.copy(fontSize = 15.sp))
             }
             if (valueAndConfidence.second.isNotEmpty()) {
                 Text(
@@ -1513,7 +1675,8 @@ private fun NotesRow(step: String, valueAndConfidence: Pair<String, String>, tag
                     style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.End,
-                    modifier = Modifier.weight(1f),
+                    // The row asks for the least width; for Chinese and Japanese text that is one character.
+                    modifier = Modifier.weight(1f).width(IntrinsicSize.Max),
                 )
             }
         }
@@ -1549,13 +1712,12 @@ private fun PlaybackProgress(
     val progressContentDescription = stringResource(R.string.playback_progress)
     val enabled = snapshot.isControllerReady
     val played = if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-    val rail = MaterialTheme.colorScheme.onSurface.copy(alpha = .16f)
 
-    Column(modifier = modifier.fillMaxWidth()) {
+    Box(modifier = modifier.fillMaxWidth()) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(48.dp)
+                .height(ThinSliderHeight)
                 .testTag("vesqen.now.progress"),
         ) {
             Slider(
@@ -1579,26 +1741,12 @@ private fun PlaybackProgress(
                 valueRange = 0f..snapshot.durationMs.toFloat(),
                 enabled = enabled,
                 interactionSource = interactionSource,
-                thumb = {
-                    // Match the touch container so the 10 dp knob stays centred on the 2 dp line.
-                    Box(Modifier.size(width = 10.dp, height = 48.dp), contentAlignment = Alignment.Center) {
-                        Box(Modifier.size(10.dp).background(played, CircleShape))
-                    }
-                },
-                track = { sliderState ->
-                    androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(2.dp)) {
-                        val fraction = ((sliderState.value - sliderState.valueRange.start) /
-                            (sliderState.valueRange.endInclusive - sliderState.valueRange.start)).coerceIn(0f, 1f)
-                        val rtl = layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl
-                        val start = androidx.compose.ui.geometry.Offset(if (rtl) size.width else 0f, size.height / 2f)
-                        val end = androidx.compose.ui.geometry.Offset(if (rtl) 0f else size.width, size.height / 2f)
-                        drawLine(rail, start, end, size.height)
-                        if (fraction > 0f) drawLine(played, start, start + (end - start) * fraction, size.height)
-                    }
-                },
+                thumb = { ThinSliderThumb(played) },
+                track = { ThinSliderTrack(it, played) },
             )
         }
-        Row(modifier = Modifier.fillMaxWidth()) {
+        // Close under the line they belong to, inside the lower half of its touch area, which stays the slider's.
+        Row(modifier = Modifier.fillMaxWidth().padding(top = ThinSliderHeight / 2 + VesqenSpacing.xs)) {
             val timeStyle = VesqenDataStyle.copy(fontSize = 12.sp)
             Text(formatDuration(seekPosition.toLong()), style = timeStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.weight(1f))
@@ -1668,27 +1816,34 @@ private fun NowPlaybackOrderButton(
 private fun NowPlaybackOrderIcon(mode: PlaybackOrderMode) {
     when (mode) {
         PlaybackOrderMode.SHUFFLE_REPEAT_ALL,
-        PlaybackOrderMode.SHUFFLE_REPEAT_ONE -> Box(Modifier.size(26.dp), contentAlignment = Alignment.Center) {
-            Icon(Icons.Filled.Shuffle, null, Modifier.fillMaxSize())
+        PlaybackOrderMode.SHUFFLE_REPEAT_ONE -> Box(Modifier.size(28.dp)) {
+            // Side by side on the diagonal: line icons drawn over each other cannot be told apart.
+            Icon(VesqenIcons.Shuffle, null, Modifier.size(18.dp))
             Icon(
-                if (mode == PlaybackOrderMode.SHUFFLE_REPEAT_ONE) Icons.Filled.RepeatOne else Icons.Filled.Repeat,
+                if (mode == PlaybackOrderMode.SHUFFLE_REPEAT_ONE) VesqenIcons.RepeatOne else VesqenIcons.Repeat,
                 null,
-                Modifier.align(Alignment.BottomEnd).size(13.dp),
+                Modifier.align(Alignment.BottomEnd).size(14.dp),
             )
         }
-        PlaybackOrderMode.SEQUENTIAL -> Icon(Icons.Filled.FormatListNumbered, null)
-        PlaybackOrderMode.SHUFFLE -> Icon(Icons.Filled.Shuffle, null)
-        PlaybackOrderMode.REPEAT_ALL -> Icon(Icons.Filled.Repeat, null)
-        PlaybackOrderMode.REPEAT_ONE -> Icon(Icons.Filled.RepeatOne, null)
+        PlaybackOrderMode.SEQUENTIAL -> Icon(VesqenIcons.InOrder, null)
+        PlaybackOrderMode.SHUFFLE -> Icon(VesqenIcons.Shuffle, null)
+        PlaybackOrderMode.REPEAT_ALL -> Icon(VesqenIcons.Repeat, null)
+        PlaybackOrderMode.REPEAT_ONE -> Icon(VesqenIcons.RepeatOne, null)
     }
 }
 
+/** What a control has just done, shown for a moment at the top of Now. Compared by identity: the same words twice are two messages. */
+private class NowFeedbackMessage(val text: String, val millis: Long = 3_000)
+
 @Composable
-private fun PlaybackOrderFeedback(
+private fun NowFeedback(
     text: String?,
     motionPolicy: VesqenMotionPolicy,
     modifier: Modifier = Modifier,
 ) {
+    // Kept while the message fades out, so the pill does not empty and shrink first.
+    var lastText by remember { mutableStateOf("") }
+    SideEffect { if (text != null) lastText = text }
     AnimatedVisibility(
         visible = text != null,
         modifier = modifier,
@@ -1704,12 +1859,12 @@ private fun PlaybackOrderFeedback(
             fadeOut(tween(motionPolicy.modeChangeMillis * 3 / 4, easing = PaperEasing)) +
                 scaleOut(tween(motionPolicy.modeChangeMillis, easing = PaperEasing), targetScale = .96f)
         },
-        label = "vesqen.playback-order.feedback",
+        label = "vesqen.now.feedback",
     ) {
         Surface(
             modifier = Modifier
                 .widthIn(max = 280.dp)
-                .testTag("vesqen.now.playback-order-feedback")
+                .testTag("vesqen.now.feedback")
                 .semantics { liveRegion = LiveRegionMode.Polite },
             shape = CircleShape,
             color = MaterialTheme.colorScheme.surface,
@@ -1718,11 +1873,10 @@ private fun PlaybackOrderFeedback(
             shadowElevation = 4.dp,
         ) {
             Text(
-                text = text.orEmpty(),
+                text = text ?: lastText,
                 style = MaterialTheme.typography.bodyMedium,
+                textAlign = TextAlign.Center,
                 modifier = Modifier.padding(horizontal = VesqenSpacing.md, vertical = VesqenSpacing.xs),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
             )
         }
     }
@@ -1747,7 +1901,7 @@ private fun OutputModeDialog(
     val strictOn = snapshot.usbOutputStatus.mode == UsbOutputMode.STRICT_BIT_PERFECT
     val switchEnabled = strictUsbSwitchEnabled(snapshot.canSetUsbOutputMode, strictUsbPlatformUnavailable, strictOn)
     val strictOutputLabel = stringResource(R.string.settings_strict_usb_output)
-    AlertDialog(
+    PaperDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.player_output_mode)) },
         text = {
@@ -1848,34 +2002,4 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
     is Activity -> this
     is ContextWrapper -> baseContext.findActivity()
     else -> null
-}
-
-@Composable
-private fun NowEmbeddedEmptyState(modifier: Modifier = Modifier) {
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .testTag("vesqen.now.empty"),
-        contentAlignment = Alignment.Center,
-    ) {
-        Column(
-            modifier = Modifier
-                .widthIn(max = 420.dp)
-                .padding(horizontal = VesqenSpacing.lg),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(VesqenSpacing.xs),
-        ) {
-            Text(
-                text = stringResource(R.string.now_empty_title),
-                style = MaterialTheme.typography.headlineMedium,
-                textAlign = TextAlign.Center,
-            )
-            Text(
-                text = stringResource(R.string.now_empty_body),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-            )
-        }
-    }
 }

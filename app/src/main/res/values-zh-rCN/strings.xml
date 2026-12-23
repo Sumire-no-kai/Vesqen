@@ -19,16 +19,37 @@
     <string name="add_music_folder">添加音乐文件夹</string>
     <string name="manage_music_sources">管理音乐来源</string>
     <string name="remove_music_folder">移除</string>
-    <string name="library_scanning_source">正在扫描 %1$s…</string>
+    <string name="library_scanning_source">正在扫描“%1$s”…</string>
     <plurals name="library_scan_paused">
-        <item quantity="other">已在 %1$s 暂停扫描，已检查 %2$d 首曲目</item>
+        <item quantity="other">已在“%1$s”暂停扫描，已检查 %2$d 首曲目</item>
     </plurals>
     <string name="pause_scan">暂停</string>
     <string name="resume_scan">继续</string>
     <string name="library_source_scan_failed">无法刷新此来源，已有曲目会保留。</string>
-    <string name="library_folder_access_needs_renewal">文件夹访问权限已失效。请重新添加该文件夹并授权，以继续播放其中的曲目。</string>
+    <string name="library_folder_access_needs_renewal">文件夹访问权限已失效。重新授权后，即可继续播放其中的曲目。</string>
+    <!-- #325, #248: what a scan is doing and how it ended, per source -->
+    <plurals name="library_scanning_count">
+        <item quantity="other">正在扫描“%1$s”，本轮已检查 %2$d 首曲目</item>
+    </plurals>
+    <string name="library_scan_paused_source">已在“%1$s”暂停扫描</string>
+    <string name="library_scan_pausing">正在暂停扫描…</string>
+    <string name="library_scan_updating">正在更新曲库…</string>
+    <string name="library_device_source">设备音乐</string>
+    <string name="library_source_no_permission">没有读取此来源的权限，已有曲目会保留。</string>
+    <string name="library_source_not_ready">此来源暂时无法读取，已有曲目会保留。请稍后重新扫描。</string>
+    <plurals name="library_scan_skipped">
+        <item quantity="other">已跳过 %1$d 个不支持的音频文件（%2$s）</item>
+    </plurals>
+    <string name="library_scan_format_separator">、</string>
+    <string name="library_scan_complete">扫描完成</string>
+    <string name="library_scan_complete_skipped">扫描完成，已跳过不支持的音频文件（%1$s）</string>
+    <string name="library_scan_incomplete">扫描未完成，请重新扫描曲库。</string>
+    <string name="library_folder_renew">重新授权</string>
+    <string name="library_folder_renew_wrong">所选文件夹与原来的不同，访问权限未恢复。请选择原来的文件夹。</string>
+    <string name="library_folder_renew_denied">Android 未授予此文件夹的访问权限，请重试。</string>
+    <string name="library_folder_renew_gone">此文件夹已不在音乐来源中。</string>
     <string name="library_source_paused">扫描已暂停</string>
-    <string name="library_source_interrupted">扫描已中断；继续即可恢复</string>
+    <string name="library_source_interrupted">上次扫描未完成，请重新扫描曲库。</string>
     <plurals name="library_source_track_count">
         <item quantity="other">%1$d 首曲目</item>
     </plurals>
@@ -411,7 +432,8 @@
     <string name="create_playlist">新建播放列表</string>
     <string name="no_playlists_title">暂无播放列表</string>
     <string name="no_playlists_body">新建播放列表后，可从曲目详情中添加歌曲。</string>
-    <string name="empty_playlist_body">此播放列表中暂无歌曲，可从曲目详情中添加。</string>
+    <string name="empty_playlist_title">播放列表中暂无歌曲</string>
+    <string name="empty_playlist_body">可从曲目详情中将歌曲添加到此处。</string>
     <string name="playlist_name">播放列表名称</string>
     <string name="playlist_name_taken">已有同名的播放列表。</string>
     <string name="create">创建</string>
@@ -979,6 +1001,7 @@
     <plurals name="library_song_total">
         <item quantity="other">%1$d 首歌曲</item>
     </plurals>
+    <string name="library_favorites_empty_title">暂无喜欢的歌曲</string>
     <string name="library_favorites_empty">在播放页轻触爱心图标，即可将歌曲添加到此处。</string>
     <string name="chain_current_playing">当前播放</string>
     <string name="chain_segment_app">Vesqen 环节</string>
@@ -1123,11 +1146,45 @@
     <string name="unmatched_record_discard">丢弃记录</string>
     <string name="unmatched_record_discard_confirm_title">丢弃“%1$s”的记录？</string>
     <string name="unmatched_record_discard_confirm_body">这首歌曲的收藏、播放次数、在播放列表中的位置和导入的歌词将被删除，且无法恢复。音乐文件不受影响。</string>
+    <!-- #326 sleep timer -->
+    <string name="sleep_timer">睡眠定时</string>
+    <string name="sleep_timer_after_track">播完这首曲目</string>
+    <plurals name="sleep_timer_minutes">
+        <item quantity="other">%1$d 分钟</item>
+    </plurals>
+    <string name="sleep_timer_custom">自定义时长</string>
+    <string name="sleep_timer_finish_track">时间到后，播完曲目再暂停</string>
+    <plurals name="sleep_timer_status_minutes">
+        <item quantity="other">%1$d 分钟后暂停</item>
+    </plurals>
+    <plurals name="sleep_timer_status_minutes_finish">
+        <item quantity="other">%1$d 分钟后，播完当时的曲目再暂停</item>
+    </plurals>
+    <string name="sleep_timer_status_after_track">播完这首曲目后暂停</string>
+    <string name="sleep_timer_status_waiting">时间已到，播完这首曲目后暂停</string>
+    <string name="sleep_timer_turn_off">关闭定时</string>
+    <string name="sleep_timer_off_notice">睡眠定时已关闭</string>
+    <string name="sleep_timer_skipped_notice">曲目已切换，睡眠定时已关闭</string>
+    <string name="sleep_timer_failed">无法设置睡眠定时，请重试。</string>
+    <string name="sleep_timer_needs_playback">播放开始后，即可设置睡眠定时。</string>
+    <string name="sleep_timer_minutes_label">分钟</string>
+    <string name="sleep_timer_minutes_range">请输入 %1$d 至 %2$d 之间的数字</string>
+    <string name="sleep_timer_start">开始</string>
     <!-- #169 local lyrics -->
     <string name="now_more_options">更多选项</string>
     <string name="lyrics_show">显示歌词</string>
     <string name="lyrics_show_cover">显示封面</string>
     <string name="lyrics_import">导入歌词</string>
+    <string name="lyrics_timing_adjust">调整歌词时间</string>
+    <string name="lyrics_timing">歌词时间</string>
+    <string name="lyrics_timing_advance">提前 0.5 秒</string>
+    <string name="lyrics_timing_delay">延后 0.5 秒</string>
+    <string name="lyrics_timing_reset">还原</string>
+    <string name="lyrics_timing_earlier">当前：提前 %1$s 秒</string>
+    <string name="lyrics_timing_later">当前：延后 %1$s 秒</string>
+    <string name="lyrics_timing_none">当前：未调整</string>
+    <string name="lyrics_timing_failed">未能保存调整，请重试。</string>
+    <string name="lyrics_timing_changed">歌词已变化，请查看后重新调整。</string>
     <string name="lyrics_remove">移除歌词</string>
     <string name="lyrics_remove_confirm_title">移除导入的歌词？</string>
     <string name="lyrics_remove_confirm_body">Vesqen 将删除其保存的这份歌词副本。导入时所选的文件不受影响。</string>

@@ -24,7 +24,6 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -44,7 +43,9 @@ import io.github.sumirenokai.vesqen.premium.LicenseResult
 import io.github.sumirenokai.vesqen.premium.LicenseState
 import io.github.sumirenokai.vesqen.premium.PremiumAccess
 import io.github.sumirenokai.vesqen.premium.PremiumState
+import io.github.sumirenokai.vesqen.ui.components.PageWidth
 import io.github.sumirenokai.vesqen.ui.components.PaperCard
+import io.github.sumirenokai.vesqen.ui.components.PaperDialog
 import io.github.sumirenokai.vesqen.ui.components.PaperDivider
 import io.github.sumirenokai.vesqen.ui.components.ScrollableDialogBody
 import io.github.sumirenokai.vesqen.ui.theme.VesqenSpacing
@@ -68,7 +69,7 @@ fun PremiumScreen(
     Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         LazyColumn(
             modifier = Modifier
-                .widthIn(max = 720.dp)
+                .widthIn(max = PageWidth.cards)
                 .fillMaxWidth()
                 .testTag("vesqen.premium"),
             contentPadding = PaddingValues(bottom = VesqenSpacing.xl),
@@ -96,7 +97,7 @@ fun PremiumScreen(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier
-                        .padding(start = VesqenSpacing.lg + VesqenSpacing.xxs, end = VesqenSpacing.lg, top = VesqenSpacing.md)
+                        .padding(start = VesqenSpacing.lg, end = VesqenSpacing.lg, top = VesqenSpacing.md)
                         .testTag("vesqen.premium.terms"),
                 )
             }
@@ -110,7 +111,7 @@ fun PremiumScreen(
 /** #503: where the trial stands, in the words of the Settings row, and what that means now. */
 @Composable
 private fun PremiumStatusCard(state: PremiumState) {
-    PaperCard(Modifier.padding(horizontal = VesqenSpacing.lg, vertical = VesqenSpacing.xs)) {
+    PaperCard(Modifier.padding(start = VesqenSpacing.lg, end = VesqenSpacing.lg, top = VesqenSpacing.md)) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -165,7 +166,7 @@ internal fun StrictOutputIntroductionDialog(
     onDismiss: () -> Unit,
     onOpenPremium: () -> Unit,
 ) {
-    AlertDialog(
+    PaperDialog(
         modifier = Modifier.testTag("vesqen.premium.strict-intro"),
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.premium_strict_intro_title)) },

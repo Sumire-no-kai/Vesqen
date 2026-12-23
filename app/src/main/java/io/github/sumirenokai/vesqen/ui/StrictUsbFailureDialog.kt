@@ -1,7 +1,6 @@
 package io.github.sumirenokai.vesqen.ui
 
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -24,6 +23,7 @@ import io.github.sumirenokai.vesqen.playback.UsbOutputFailure
 import io.github.sumirenokai.vesqen.playback.UsbOutputFailureOrigin
 import io.github.sumirenokai.vesqen.playback.UsbOutputMode
 import io.github.sumirenokai.vesqen.playback.UsbOutputStatus
+import io.github.sumirenokai.vesqen.ui.components.PaperDialog
 import io.github.sumirenokai.vesqen.ui.components.ScrollableDialogBody
 import io.github.sumirenokai.vesqen.ui.screens.strictUsbFailureReason
 import io.github.sumirenokai.vesqen.playback.failureInterruptsUser
@@ -36,7 +36,7 @@ internal fun StrictUsbUnavailableDialog(
     onDismiss: () -> Unit,
 ) {
     support?.takeUnless(OfficialMixerApiSupport::mixerApiAvailable) ?: return
-    AlertDialog(
+    PaperDialog(
         modifier = Modifier.testTag("vesqen.output.unavailable-dialog"),
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.strict_usb_unavailable_title)) },
@@ -104,7 +104,7 @@ internal fun StrictUsbFailureDialog(
     if (status.decisionCode == SYSTEM_USB_VOLUME_NOT_RESTORED) {
         val device = status.deviceName ?: stringResource(R.string.settings_usb_device_unknown)
         val dismiss = { dismissedFailure = failureKey }
-        AlertDialog(
+        PaperDialog(
             modifier = Modifier.testTag("vesqen.output.system-volume-warning-dialog"),
             onDismissRequest = dismiss,
             title = { Text(stringResource(R.string.usb_system_volume_not_restored_title)) },
@@ -127,7 +127,7 @@ internal fun StrictUsbFailureDialog(
             dismissedFailure = failureKey
             onAnswerUsbOutputConsent(status, accept)
         }
-        AlertDialog(
+        PaperDialog(
             modifier = Modifier.testTag("$tag-dialog"),
             onDismissRequest = { answer(false) },
             title = { Text(stringResource(if (introduction) R.string.usb_direct_intro_title else R.string.usb_fixed_volume_title)) },
@@ -155,7 +155,7 @@ internal fun StrictUsbFailureDialog(
                 preferences.edit().putBoolean("trial_system_output", true).apply()
                 dismissedFailure = failureKey
             }
-            AlertDialog(
+            PaperDialog(
                 onDismissRequest = acknowledge,
                 title = { Text(stringResource(R.string.settings_strict_usb_output)) },
                 text = { Text(stringResource(R.string.usb_quality_trial)) },
@@ -185,7 +185,7 @@ internal fun StrictUsbFailureDialog(
     // #119: an ended trial is not fixed by another DAC; offer Pro features instead of keeping strict.
     val openPremium = onOpenPremium?.takeIf { failure == UsbOutputFailure.TRIAL_ENDED }
 
-    AlertDialog(
+    PaperDialog(
         modifier = Modifier.testTag("vesqen.output.failure-dialog"),
         onDismissRequest = acknowledge,
         title = { Text(stringResource(if (status.systemOutputBlocked) R.string.settings_system_output else R.string.chain_strict_failed_title)) },

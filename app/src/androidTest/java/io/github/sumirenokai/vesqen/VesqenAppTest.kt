@@ -644,10 +644,9 @@ class VesqenAppTest {
         composeRule.onNodeWithTag("vesqen.nav.now").performClick()
         composeRule.onNodeWithTag("vesqen.now.empty").assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.now_empty_title)).assertIsDisplayed()
-        composeRule.onAllNodesWithText(context.getString(R.string.browse_library)).assertCountEquals(0)
         composeRule.onAllNodesWithTag("vesqen.now.orientation-toggle").assertCountEquals(0)
         composeRule.onNodeWithTag("vesqen.nav.now").assertIsSelected()
-        composeRule.onNodeWithTag("vesqen.nav.library").performClick()
+        composeRule.onNodeWithText(context.getString(R.string.browse_library)).performClick()
         composeRule.onNodeWithTag("vesqen.nav.library").assertIsSelected()
 
         // Chain is a tab: no back arrow, and Back returns to Library like the other tabs.
@@ -1250,14 +1249,14 @@ class VesqenAppTest {
      * which hide the rail and take the whole window, so each column is centred on its own container.
      */
     @Test
-    fun settings_and_its_pages_keep_a_centred_720dp_column_on_a_wide_window() {
+    fun settings_and_its_pages_keep_a_centred_column_on_a_wide_window() {
         val windowWidth = 900.dp
         render(grantedState(), containerWidth = windowWidth, containerHeight = 720.dp)
-        fun assertCentredColumn(tag: String, besideRail: Boolean) {
+        fun assertCentredColumn(tag: String, besideRail: Boolean, width: Dp = 720.dp) {
             val railShown = composeRule.onAllNodesWithTag("vesqen.nav.settings").fetchSemanticsNodes().isNotEmpty()
             assertEquals("$tag sits beside the navigation rail", besideRail, railShown)
             val containerCentre = ((if (besideRail) NavigationRailWidth else 0.dp) + windowWidth) / 2
-            val column = composeRule.onNodeWithTag(tag).assertWidthIsEqualTo(720.dp).getUnclippedBoundsInRoot()
+            val column = composeRule.onNodeWithTag(tag).assertWidthIsEqualTo(width).getUnclippedBoundsInRoot()
             val centre = (column.left + column.right) / 2
             assertTrue("$tag is centred: $centre, expected $containerCentre", abs((centre - containerCentre).value) <= 1f)
         }
@@ -1271,12 +1270,13 @@ class VesqenAppTest {
 
         composeRule.onNodeWithTag("vesqen.settings").performScrollToNode(hasTestTag("vesqen.settings.privacy-policy"))
         composeRule.onNodeWithTag("vesqen.settings.privacy-policy").performClick()
-        assertCentredColumn("vesqen.privacy", besideRail = false)
+        // Running text keeps to a 520 dp line.
+        assertCentredColumn("vesqen.privacy", besideRail = false, width = 568.dp)
         composeRule.onNodeWithTag("vesqen.privacy.back").performClick()
 
         composeRule.onNodeWithTag("vesqen.settings").performScrollToNode(hasTestTag("vesqen.settings.licenses"))
         composeRule.onNodeWithTag("vesqen.settings.licenses").performClick()
-        assertCentredColumn("vesqen.licenses", besideRail = false)
+        assertCentredColumn("vesqen.licenses", besideRail = false, width = 568.dp)
     }
 
     @Test
@@ -3748,7 +3748,7 @@ class VesqenAppTest {
         composeRule.onAllNodesWithTag("vesqen.now.playback-order").assertCountEquals(1)
         composeRule.onAllNodesWithTag("vesqen.now.shuffle").assertCountEquals(0)
         composeRule.onAllNodesWithTag("vesqen.now.repeat").assertCountEquals(0)
-        composeRule.onAllNodesWithTag("vesqen.now.playback-order-feedback").assertCountEquals(0)
+        composeRule.onAllNodesWithTag("vesqen.now.feedback").assertCountEquals(0)
         composeRule.onNodeWithTag("vesqen.now.playback-order").assert(
             SemanticsMatcher.expectValue(
                 SemanticsProperties.StateDescription,
@@ -3770,7 +3770,7 @@ class VesqenAppTest {
                 context.getString(R.string.playback_order_shuffle_repeat_all),
             ),
         )
-        composeRule.onAllNodesWithTag("vesqen.now.playback-order-feedback").assertCountEquals(0)
+        composeRule.onAllNodesWithTag("vesqen.now.feedback").assertCountEquals(0)
         composeRule.runOnIdle {
             playbackOrder.value = PlaybackOrderMode.SEQUENTIAL
         }
@@ -3783,12 +3783,12 @@ class VesqenAppTest {
             ),
         )
         composeRule.waitUntil(timeoutMillis = 1_000) {
-            composeRule.onAllNodesWithTag("vesqen.now.playback-order-feedback")
+            composeRule.onAllNodesWithTag("vesqen.now.feedback")
                 .fetchSemanticsNodes()
                 .isNotEmpty()
         }
-        composeRule.onNodeWithTag("vesqen.now.playback-order-feedback").assertIsDisplayed()
-        val feedbackBounds = composeRule.onNodeWithTag("vesqen.now.playback-order-feedback")
+        composeRule.onNodeWithTag("vesqen.now.feedback").assertIsDisplayed()
+        val feedbackBounds = composeRule.onNodeWithTag("vesqen.now.feedback")
             .fetchSemanticsNode()
             .boundsInRoot
         val orderControlBounds = composeRule.onNodeWithTag("vesqen.now.playback-order")
@@ -4422,7 +4422,7 @@ class VesqenAppTest {
         render(state = uiState, stateProvider = { uiState }, onLyricsImportNoticeShown = { id -> if (uiState.lyricsImportNotice?.id == id) uiState = uiState.copy(lyricsImportNotice = null) },)
 
         uiState = uiState.copy(lyricsImportNotice = LyricsImportNotice(1, 1, LyricsImportResult.NO_LYRICS))
-        composeRule.onNodeWithTag("vesqen.lyrics-notice").assertIsDisplayed()
+        composeRule.onNodeWithTag("vesqen.notice").assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.lyrics_import_no_lyrics)).assertIsDisplayed()
         composeRule.onAllNodesWithTag("vesqen.lyrics-import-result").assertCountEquals(0)
     }
@@ -4434,7 +4434,7 @@ class VesqenAppTest {
         render(state = uiState, stateProvider = { uiState }, onLyricsImportNoticeShown = { id -> if (uiState.lyricsImportNotice?.id == id) uiState = uiState.copy(lyricsImportNotice = null) },)
 
         uiState = uiState.copy(lyricsImportNotice = LyricsImportNotice(1, 1, LyricsImportResult.NO_LYRICS))
-        composeRule.onNodeWithTag("vesqen.lyrics-notice").assertIsDisplayed()
+        composeRule.onNodeWithTag("vesqen.notice").assertIsDisplayed()
         // A stopped clock keeps the notice well inside its 4 s, so only opening Now can remove it.
         composeRule.mainClock.autoAdvance = false
         composeRule.onNodeWithTag("vesqen.mini-player.open-now").performClick()
@@ -4442,7 +4442,7 @@ class VesqenAppTest {
         composeRule.mainClock.autoAdvance = true
 
         composeRule.onNodeWithTag("vesqen.now.player-page").assertIsDisplayed()
-        composeRule.onAllNodesWithTag("vesqen.lyrics-notice").assertCountEquals(0)
+        composeRule.onAllNodesWithTag("vesqen.notice").assertCountEquals(0)
         composeRule.onAllNodesWithTag("vesqen.lyrics-import-result").assertCountEquals(0)
         assertFocusedNowControlsAreFullyVisible()
     }
@@ -4460,12 +4460,12 @@ class VesqenAppTest {
         )
 
         uiState = uiState.copy(lyricsImportNotice = LyricsImportNotice(1, 1, LyricsImportResult.IMPORTED))
-        val notice = composeRule.onNodeWithTag("vesqen.lyrics-notice").assertIsDisplayed().getBoundsInRoot()
+        val notice = composeRule.onNodeWithTag("vesqen.notice").assertIsDisplayed().getBoundsInRoot()
         val miniPlayer = composeRule.onNodeWithTag("vesqen.mini-player").assertIsDisplayed().getBoundsInRoot()
         assertTrue("The notice $notice overlaps the mini-player $miniPlayer", notice.bottom <= miniPlayer.top)
         composeRule.onNodeWithTag("vesqen.mini-player.play-pause").performClick()
         assertEquals(1, playPauses)
-        composeRule.onNodeWithTag("vesqen.lyrics-notice").assertIsDisplayed()
+        composeRule.onNodeWithTag("vesqen.notice").assertIsDisplayed()
     }
 
     // #191 D5: after process death Now comes back before the player does; the result waits until the
@@ -4493,7 +4493,7 @@ class VesqenAppTest {
         )
         composeRule.waitForIdle()
         assertEquals(0, noticesShown)
-        composeRule.onAllNodesWithTag("vesqen.lyrics-notice").assertCountEquals(0)
+        composeRule.onAllNodesWithTag("vesqen.notice").assertCountEquals(0)
         composeRule.onAllNodesWithTag("vesqen.lyrics-import-result").assertCountEquals(0)
         composeRule.onAllNodesWithTag("vesqen.lyrics-imported-announcement", useUnmergedTree = true).assertCountEquals(0)
 
@@ -4502,7 +4502,7 @@ class VesqenAppTest {
         assertEquals(1, noticesShown)
         assertTrue(lyrics.shown)
         composeRule.onAllNodesWithTag("vesqen.lyrics-imported-announcement", useUnmergedTree = true).assertCountEquals(1)
-        composeRule.onAllNodesWithTag("vesqen.lyrics-notice").assertCountEquals(0)
+        composeRule.onAllNodesWithTag("vesqen.notice").assertCountEquals(0)
         composeRule.onAllNodesWithTag("vesqen.lyrics-import-result").assertCountEquals(0)
     }
 
@@ -4555,11 +4555,11 @@ class VesqenAppTest {
         uiState = uiState.copy(lyricsImportNotice = LyricsImportNotice(1, 1, LyricsImportResult.IMPORTED))
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("vesqen.queue-cleared").assertIsDisplayed()
-        composeRule.onAllNodesWithTag("vesqen.lyrics-notice").assertCountEquals(0)
+        composeRule.onAllNodesWithTag("vesqen.notice").assertCountEquals(0)
 
         composeRule.onNodeWithTag("vesqen.queue-cleared.undo").performClick()
         assertEquals(1, undone)
-        composeRule.onNodeWithTag("vesqen.lyrics-notice").assertIsDisplayed()
+        composeRule.onNodeWithTag("vesqen.notice").assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.lyrics_imported)).assertIsDisplayed()
     }
 
@@ -4592,7 +4592,7 @@ class VesqenAppTest {
         composeRule.onNodeWithTag("vesqen.lyrics-imported-announcement", useUnmergedTree = true)
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
             .assert(hasContentDescription(context.getString(R.string.lyrics_imported)))
-        composeRule.onAllNodesWithTag("vesqen.lyrics-notice").assertCountEquals(0)
+        composeRule.onAllNodesWithTag("vesqen.notice").assertCountEquals(0)
         composeRule.onAllNodesWithTag("vesqen.lyrics-import-result").assertCountEquals(0)
         assertFocusedNowControlsAreFullyVisible()
 
@@ -4627,7 +4627,7 @@ class VesqenAppTest {
         uiState = uiState.copy(lyricsImportNotice = LyricsImportNotice(1, 1, LyricsImportResult.UNREADABLE))
         composeRule.onNodeWithTag("vesqen.lyrics-import-result").assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.lyrics_import_unreadable)).assertIsDisplayed()
-        composeRule.onAllNodesWithTag("vesqen.lyrics-notice").assertCountEquals(0)
+        composeRule.onAllNodesWithTag("vesqen.notice").assertCountEquals(0)
         composeRule.onNodeWithText(context.getString(R.string.lyrics_import_result_ok)).performClick()
         composeRule.onAllNodesWithTag("vesqen.lyrics-import-result").assertCountEquals(0)
         assertFalse(lyrics.shown)
@@ -4636,7 +4636,7 @@ class VesqenAppTest {
         composeRule.waitForIdle()
         assertTrue(lyrics.shown)
         composeRule.onAllNodesWithTag("vesqen.lyrics-imported-announcement", useUnmergedTree = true).assertCountEquals(1)
-        composeRule.onAllNodesWithTag("vesqen.lyrics-notice").assertCountEquals(0)
+        composeRule.onAllNodesWithTag("vesqen.notice").assertCountEquals(0)
         composeRule.onAllNodesWithTag("vesqen.lyrics-import-result").assertCountEquals(0)
         assertFocusedNowControlsAreFullyVisible()
     }

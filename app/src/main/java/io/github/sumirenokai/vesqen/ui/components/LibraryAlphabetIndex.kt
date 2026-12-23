@@ -137,7 +137,7 @@ internal fun LibraryAlphabetIndex(sections: Map<String, Int>, listState: LazyLis
         }
     }
     if (showPicker) {
-        AlertDialog(onDismissRequest = { showPicker = false },
+        PaperDialog(onDismissRequest = { showPicker = false },
             title = { Text(stringResource(R.string.jump_to_letter)) },
             text = {
                 // #416 L-4: the 27 letters outgrow the dialog on a phone, so the list marks a cut

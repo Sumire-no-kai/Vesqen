@@ -13,7 +13,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -42,6 +41,7 @@ import io.github.sumirenokai.vesqen.library.StorageScan
 import io.github.sumirenokai.vesqen.library.StorageScanAccess
 import io.github.sumirenokai.vesqen.ui.components.ConfirmDestructiveDialog
 import io.github.sumirenokai.vesqen.ui.components.DialogBodyTextButton
+import io.github.sumirenokai.vesqen.ui.components.PaperDialog
 import io.github.sumirenokai.vesqen.ui.components.ScrollableDialogBody
 
 /** #249: the GitHub build's whole-storage scan, for Settings and the Library; null in the Play build. */
@@ -238,7 +238,7 @@ private fun StorageScanDialogFrame(
     tag: String,
     onChooseRemoval: (() -> Unit)? = null,
 ) {
-    AlertDialog(
+    PaperDialog(
         modifier = Modifier.testTag(tag),
         onDismissRequest = onDismiss,
         title = { Text(title) },

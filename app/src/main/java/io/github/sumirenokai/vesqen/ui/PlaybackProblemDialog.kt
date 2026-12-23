@@ -3,7 +3,6 @@ package io.github.sumirenokai.vesqen.ui
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -19,6 +18,7 @@ import io.github.sumirenokai.vesqen.playback.PlaybackInterruptions
 import io.github.sumirenokai.vesqen.playback.PlaybackProblem
 import io.github.sumirenokai.vesqen.playback.UnplayableTrackSettings
 import io.github.sumirenokai.vesqen.playback.message
+import io.github.sumirenokai.vesqen.ui.components.PaperDialog
 import io.github.sumirenokai.vesqen.ui.components.ScrollableDialogBody
 import io.github.sumirenokai.vesqen.ui.theme.VesqenSpacing
 
@@ -54,7 +54,7 @@ internal fun PlaybackProblemDialog(
             Text(stringResource(R.string.retry_playback))
         }
     }
-    AlertDialog(
+    PaperDialog(
         modifier = Modifier.testTag("vesqen.playback-problem"),
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.playback_problem_title)) },

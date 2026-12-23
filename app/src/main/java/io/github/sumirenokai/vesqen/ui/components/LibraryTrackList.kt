@@ -4,19 +4,22 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.gestures.scrollable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.DragHandle
-import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -29,6 +32,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -38,8 +42,11 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.draw.drawBehind
@@ -48,6 +55,7 @@ import io.github.sumirenokai.vesqen.R
 import io.github.sumirenokai.vesqen.library.AudioTrack
 import io.github.sumirenokai.vesqen.ui.theme.VesqenSpacing
 import io.github.sumirenokai.vesqen.ui.theme.LocalVesqenColors
+import io.github.sumirenokai.vesqen.ui.theme.VesqenIcons
 import kotlin.math.abs
 
 /** The browsing list stays mounted while its overflow buttons become reorder handles. */
@@ -76,8 +84,8 @@ internal fun LibraryTrackList(
     // painter renders into its own bitmap, so a painter per row allocated, drew and uploaded a new
     // bitmap for every row a fling brought in (#50). The rows draw the same icon at the same size,
     // so they share the cached bitmap.
-    val moreIcon = rememberVectorPainter(Icons.Filled.MoreVert)
-    val dragIcon = rememberVectorPainter(Icons.Filled.DragHandle)
+    val moreIcon = rememberVectorPainter(VesqenIcons.More)
+    val dragIcon = rememberVectorPainter(VesqenIcons.Drag)
     val artworkFallback = rememberTwinPathsPainter()
     val upLabel = stringResource(R.string.move_up)
     val downLabel = stringResource(R.string.move_down)
@@ -137,7 +145,9 @@ internal fun LibraryTrackList(
             }?.let { moveCurrent(id, it.index) }
         }
     }
-    Row(Modifier.fillMaxSize()) {
+    // Without the A–Z strip the rows run past the page margin, for the target of their last button.
+    val endPadding = if (alphabetSections.isEmpty()) VesqenSpacing.sm else 0.dp
+    ListColumn(listState) {
         LazyColumn(
             state = listState,
             modifier = Modifier.weight(1f).fillMaxSize().testTag("vesqen.library.tracks")
@@ -171,7 +181,7 @@ internal fun LibraryTrackList(
             // trailing more button carries its own 12 dp inset, so the end margin is half.
             contentPadding = PaddingValues(
                 start = VesqenSpacing.lg,
-                end = if (alphabetSections.isEmpty()) VesqenSpacing.sm else 0.dp,
+                end = endPadding,
                 top = VesqenSpacing.xs,
                 bottom = VesqenSpacing.md,
             ),
@@ -193,7 +203,7 @@ internal fun LibraryTrackList(
                     if (index > 0) add(CustomAccessibilityAction(upLabel) { move(track.id, index - 1); true })
                     if (index < tracks.lastIndex) add(CustomAccessibilityAction(downLabel) { move(track.id, index + 1); true })
                 }
-                Box(if (dragging) rowModifier else rowModifier.hairlineBelow()) {
+                Box(if (dragging) rowModifier else rowModifier.hairlineBelow(end = endPadding)) {
                     TrackRow(
                         track = track,
                         isCurrent = track.id == currentTrackId,
@@ -208,7 +218,7 @@ internal fun LibraryTrackList(
                             {
                                 Icon(dragIcon, stringResource(R.string.drag_track_order),
                                     Modifier.size(48.dp).testTag("vesqen.library.drag.${track.id}")
-                                        .padding(12.dp),
+                                        .padding(VesqenSpacing.sm),
                                 )
                             }
                         },
@@ -220,13 +230,31 @@ internal fun LibraryTrackList(
     }
 }
 
-/** The B list rule: one ink hairline along the bottom edge of a row. */
+/**
+ * [content] in the Library's column. Where a wide window leaves margins beside it, a drag there scrolls
+ * [list] too: on a tablet that is where the thumbs are.
+ */
 @Composable
-internal fun Modifier.hairlineBelow(): Modifier {
+private fun ListColumn(list: LazyListState, content: @Composable RowScope.() -> Unit) {
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        // Behind the list, which takes every touch on its own area.
+        Spacer(
+            Modifier.matchParentSize().clearAndSetSemantics {}
+                .scrollable(list, Orientation.Vertical, reverseDirection = true),
+        )
+        Row(Modifier.widthIn(max = PageWidth.list).fillMaxSize(), content = content)
+    }
+}
+
+/** The B list rule: one ink hairline along the bottom edge of a row, ending [end] before the row does. */
+@Composable
+internal fun Modifier.hairlineBelow(end: Dp = 0.dp): Modifier {
     val hairline = LocalVesqenColors.current.hairline
     return drawBehind {
         val y = size.height - .5.dp.toPx()
-        drawLine(hairline, Offset(0f, y), Offset(size.width, y), 1.dp.toPx())
+        val inset = end.toPx()
+        val rtl = layoutDirection == LayoutDirection.Rtl
+        drawLine(hairline, Offset(if (rtl) inset else 0f, y), Offset(if (rtl) size.width else size.width - inset, y), 1.dp.toPx())
     }
 }
 

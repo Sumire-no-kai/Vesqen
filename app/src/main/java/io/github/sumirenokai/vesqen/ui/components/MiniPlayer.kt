@@ -23,11 +23,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.SkipNext
-import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonColors
 import androidx.compose.material3.IconButtonDefaults
@@ -56,6 +51,8 @@ import io.github.sumirenokai.vesqen.R
 import io.github.sumirenokai.vesqen.library.AudioTrack
 import io.github.sumirenokai.vesqen.playback.OutputDeclaration
 import io.github.sumirenokai.vesqen.playback.PlaybackSnapshot
+import io.github.sumirenokai.vesqen.ui.theme.VesqenIcons
+import io.github.sumirenokai.vesqen.ui.theme.VesqenSpacing
 
 internal val MiniPlayerHeight = 64.dp
 
@@ -67,6 +64,9 @@ internal val MiniPlayerMaxWidth = 560.dp
 // taller and pushed the second line out. By default Compose does not apply the line height to a single line;
 // Tight holds taller fonts to it and leaves shorter ones as they are.
 private val MiniPlayerLineHeight = 1.22.em
+
+/** The round cover is concentric with the capsule's end: 56 dp of row less 44 dp of cover, halved. */
+private val CoverInset = 6.dp
 private val MiniPlayerLineHeightStyle = LineHeightStyle(
     // The share of the cut taken below the baseline. A fifth, the share Instrument Sans itself has there, keeps
     // the baseline close to that of an English line and leaves room for the descenders of Latin letters beside
@@ -120,7 +120,7 @@ fun MiniPlayer(
         BoxWithConstraints {
             val showPrevious = maxWidth >= MiniPlayerPreviousMinWidth || fontScale < MiniPlayerPreviousMaxFontScale
             Row(
-                modifier = Modifier.padding(start = 4.dp, top = 4.dp, end = 8.dp, bottom = 4.dp),
+                modifier = Modifier.padding(start = VesqenSpacing.xxs, top = VesqenSpacing.xxs, end = VesqenSpacing.xs, bottom = VesqenSpacing.xxs),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 val openNowInteraction = remember { MutableInteractionSource() }
@@ -143,7 +143,7 @@ fun MiniPlayer(
                     // that kept the title clear of the curve cost 8 dp of title width (#143 Q13).
                     Box(Modifier.matchParentSize().clip(CircleShape).indication(openNowInteraction, ripple()))
                     Row(
-                        modifier = Modifier.fillMaxWidth().padding(start = 6.dp),
+                        modifier = Modifier.fillMaxWidth().padding(start = CoverInset),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         AlbumArtwork(
@@ -152,7 +152,7 @@ fun MiniPlayer(
                             modifier = Modifier.size(44.dp),
                             shape = CircleShape,
                         )
-                        Spacer(Modifier.width(12.dp))
+                        Spacer(Modifier.width(VesqenSpacing.sm))
                         Column(
                             modifier = Modifier.weight(1f),
                             verticalArrangement = Arrangement.spacedBy(1.dp),
@@ -160,7 +160,6 @@ fun MiniPlayer(
                             Text(
                                 text = title,
                                 style = MaterialTheme.typography.titleMedium.copy(
-                                    fontSize = 18.sp,
                                     lineHeight = MiniPlayerLineHeight,
                                     lineHeightStyle = MiniPlayerLineHeightStyle,
                                 ),
@@ -190,7 +189,7 @@ fun MiniPlayer(
                     colors = IconButtonDefaults.iconButtonColors(),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.SkipPrevious,
+                        imageVector = VesqenIcons.Previous,
                         contentDescription = stringResource(R.string.previous),
                         modifier = Modifier.size(20.dp),
                     )
@@ -202,7 +201,7 @@ fun MiniPlayer(
                     colors = IconButtonDefaults.filledIconButtonColors(),
                 ) {
                     Icon(
-                        imageVector = if (snapshot.showsPauseAction) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                        imageVector = if (snapshot.showsPauseAction) VesqenIcons.Pause else VesqenIcons.Play,
                         contentDescription = stringResource(if (snapshot.showsPauseAction) R.string.pause else R.string.play),
                         modifier = Modifier.size(22.dp),
                     )
@@ -214,7 +213,7 @@ fun MiniPlayer(
                     colors = IconButtonDefaults.iconButtonColors(),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.SkipNext,
+                        imageVector = VesqenIcons.Next,
                         contentDescription = stringResource(R.string.next),
                         modifier = Modifier.size(20.dp),
                     )

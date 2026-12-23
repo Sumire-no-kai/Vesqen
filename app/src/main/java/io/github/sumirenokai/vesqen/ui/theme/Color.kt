@@ -40,6 +40,8 @@ data class VesqenExtendedColors(
     val warning: Color,
     /** Warm shadow tint for light surfaces; dark surfaces separate by fill and border instead. */
     val shadow: Color,
+    /** The shadow under the cover in Now, drawn at this strength in both themes (B §4.3 and its dark board). */
+    val coverShadow: Color,
 )
 
 internal val LightExtendedColors = VesqenExtendedColors(
@@ -49,6 +51,7 @@ internal val LightExtendedColors = VesqenExtendedColors(
     radioIdle = RadioIdleLight,
     warning = AmberDeep,
     shadow = Color(0xFF28201A),
+    coverShadow = Color(0xFF281E10).copy(alpha = .24f),
 )
 
 internal val DarkExtendedColors = VesqenExtendedColors(
@@ -58,6 +61,7 @@ internal val DarkExtendedColors = VesqenExtendedColors(
     radioIdle = RadioIdleDark,
     warning = AmberBright,
     shadow = Color(0xFF000000),
+    coverShadow = Color(0xFF000000).copy(alpha = .45f),
 )
 
 val LocalVesqenColors = staticCompositionLocalOf { LightExtendedColors }

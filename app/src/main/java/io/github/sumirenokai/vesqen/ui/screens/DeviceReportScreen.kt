@@ -23,7 +23,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.HorizontalDivider
@@ -38,6 +37,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.layout.FirstBaseline
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -52,7 +52,9 @@ import io.github.sumirenokai.vesqen.reports.DeviceReportFailure
 import io.github.sumirenokai.vesqen.reports.DeviceReportOptions
 import io.github.sumirenokai.vesqen.reports.DeviceReportState
 import io.github.sumirenokai.vesqen.reports.DeviceReporter
+import io.github.sumirenokai.vesqen.ui.components.PageWidth
 import io.github.sumirenokai.vesqen.ui.components.PaperCard
+import io.github.sumirenokai.vesqen.ui.components.PaperDialog
 import io.github.sumirenokai.vesqen.ui.components.PaperDivider
 import io.github.sumirenokai.vesqen.ui.components.ScrollableDialogBody
 import io.github.sumirenokai.vesqen.ui.components.EqualButtons
@@ -86,7 +88,7 @@ fun DeviceReportScreen(
     val discardOnBack = report != null && state !is DeviceReportState.Sending
     BackHandler(enabled = discardOnBack) { deviceReporter.discard() }
     Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-        Column(Modifier.fillMaxHeight().widthIn(max = 720.dp).fillMaxWidth()) {
+        Column(Modifier.fillMaxHeight().widthIn(max = PageWidth.cards).fillMaxWidth()) {
             LazyColumn(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -102,12 +104,15 @@ fun DeviceReportScreen(
                     )
                 }
                 if (report == null) {
-                    item { ReportText(stringResource(R.string.report_intro)) }
+                    item { ReportText(stringResource(R.string.report_intro), Modifier.padding(top = VesqenSpacing.md)) }
                     item { ReportOptions(snapshot.options, enabled = state !is DeviceReportState.Generating, onChange = deviceReporter::setOptions) }
-                    item { ReportText(stringResource(R.string.report_never), muted = true) }
+                    item { ReportText(stringResource(R.string.report_never), Modifier.padding(top = VesqenSpacing.sm), muted = true) }
                     if (state is DeviceReportState.Failed) item { ReportStatus(stringResource(reportFailureLabel(state.reason)), "vesqen.report.failure") }
                     item {
-                        Column(Modifier.padding(horizontal = VesqenSpacing.lg), verticalArrangement = Arrangement.spacedBy(VesqenSpacing.sm)) {
+                        Column(
+                            Modifier.padding(start = VesqenSpacing.lg, end = VesqenSpacing.lg, top = VesqenSpacing.md),
+                            verticalArrangement = Arrangement.spacedBy(VesqenSpacing.sm),
+                        ) {
                             if (state is DeviceReportState.Generating) {
                                 LinearProgressIndicator(Modifier.fillMaxWidth().testTag("vesqen.report.progress"))
                                 Text(stringResource(R.string.report_generating), style = MaterialTheme.typography.bodySmall)
@@ -169,7 +174,7 @@ private val DeviceReportState.report: DeviceReportArtifact?
 
 @Composable
 private fun ReportOptions(options: DeviceReportOptions, enabled: Boolean, onChange: (DeviceReportOptions) -> Unit) {
-    PaperCard(Modifier.padding(horizontal = VesqenSpacing.lg, vertical = VesqenSpacing.sm)) {
+    PaperCard(Modifier.padding(start = VesqenSpacing.lg, end = VesqenSpacing.lg, top = VesqenSpacing.md)) {
         ReportOption(R.string.report_basic, R.string.report_basic_body, checked = true, enabled = false, tag = "basic") {}
         PaperDivider()
         ReportOption(R.string.report_audio, R.string.report_audio_body, options.audioCapabilities, enabled, "audio") {
@@ -214,19 +219,20 @@ private fun ReportOption(
             .fillMaxWidth()
             .toggleable(value = checked, enabled = enabled, role = Role.Checkbox, onValueChange = onCheckedChange)
             .heightIn(min = 64.dp)
-            .padding(start = if (indent) 52.dp else VesqenSpacing.xs, end = VesqenSpacing.md, top = VesqenSpacing.xs, bottom = VesqenSpacing.xs)
+            // An option that belongs to the one above starts under that one's text.
+            .padding(start = if (indent) CheckBoxSize + VesqenSpacing.sm else 0.dp)
+            .padding(horizontal = VesqenSpacing.md, vertical = VesqenSpacing.sm)
             .alpha(if (enabled || checked) 1f else .56f)
             .testTag("vesqen.report.option.$tag"),
-        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Checkbox(checked = checked, onCheckedChange = null, enabled = enabled)
-        Spacer(Modifier.width(VesqenSpacing.xs))
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(stringResource(title), style = MaterialTheme.typography.bodyLarge)
-            Text(stringResource(body), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
+        Checkbox(checked = checked, onCheckedChange = null, enabled = enabled, modifier = firstLineMark().testTag("vesqen.report.check-mark.$tag"))
+        Spacer(Modifier.width(VesqenSpacing.sm))
+        SettingsRowText(stringResource(title), stringResource(body), Modifier.weight(1f).alignBy(FirstBaseline))
     }
 }
+
+/** What Material's check box takes with the space around its mark. */
+private val CheckBoxSize = 24.dp
 
 /** The complete report, character for character, as it will be shared or uploaded. */
 private fun androidx.compose.foundation.lazy.LazyListScope.reportPreview(report: DeviceReportArtifact) {
@@ -234,7 +240,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.reportPreview(report:
         val context = LocalContext.current
         val size = remember(report) { Formatter.formatShortFileSize(context, report.copyBytes().size.toLong()) }
         Row(
-            modifier = Modifier.padding(start = VesqenSpacing.lg, end = VesqenSpacing.lg, top = VesqenSpacing.sm, bottom = VesqenSpacing.xs),
+            modifier = Modifier.padding(start = VesqenSpacing.lg, end = VesqenSpacing.lg, top = VesqenSpacing.lg, bottom = VesqenSpacing.xs),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(stringResource(R.string.report_preview), style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
@@ -334,12 +340,12 @@ private fun ReportActions(state: DeviceReportState, uploadAvailable: Boolean, de
 }
 
 @Composable
-private fun ReportText(text: String, muted: Boolean = false) {
+private fun ReportText(text: String, modifier: Modifier = Modifier, muted: Boolean = false) {
     Text(
         text = text,
         style = MaterialTheme.typography.bodyMedium,
         color = if (muted) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
-        modifier = Modifier.padding(horizontal = VesqenSpacing.lg, vertical = VesqenSpacing.xs),
+        modifier = modifier.padding(horizontal = VesqenSpacing.lg),
     )
 }
 
@@ -364,7 +370,7 @@ internal fun CrashPromptDialog(
     onDecline: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    AlertDialog(
+    PaperDialog(
         modifier = Modifier.testTag("vesqen.crash-prompt"),
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.crash_prompt_title)) },

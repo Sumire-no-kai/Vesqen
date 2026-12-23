@@ -7,8 +7,10 @@ import io.github.sumirenokai.vesqen.library.LibrarySourceId
 import io.github.sumirenokai.vesqen.library.LibrarySourceKind
 import io.github.sumirenokai.vesqen.library.LibrarySourceScanResult
 import io.github.sumirenokai.vesqen.library.LibrarySourceScanStatus
+import io.github.sumirenokai.vesqen.library.UnsupportedAudioFormat
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -75,6 +77,46 @@ class LibraryScanResultStateTest {
     fun `a resumed request is not restored by the next running report`() {
         val resumed = LibraryScanProgress("folder", "Music", 9, pauseRequested = false)
         assertFalse(scanProgressAfterReport(resumed, resumed.copy(scannedTrackCount = 10)).pauseRequested)
+    }
+
+    @Test
+    fun `a finished scan names the formats it skipped without adding up its sources`() {
+        val notice = scanNoticeFor(
+            listOf(
+                result(device).copy(scannedTrackCount = 9, skippedUnsupportedAudio = mapOf(UnsupportedAudioFormat.APE to 1)),
+                result(folder).copy(
+                    status = LibrarySourceScanStatus.UNCHANGED,
+                    skippedUnsupportedAudio = mapOf(UnsupportedAudioFormat.APE to 2, UnsupportedAudioFormat.WAVPACK to 3),
+                ),
+            ),
+            id = 7,
+        )
+        assertEquals(
+            LibraryScanNotice(7, complete = true, setOf(UnsupportedAudioFormat.APE, UnsupportedAudioFormat.WAVPACK)),
+            notice,
+        )
+    }
+
+    @Test
+    fun `an interrupted source makes the whole scan unfinished`() {
+        assertEquals(
+            LibraryScanNotice(1, complete = false),
+            scanNoticeFor(listOf(result(device), result(folder).copy(status = LibrarySourceScanStatus.INTERRUPTED)), id = 1),
+        )
+    }
+
+    @Test
+    fun `a scan the Library already explains gets no second message`() {
+        assertNull(scanNoticeFor(emptyList(), id = 1))
+        listOf(
+            LibrarySourceScanStatus.FAILED,
+            LibrarySourceScanStatus.UNAVAILABLE,
+            LibrarySourceScanStatus.PAUSED,
+            LibrarySourceScanStatus.REBUILT,
+            LibrarySourceScanStatus.YIELDED,
+        ).forEach { status ->
+            assertNull("$status", scanNoticeFor(listOf(result(device), result(folder).copy(status = status)), id = 1))
+        }
     }
 
     private fun result(source: LibrarySource) = LibrarySourceScanResult(

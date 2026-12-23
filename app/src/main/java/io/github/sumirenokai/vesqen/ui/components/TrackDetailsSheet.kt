@@ -15,14 +15,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -62,6 +58,7 @@ import io.github.sumirenokai.vesqen.lyrics.TrackLyrics
 import io.github.sumirenokai.vesqen.library.LibraryPlaylist
 import io.github.sumirenokai.vesqen.ui.formatDuration
 import io.github.sumirenokai.vesqen.ui.theme.LocalVesqenColors
+import io.github.sumirenokai.vesqen.ui.theme.VesqenIcons
 import io.github.sumirenokai.vesqen.ui.theme.VesqenSpacing
 import io.github.sumirenokai.vesqen.ui.theme.serif
 
@@ -114,7 +111,7 @@ fun TrackDetailsSheet(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = VesqenSpacing.lg, end = VesqenSpacing.xs)
+                    .padding(start = VesqenSpacing.lg, end = SheetCloseEnd)
                     .testTag("vesqen.track-details.header"),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -129,12 +126,7 @@ fun TrackDetailsSheet(
                 if (onPlay == null) onToggleFavorite?.let { toggle ->
                     FavoriteToggle(track, onToggle = { toggle() }, Modifier.testTag("vesqen.track-details.favorite"))
                 }
-                IconButton(onClick = onDismiss, modifier = Modifier.size(48.dp)) {
-                    Icon(
-                        imageVector = Icons.Filled.Close,
-                        contentDescription = stringResource(R.string.close),
-                    )
-                }
+                SheetCloseButton(onDismiss)
             }
             Column(
                 // Takes only the height it needs; scrolls once the sheet reaches its maximum.
@@ -392,7 +384,7 @@ private fun FullInfoSection(track: AudioTrack, load: suspend (AudioTrack) -> Tra
                     style = MaterialTheme.typography.bodyLarge,
                     modifier = Modifier.weight(1f),
                 )
-                Icon(Icons.Filled.KeyboardArrowDown, null, Modifier.graphicsLayer { rotationZ = turn })
+                Icon(VesqenIcons.ChevronDown, null, Modifier.graphicsLayer { rotationZ = turn })
             }
         }
         if (expanded) {
@@ -492,7 +484,7 @@ private fun DetailLine(label: String, value: String) {
             .fillMaxWidth()
             .semantics(mergeDescendants = true) {}
             .heightIn(min = 44.dp)
-            .padding(horizontal = VesqenSpacing.md, vertical = 10.dp),
+            .padding(horizontal = VesqenSpacing.md, vertical = VesqenSpacing.sm),
         verticalAlignment = Alignment.Top,
     ) {
         Text(

@@ -26,24 +26,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.HelpOutline
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.ErrorOutline
-import androidx.compose.material.icons.filled.FiberManualRecord
-import androidx.compose.material.icons.filled.Functions
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.PushPin
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material.icons.filled.Sensors
-import androidx.compose.material.icons.filled.Speed
-import androidx.compose.material.icons.filled.StopCircle
-import androidx.compose.material.icons.filled.WarningAmber
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -138,14 +120,19 @@ import io.github.sumirenokai.vesqen.ui.chain.telemetryMetricLabel
 import io.github.sumirenokai.vesqen.ui.chain.telemetrySectionLabel
 import io.github.sumirenokai.vesqen.ui.chain.telemetrySourceLabelResource
 import io.github.sumirenokai.vesqen.ui.chain.segmentChartHistory
+import io.github.sumirenokai.vesqen.ui.components.FirstLineBox
+import io.github.sumirenokai.vesqen.ui.components.PageWidth
+import io.github.sumirenokai.vesqen.ui.components.PaperDialog
 import io.github.sumirenokai.vesqen.ui.components.VesqenEmptyState
 import io.github.sumirenokai.vesqen.ui.components.PaperMenu
 import io.github.sumirenokai.vesqen.ui.components.PaperMenuItem
+import io.github.sumirenokai.vesqen.ui.components.pageColumn
 import io.github.sumirenokai.vesqen.ui.theme.VesqenDataStyle
 import io.github.sumirenokai.vesqen.ui.theme.LocalVesqenColors
 import io.github.sumirenokai.vesqen.ui.theme.VesqenRadii
 import io.github.sumirenokai.vesqen.ui.theme.VesqenSpacing
 import io.github.sumirenokai.vesqen.ui.theme.TopLevelTitleAutoSize
+import io.github.sumirenokai.vesqen.ui.theme.VesqenIcons
 import io.github.sumirenokai.vesqen.ui.theme.pageTitle
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -290,6 +277,8 @@ fun ChainScreen(
             showAdvanced = showAdvanced,
             onBack = if (showAdvanced) ({ showAdvanced = false }) else onBack,
             onShowSummary = { showAdvanced = false },
+            // The dashboard uses the whole window, the summary a column in its middle.
+            modifier = if (showAdvanced) Modifier.fillMaxWidth() else Modifier.pageColumn(PageWidth.cards),
         )
         when {
             !snapshot.hasActiveTrack -> ChainEmptyScreen(
@@ -350,8 +339,9 @@ private fun ChainHeader(
     showAdvanced: Boolean,
     onBack: (() -> Unit)?,
     onShowSummary: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
+    BoxWithConstraints(modifier) {
         val compactTitle = showAdvanced || maxWidth < 360.dp || LocalDensity.current.fontScale >= ChainLargeTextFontScale
         Row(
             modifier = Modifier
@@ -366,7 +356,7 @@ private fun ChainHeader(
                     modifier = Modifier.size(48.dp).testTag("vesqen.chain.back"),
                 ) {
                     Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        imageVector = VesqenIcons.Back,
                         contentDescription = stringResource(R.string.back),
                     )
                 }
@@ -423,7 +413,7 @@ private fun ChainEmptyScreen(
             .testTag("vesqen.chain.empty-retained-diagnostic"),
         contentPadding = PaddingValues(
             start = VesqenSpacing.lg,
-            top = VesqenSpacing.sm,
+            top = VesqenSpacing.md,
             end = VesqenSpacing.lg,
             bottom = VesqenSpacing.xl,
         ),
@@ -560,7 +550,7 @@ internal fun ChainObservationNotice(observation: ChainObservationState, state: C
     val failed = observation is ChainObservationState.Failed
     val content = when {
         failed -> ChainNoticeContent(
-            icon = Icons.Filled.ErrorOutline,
+            icon = VesqenIcons.Error,
             title = stringResource(R.string.chain_sampling_failed),
             body = stringResource(
                 // The readings of another track are not shown, so nothing is there to call preserved.
@@ -573,7 +563,7 @@ internal fun ChainObservationNotice(observation: ChainObservationState, state: C
             tag = "vesqen.chain.failure",
         )
         else -> ChainNoticeContent(
-            icon = Icons.Filled.Schedule,
+            icon = VesqenIcons.Clock,
             title = stringResource(R.string.chain_snapshot_stale),
             body = stringResource(R.string.chain_snapshot_stale_body),
             tag = "vesqen.chain.stale",
@@ -605,7 +595,7 @@ internal fun ChainObservationNotice(observation: ChainObservationState, state: C
                     onClick = onRetry,
                     modifier = Modifier.size(48.dp).testTag("vesqen.chain.retry"),
                 ) {
-                    Icon(Icons.Filled.Refresh, stringResource(R.string.retry))
+                    Icon(VesqenIcons.Refresh, stringResource(R.string.retry))
                 }
             }
         }
@@ -649,7 +639,7 @@ private fun ChainAdvancedLayout(
             ) {
                 LazyColumn(
                     modifier = Modifier.width(320.dp).fillMaxHeight(),
-                    contentPadding = PaddingValues(bottom = VesqenSpacing.xl),
+                    contentPadding = PaddingValues(top = VesqenSpacing.md, bottom = VesqenSpacing.xl),
                     verticalArrangement = Arrangement.spacedBy(VesqenSpacing.md),
                 ) {
                     item { ChainDeclarationCard(playback, onUseSystemOutput = null) }
@@ -666,7 +656,7 @@ private fun ChainAdvancedLayout(
                     nowElapsedRealtimeMs = nowElapsedRealtimeMs,
                     history = history,
                     preferences = preferences,
-                    columns = (paneWidth / 240.dp).toInt().coerceAtLeast(1),
+                    columns = (paneWidth / 240.dp).toInt().coerceIn(1, 2),
                     showObservationNotice = false,
                     onPreferencesChanged = onPreferencesChanged,
                     onCustomize = onCustomize,
@@ -750,7 +740,7 @@ private fun ChainMetricsList(
         // #416 L-8: the summary page's 24 dp margin, so switching pages does not shift the content.
         contentPadding = PaddingValues(
             start = VesqenSpacing.lg,
-            top = VesqenSpacing.xs,
+            top = VesqenSpacing.md,
             end = VesqenSpacing.lg,
             bottom = VesqenSpacing.xl,
         ),
@@ -848,10 +838,10 @@ private fun ChainRecentEventsPanel(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("vesqen.chain.recent-events"),
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(VesqenRadii.surface),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
-        Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+        Column(modifier = Modifier.padding(VesqenSpacing.md)) {
             Text(
                 text = stringResource(R.string.chain_recent_events_title),
                 style = MaterialTheme.typography.titleMedium,
@@ -876,7 +866,7 @@ private fun ChainRecentEventsPanel(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(vertical = 10.dp)
+                            .padding(vertical = VesqenSpacing.sm)
                             .testTag("vesqen.chain.event.${event.sequence}"),
                         verticalArrangement = Arrangement.spacedBy(VesqenSpacing.xxs),
                     ) {
@@ -1025,7 +1015,7 @@ private fun ChainDiagnosticPanel(
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(
-                    imageVector = Icons.Filled.FiberManualRecord,
+                    imageVector = VesqenIcons.Dot,
                     contentDescription = null,
                     tint = if (state is DiagnosticRecordingState.Active) {
                         MaterialTheme.colorScheme.error
@@ -1093,7 +1083,7 @@ private fun ChainDiagnosticPanel(
                         modifier = Modifier.padding(VesqenSpacing.sm),
                         verticalAlignment = Alignment.Top,
                     ) {
-                        Icon(Icons.Filled.WarningAmber, contentDescription = null, modifier = Modifier.size(20.dp))
+                        Icon(VesqenIcons.Warning, contentDescription = null, modifier = Modifier.size(20.dp))
                         Spacer(Modifier.width(VesqenSpacing.xs))
                         Column(modifier = Modifier.weight(1f)) {
                             if (droppedSnapshotCount > 0 || droppedEventCount > 0) {
@@ -1171,7 +1161,7 @@ private fun ChainDiagnosticPanel(
                         onClick = onStart,
                         modifier = Modifier.heightIn(min = 48.dp).testTag("vesqen.chain.diagnostics.start"),
                     ) {
-                        Icon(Icons.Filled.FiberManualRecord, contentDescription = null)
+                        Icon(VesqenIcons.Dot, contentDescription = null)
                         Spacer(Modifier.width(VesqenSpacing.xs))
                         Text(stringResource(R.string.chain_diagnostic_start))
                     }
@@ -1186,7 +1176,7 @@ private fun ChainDiagnosticPanel(
                         onClick = onStop,
                         modifier = Modifier.heightIn(min = 48.dp).testTag("vesqen.chain.diagnostics.stop"),
                     ) {
-                        Icon(Icons.Filled.StopCircle, contentDescription = null)
+                        Icon(VesqenIcons.Stop, contentDescription = null)
                         Spacer(Modifier.width(VesqenSpacing.xs))
                         Text(stringResource(R.string.chain_diagnostic_stop))
                     }
@@ -1195,7 +1185,7 @@ private fun ChainDiagnosticPanel(
                         enabled = false,
                         modifier = Modifier.heightIn(min = 48.dp).testTag("vesqen.chain.diagnostics.stop"),
                     ) {
-                        Icon(Icons.Filled.StopCircle, contentDescription = null)
+                        Icon(VesqenIcons.Stop, contentDescription = null)
                         Spacer(Modifier.width(VesqenSpacing.xs))
                         Text(stringResource(R.string.chain_diagnostic_stopping_action))
                     }
@@ -1206,7 +1196,7 @@ private fun ChainDiagnosticPanel(
                             enabled = !isExporting,
                             modifier = Modifier.heightIn(min = 48.dp).testTag("vesqen.chain.diagnostics.export"),
                         ) {
-                            Icon(Icons.Filled.Download, contentDescription = null)
+                            Icon(VesqenIcons.Download, contentDescription = null)
                             Spacer(Modifier.width(VesqenSpacing.xs))
                             Text(stringResource(R.string.chain_diagnostic_export))
                         }
@@ -1215,7 +1205,7 @@ private fun ChainDiagnosticPanel(
                             enabled = !isExporting,
                             modifier = Modifier.heightIn(min = 48.dp).testTag("vesqen.chain.diagnostics.clear"),
                         ) {
-                            Icon(Icons.Filled.DeleteOutline, contentDescription = null)
+                            Icon(VesqenIcons.Delete, contentDescription = null)
                             Spacer(Modifier.width(VesqenSpacing.xs))
                             Text(stringResource(R.string.chain_diagnostic_clear))
                         }
@@ -1225,7 +1215,7 @@ private fun ChainDiagnosticPanel(
         }
     }
     if (showClearConfirmation && hasRetainedRecording) {
-        AlertDialog(
+        PaperDialog(
             onDismissRequest = { showClearConfirmation = false },
             title = { Text(stringResource(R.string.chain_diagnostic_clear_confirm_title)) },
             text = { Text(stringResource(R.string.chain_diagnostic_clear_confirm_body)) },
@@ -1291,7 +1281,7 @@ private fun ChainDashboardControls(
     onCustomize: () -> Unit,
 ) {
     var showSettings by rememberSaveable { mutableStateOf(false) }
-    Column(Modifier.fillMaxWidth().testTag("vesqen.chain.dashboard-controls"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.fillMaxWidth().testTag("vesqen.chain.dashboard-controls"), verticalArrangement = Arrangement.spacedBy(VesqenSpacing.xs)) {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val perRow = when {
                 maxWidth < 260.dp || LocalDensity.current.fontScale >= ChainLargeTextFontScale -> 1
@@ -1327,12 +1317,12 @@ private fun ChainDashboardControls(
                         label = stringResource(R.string.chain_control_layout),
                         onClick = onCustomize,
                         modifier = control.testTag("vesqen.chain.customize"),
-                    ) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, Modifier.size(20.dp)) }
+                    ) { Icon(VesqenIcons.ChevronRight, contentDescription = null, Modifier.size(20.dp)) }
                 },
             )
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(VesqenSpacing.xs)) {
                 controls.chunked(perRow).forEach { row ->
-                    Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(VesqenSpacing.xs)) {
                         row.forEach { it(Modifier.weight(1f).fillMaxHeight()) }
                     }
                 }
@@ -1345,9 +1335,12 @@ private fun ChainDashboardControls(
                 ) {
                     Modifier.fillMaxWidth()
                 } else {
-                    Modifier.width((maxWidth - 8.dp) / 2)
+                    Modifier.width((maxWidth - VesqenSpacing.xs) / 2)
                 }
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(VesqenSpacing.xs),
+                    verticalArrangement = Arrangement.spacedBy(VesqenSpacing.xs),
+                ) {
                     ChainOptionMenuButton(
                         stringResource(R.string.chain_unit_display), unitDisplayModeLabel(preferences.unitDisplayMode),
                         ChainUnitDisplayMode.entries.map { it to unitDisplayModeLabel(it) },
@@ -1375,12 +1368,15 @@ private fun ChainDashboardControls(
     }
 }
 
+/** A name over its value; the entries with a name alone are as tall, so that the controls read as one set. */
+private val ChainControlHeight = 56.dp
+
 /** A named entry of the dashboard's controls; [marker] shows what it does, opening in place or a sheet. */
 @Composable
 private fun ChainControlButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, marker: @Composable () -> Unit) {
     OutlinedButton(
         onClick = onClick,
-        modifier = modifier.heightIn(min = 48.dp),
+        modifier = modifier.heightIn(min = ChainControlHeight),
         shape = RoundedCornerShape(VesqenRadii.control),
         contentPadding = PaddingValues(horizontal = VesqenSpacing.sm, vertical = VesqenSpacing.xs),
     ) {
@@ -1404,7 +1400,7 @@ private fun <T> ChainOptionMenuButton(
         OutlinedButton(
             onClick = { expanded = true },
             modifier = Modifier.fillMaxSize()
-                .heightIn(min = 48.dp)
+                .heightIn(min = ChainControlHeight)
                 .testTag(testTag)
                 .semantics { stateDescription = value },
             shape = RoundedCornerShape(VesqenRadii.control),
@@ -1432,7 +1428,7 @@ private fun <T> ChainOptionMenuButton(
                 )
             }
             Spacer(Modifier.width(VesqenSpacing.xs))
-            Icon(Icons.Filled.KeyboardArrowDown, contentDescription = null, modifier = Modifier.size(16.dp))
+            Icon(VesqenIcons.ChevronDown, contentDescription = null, modifier = Modifier.size(20.dp))
         }
         PaperMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             options.forEach { (option, optionLabel) ->
@@ -1513,10 +1509,10 @@ private fun historyLengthLabel(length: ChainHistoryLength): String = stringResou
 
 @Composable
 private fun ChainSectionHeading(text: String, pinned: Boolean) {
-    Row(Modifier.fillMaxWidth().padding(top = 24.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            if (pinned) Icon(Icons.Filled.PushPin, contentDescription = null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary)
+    Row(Modifier.fillMaxWidth().padding(top = VesqenSpacing.lg, bottom = VesqenSpacing.xs), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(VesqenSpacing.sm)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(VesqenSpacing.xxs)) {
+            if (pinned) Icon(VesqenIcons.PinFilled, contentDescription = null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary)
             Text(text, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                 modifier = Modifier.semantics { heading() })
         }
@@ -1570,8 +1566,8 @@ private fun ChainMetricRow(
             .clickable(onClickLabel = stringResource(R.string.chain_evidence_details), role = Role.Button, onClick = onToggle)
             .semantics(mergeDescendants = true) { stateDescription = toggleState }
             .heightIn(min = 48.dp)
-            .padding(horizontal = VesqenSpacing.md, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+            .padding(horizontal = VesqenSpacing.md, vertical = VesqenSpacing.xs),
+        verticalArrangement = Arrangement.spacedBy(VesqenSpacing.xxs),
     ) {
         // Unscaled numbers are the long ones; they always get a line of their own.
         val stacked = largeText || (numeric && unitDisplayMode == ChainUnitDisplayMode.RAW)
@@ -1600,7 +1596,7 @@ private fun ChainMetricRow(
             },
             marker = { FirstLineBox(MaterialTheme.typography.bodyMedium) { ExpandMarker(expanded) } },
         )
-        Column(Modifier.heldBlank(ofOtherTrack), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(Modifier.heldBlank(ofOtherTrack), verticalArrangement = Arrangement.spacedBy(VesqenSpacing.xxs)) {
             val showProvenance = viewMode != ChainMetricViewMode.COMPACT
             if (evidence == null) {
                 // Not read yet: the line its evidence will take, so the first reading moves no row.
@@ -1676,7 +1672,7 @@ private fun ChainReadingLine(
     Layout(contents = listOf(label, value, marker)) { (labels, values, markers), constraints ->
         val markerPlaceable = markers.first().measure(Constraints())
         val width = constraints.maxWidth - markerPlaceable.width - VesqenSpacing.xs.roundToPx()
-        val gap = 12.dp.roundToPx()
+        val gap = VesqenSpacing.sm.roundToPx()
         val column = (width * SteadyValueShare).roundToInt()
         val natural = values.first().maxIntrinsicWidth(Constraints.Infinity)
         val beside = !stacked &&
@@ -1941,12 +1937,12 @@ private fun formatUsbDescriptor(value: Int, minimumDigits: Int): String =
 @Composable
 private fun ChainEvidenceLine(confidence: TelemetryConfidence, text: String) {
     val icon = when (confidence) {
-        TelemetryConfidence.MEASURED -> Icons.Filled.Sensors
-        TelemetryConfidence.DERIVED -> Icons.Filled.Functions
-        TelemetryConfidence.ESTIMATED -> Icons.Filled.Speed
-        TelemetryConfidence.UNAVAILABLE -> Icons.AutoMirrored.Filled.HelpOutline
+        TelemetryConfidence.MEASURED -> VesqenIcons.Measured
+        TelemetryConfidence.DERIVED -> VesqenIcons.Derived
+        TelemetryConfidence.ESTIMATED -> VesqenIcons.Estimated
+        TelemetryConfidence.UNAVAILABLE -> VesqenIcons.Unavailable
     }
-    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+    Row(horizontalArrangement = Arrangement.spacedBy(VesqenSpacing.xxs)) {
         FirstLineBox(evidenceStyle()) {
             val size = with(LocalDensity.current) { evidenceStyle().fontSize.toDp() }
             Icon(icon, null, Modifier.size(size), tint = MaterialTheme.colorScheme.onSurfaceVariant)

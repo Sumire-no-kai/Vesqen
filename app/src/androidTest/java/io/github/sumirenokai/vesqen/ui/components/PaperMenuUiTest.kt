@@ -3,8 +3,6 @@ package io.github.sumirenokai.vesqen.ui.components
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Info
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
@@ -24,6 +22,7 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import io.github.sumirenokai.vesqen.ui.theme.VesqenIcons
 import io.github.sumirenokai.vesqen.ui.theme.VesqenTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -70,7 +69,7 @@ class PaperMenuUiTest {
                     // Inside the menu: its popup takes the window's font scale, not the override around it.
                     DeviceConfigurationOverride(DeviceConfigurationOverride.FontScale(fontScale)) {
                         Column {
-                            PaperMenuItem(ACTION, onClick = { clicks += "action" }, Modifier.testTag("action"), icon = Icons.Outlined.Info)
+                            PaperMenuItem(ACTION, onClick = { clicks += "action" }, Modifier.testTag("action"), icon = VesqenIcons.Info)
                             PaperMenuItem(CHOSEN, onClick = {}, Modifier.testTag("chosen"), selected = true)
                             PaperMenuItem(OTHER, onClick = {}, Modifier.testTag("other"), selected = false)
                         }
