@@ -116,8 +116,6 @@ import io.github.sumirenokai.vesqen.library.AudioTrack
 import io.github.sumirenokai.vesqen.library.LibrarySourceId
 import io.github.sumirenokai.vesqen.library.LibrarySourceKind
 import io.github.sumirenokai.vesqen.library.LibrarySource
-import io.github.sumirenokai.vesqen.lyrics.LyricsAdjustmentAction
-import io.github.sumirenokai.vesqen.lyrics.LyricsAdjustmentResult
 import io.github.sumirenokai.vesqen.lyrics.LyricsImportResult
 import io.github.sumirenokai.vesqen.lyrics.TrackLyrics
 import io.github.sumirenokai.vesqen.library.LibraryRebuildNotice
@@ -154,6 +152,7 @@ import io.github.sumirenokai.vesqen.ui.navigation.detailDepth
 import io.github.sumirenokai.vesqen.ui.navigation.isSecondaryDetail
 import io.github.sumirenokai.vesqen.ui.navigation.navigationOrder
 import io.github.sumirenokai.vesqen.ui.screens.AboutScreen
+import io.github.sumirenokai.vesqen.ui.screens.AdjustLyricsTime
 import io.github.sumirenokai.vesqen.ui.screens.AudioOutputScreen
 import io.github.sumirenokai.vesqen.ui.screens.ChainScreen
 import io.github.sumirenokai.vesqen.ui.screens.CrashPromptDialog
@@ -621,8 +620,7 @@ fun VesqenAppContent(
     onToggleLyrics: () -> Unit = {},
     onImportLyrics: (AudioTrack) -> Unit = {},
     onRemoveLyrics: (Long) -> Unit = {},
-    adjustLyricsTime: suspend (AudioTrack, TrackLyrics.Found, LyricsAdjustmentAction) -> LyricsAdjustmentResult =
-        { _, _, _ -> LyricsAdjustmentResult.UNAVAILABLE },
+    adjustLyricsTime: AdjustLyricsTime = { _, _, _, _ -> },
     onLyricsImportNoticeShown: (Long) -> Unit = {},
     libraryProjections: LibraryProjections = remember { LibraryProjections() },
     focusedPlaybackPosition: State<Long>? = null,
@@ -1901,7 +1899,7 @@ private class LyricsHooks(
     val onToggle: () -> Unit,
     val onImport: (AudioTrack) -> Unit,
     val onRemove: (Long) -> Unit,
-    val adjustTime: suspend (AudioTrack, TrackLyrics.Found, LyricsAdjustmentAction) -> LyricsAdjustmentResult,
+    val adjustTime: AdjustLyricsTime,
     /** The notice ID of an import on Now that succeeded, for a few seconds and one polite announcement. */
     val importedAnnouncement: Long?,
 )

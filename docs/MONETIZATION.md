@@ -226,7 +226,7 @@
 - **beta.3 和 1.x**：带首次说明、设置里的"高级功能"和激活码验证，但不收费，文案写"2.0 之前免费"。试用不计时，功能不锁。激活码输入只出现在调试构建里，用 Stripe 测试环境和测试密钥签发的码走通整条流程。是否收费由构建配置决定，不从版本号推断。
 - **2.0 测试版**继续免费，试用不计时，功能不锁。
 - **2.0.0 正式版**计划在完成开售清单后开始收费，先在 GitHub 版开放官网购买和 Stripe 激活。用户升级后，从第一次在收费版实际使用严格 USB 输出时开始计算 7 天。
-- **收费开关**（#119）由 Gradle 属性 `vesqen.premiumEnforced` 控制，默认 `false`。完成开售清单后，仅在构建收费的 GitHub 正式版时显式传入 `-Pvesqen.premiumEnforced=true`。同一参数可用于 GitHub 调试包的试用流程验证。Play 构建开启该参数会失败（#430 Q13）。
+- **收费开关**（#119）由 Gradle 属性 `vesqen.premiumEnforced` 控制，默认 `false`。完成开售清单后，才在收费的 GitHub 正式版中打开：该版本的 `version.properties` 写明 `premiumEnforced=true`，由发布流程传给 GitHub 构建（#534，见[发布流程](GITHUB_RELEASE_CI.md)）。本机验证 GitHub 调试包的试用流程时，可直接传入 `-Pvesqen.premiumEnforced=true`。Play 构建开启该参数会失败（#430 Q13）。
 - **测试参与者**：收费版本上线时，可以用促销码向 Play 封闭测试的参与者赠送解锁。
 
 ## 不采用的做法

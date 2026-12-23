@@ -1,20 +1,15 @@
 package io.github.sumirenokai.vesqen.updates
 
 import io.github.sumirenokai.vesqen.BuildConfig
+import io.github.sumirenokai.vesqen.service.RequestDeadline
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
 import java.net.MalformedURLException
 import java.net.HttpURLConnection
 import java.net.URL
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.launch
 
 internal interface UpdateTransport {
     suspend fun manifest(url: String): String
@@ -154,42 +149,5 @@ internal class HttpsUpdateTransport(
         const val MAX_APK_BYTES = 512 * 1024 * 1024L
         /** A download without a Content-Length gets the time of one this large. */
         const val UNKNOWN_LENGTH_BYTES = 64 * 1024 * 1024L
-    }
-}
-
-/**
- * Ends a request at its deadline by disconnecting its connection, which ends a blocked read with an
- * IOException. The read timeout restarts with every byte, so a server that sends a few now and then
- * would otherwise hold the updater, which runs one operation at a time, for the life of the process,
- * and a download would never move on to the next URL (#194 S4).
- */
-private class RequestDeadline {
-    /** Its own scope: the request blocks its thread, so the watchdog runs elsewhere. */
-    private val scope = CoroutineScope(Dispatchers.Default)
-
-    @Volatile
-    var connection: HttpURLConnection? = null
-
-    @Volatile
-    private var expired = false
-    private var watchdog: Job? = null
-
-    /** From the request only. */
-    fun restart(timeoutMs: Long) {
-        watchdog?.cancel()
-        watchdog = scope.launch {
-            delay(timeoutMs)
-            expired = true
-            connection?.disconnect()
-        }
-    }
-
-    /** A read can still return after the disconnect, or the deadline passed before the connection was set. */
-    fun check() {
-        if (expired) throw IOException("Update request passed its deadline")
-    }
-
-    fun cancel() {
-        scope.cancel()
     }
 }

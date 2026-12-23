@@ -12,6 +12,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+import zipfile
 
 
 APP_ID = "io.github.sumirenokai.vesqen"
@@ -36,6 +37,8 @@ CERT_SHA256 = "743e96fcb71dc58188496819a001a27cd88d909162c5ae929c87bfa29ab86293"
 # For an APK with minSdk 28 or higher, apksigner verifies only the v3 block. Verifying as if for
 # API 24 also checks the v2 block every release carries; v1 stays off from API 24 on.
 VERIFY_ALL_SCHEMES = ("--min-sdk-version", "24")
+# Only a build that charges redeems purchases; R8 removes this address from every other one (#534).
+LICENSE_API = b"https://vesqen-api.sumirenokai.com\0"
 VERSION = re.compile(r"(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-[0-9A-Za-z]+(?:[.-][0-9A-Za-z]+)*)?")
 
 
@@ -84,6 +87,8 @@ def validate_metadata(data, commit):
         raise ReleaseError("Candidate package or source commit does not match")
     if data.get("sourceBranch") not in ("master", f"release/{version}"):
         raise ReleaseError("Candidate must come from master or its matching release branch")
+    if type(data.get("premiumEnforced", False)) is not bool:
+        raise ReleaseError("Invalid premiumEnforced")
     if not re.fullmatch(r"[0-9a-f]{64}", data.get("unsignedApkSha256", "")):
         raise ReleaseError("Invalid unsigned APK hash")
     return data
@@ -104,6 +109,13 @@ def version_bumped(previous, current):
     return True
 
 
+def charges(version):
+    value = version.get("premiumEnforced", "false")
+    if value not in ("true", "false"):
+        raise ReleaseError("premiumEnforced in version.properties must be true or false")
+    return value == "true"
+
+
 def inspect_apk(apk, tools, metadata):
     badging = run([str(tools / "aapt"), "dump", "badging", str(apk)])
     identity = re.search(r"^package: name='([^']+)' versionCode='([^']+)' versionName='([^']+)'", badging, re.M)
@@ -115,6 +127,11 @@ def inspect_apk(apk, tools, metadata):
     permissions = set(re.findall(r"^uses-permission[^:]*: name='([^']+)'", badging, re.M))
     if permissions - GITHUB_PERMISSIONS:
         raise ReleaseError("GitHub APK contains a permission outside the explicit allowlist")
+    with zipfile.ZipFile(apk) as package:
+        redeems = any(LICENSE_API in package.read(name) for name in package.namelist()
+                      if re.fullmatch(r"classes\d*\.dex", name))
+    if redeems != metadata.get("premiumEnforced", False):
+        raise ReleaseError("APK does not charge as its version.properties says")
 
 
 def prepare(source, output, commit, branch, tools):
@@ -126,6 +143,7 @@ def prepare(source, output, commit, branch, tools):
         "versionCode": int(version["versionCode"]),
         "sourceCommit": commit,
         "sourceBranch": branch,
+        "premiumEnforced": charges(version),
         "unsignedApkSha256": sha256(apk),
     }, commit)
     actual_commit = run(["git", "-C", str(source), "rev-parse", "HEAD"]).strip()

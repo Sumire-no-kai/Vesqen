@@ -35,6 +35,7 @@ import io.github.sumirenokai.vesqen.ui.components.VesqenEmptyState
 import io.github.sumirenokai.vesqen.ui.theme.VesqenMotionPolicy
 import io.github.sumirenokai.vesqen.ui.theme.VesqenTheme
 import io.github.sumirenokai.vesqen.usage.FakeUsageStatistics
+import kotlin.math.abs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -113,7 +114,8 @@ class PageAlignmentUiTest {
 
     /** Chinese and Japanese break after any character, and a row with room for one of them stacked the note. */
     @Test fun theConfidenceOfALinerNoteGoesUnderTheValueInOneLine() {
-        val widths = 100..220 step 12
+        // At 400 dp the note has the row's end to itself and is one line: the height the others must have.
+        val widths = (100..220 step 12) + 400
         show {
             Column {
                 for (width in widths) Box(Modifier.width(width.dp)) { NotesRow("02", "PCM 24-bit" to "实测·未验证", "$width") }
@@ -121,7 +123,8 @@ class PageAlignmentUiTest {
         }
         val notes = compose.onAllNodesWithText("实测·未验证", useUnmergedTree = true)
         val heights = widths.mapIndexed { index, width -> width to notes[index].getUnclippedBoundsInRoot().run { bottom - top } }
-        assertTrue("$heights", heights.all { it.second == heights.last().second })
+        // The rows stand at fractions of a pixel, so equal heights differ in their last digits.
+        assertTrue("$heights", heights.all { abs((it.second - heights.last().second).value) < .5f })
     }
 
     /** At 1280 x 800 the title stood at the top of the window and the buttons 500 dp below it. */

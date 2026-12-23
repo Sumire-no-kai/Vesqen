@@ -50,6 +50,8 @@ import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.util.concurrent.ExecutionException
 import kotlin.coroutines.resume
@@ -464,8 +466,23 @@ class VesqenViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    /** Held by one adjustment at a time, so quick taps add up in the order they were made. */
+    private val lyricsAdjustments = Mutex()
+
+    /** Runs here, so taps still waiting are saved when Now is left or the activity is recreated (#324). */
+    internal fun adjustLyricsTime(
+        track: AudioTrack,
+        expected: TrackLyrics.Found,
+        action: LyricsAdjustmentAction,
+        onResult: (LyricsAdjustmentResult) -> Unit,
+    ) {
+        viewModelScope.launch {
+            onResult(lyricsAdjustments.withLock { saveLyricsTime(track, expected, action) })
+        }
+    }
+
     /** Provider reads precede the catalog gate; only the guarded local write holds track identity. */
-    internal suspend fun adjustLyricsTime(
+    private suspend fun saveLyricsTime(
         track: AudioTrack,
         expected: TrackLyrics.Found,
         action: LyricsAdjustmentAction,

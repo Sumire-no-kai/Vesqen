@@ -23,7 +23,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -50,7 +49,6 @@ import io.github.sumirenokai.vesqen.ui.components.SheetWithoutNavigationBand
 import io.github.sumirenokai.vesqen.ui.components.underSheetHandle
 import io.github.sumirenokai.vesqen.ui.theme.LocalVesqenColors
 import io.github.sumirenokai.vesqen.ui.theme.VesqenSpacing
-import kotlinx.coroutines.channels.Channel
 import kotlin.math.abs
 
 /** Only lyrics with times can be moved; plain, missing and unreadable ones offer no controls (#324). */
@@ -74,36 +72,33 @@ internal fun lyricsTimingFailure(result: LyricsAdjustmentResult): Int? = when (r
         R.string.lyrics_timing_failed
 }
 
-private class LyricsTimingRequest(val track: AudioTrack, val lyrics: TrackLyrics.Found, val action: LyricsAdjustmentAction)
+/** Saves one tap and reports how it went. The save goes on when the page that asked for it is gone. */
+typealias AdjustLyricsTime = (AudioTrack, TrackLyrics.Found, LyricsAdjustmentAction, (LyricsAdjustmentResult) -> Unit) -> Unit
 
 /**
- * Null while [open] is false. Taps are carried out one after another, each for the track and lyrics that
- * were on screen when it was made, so quick taps add up and none reaches the next track.
+ * Null while [open] is false. Every tap is handed to [adjust] at once, for the track and lyrics that were
+ * on screen when it was made: none reaches the next track, and leaving Now loses none.
  */
 @Composable
 internal fun rememberLyricsTiming(
     open: Boolean,
     track: AudioTrack?,
     lyrics: TrackLyrics?,
-    adjust: suspend (AudioTrack, TrackLyrics.Found, LyricsAdjustmentAction) -> LyricsAdjustmentResult,
+    adjust: AdjustLyricsTime,
     onClose: () -> Unit,
 ): LyricsTiming? {
-    val currentAdjust by rememberUpdatedState(adjust)
-    val requests = remember { Channel<LyricsTimingRequest>(Channel.UNLIMITED) }
     var failure by remember { mutableStateOf<Pair<Long, Int>?>(null) }
-    LaunchedEffect(requests) {
-        for (request in requests) {
-            val result = currentAdjust(request.track, request.lyrics, request.action)
-            failure = lyricsTimingFailure(result)?.let { request.track.id to it }
-        }
-    }
     LaunchedEffect(open) { failure = null }
     if (!open || track == null) return null
     val timed = lyrics.withTimes()
     return LyricsTiming(
         advanceMs = timed?.userAdvanceMs,
         failure = failure?.takeIf { (trackId, _) -> trackId == track.id }?.second,
-        onAdjust = { action -> if (timed != null) requests.trySend(LyricsTimingRequest(track, timed, action)) },
+        onAdjust = { action ->
+            if (timed != null) adjust(track, timed, action) { result ->
+                failure = lyricsTimingFailure(result)?.let { track.id to it }
+            }
+        },
         onClose = onClose,
     )
 }
