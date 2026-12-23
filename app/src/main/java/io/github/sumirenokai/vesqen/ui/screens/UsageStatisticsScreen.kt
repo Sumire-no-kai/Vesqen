@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -37,10 +36,13 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.sumirenokai.vesqen.R
 import io.github.sumirenokai.vesqen.service.ServiceState
+import io.github.sumirenokai.vesqen.ui.components.BulletText
+import io.github.sumirenokai.vesqen.ui.components.PageWidth
 import io.github.sumirenokai.vesqen.ui.components.PaperCard
 import io.github.sumirenokai.vesqen.ui.components.PaperDivider
 import io.github.sumirenokai.vesqen.ui.theme.VesqenSpacing
@@ -66,13 +68,13 @@ fun UsageStatisticsScreen(usageStatistics: UsageStatistics, onBack: () -> Unit, 
     Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         LazyColumn(
             modifier = Modifier
-                .widthIn(max = 720.dp)
+                .widthIn(max = PageWidth.text)
                 .fillMaxWidth()
                 .testTag("vesqen.usage"),
             contentPadding = PaddingValues(bottom = VesqenSpacing.xl),
         ) {
             item { SettingsDetailHeader(stringResource(R.string.usage_title), "vesqen.usage.back", onBack) }
-            item { UsageExplanation(Modifier.padding(horizontal = VesqenSpacing.lg)) }
+            item { UsageExplanation(Modifier.padding(start = VesqenSpacing.lg, end = VesqenSpacing.lg, top = VesqenSpacing.md)) }
             item {
                 PaperCard(Modifier.padding(start = VesqenSpacing.lg, end = VesqenSpacing.lg, top = VesqenSpacing.lg)) {
                     SettingsSwitchRow(
@@ -160,7 +162,7 @@ fun UsageIntroductionScreen(usageStatistics: UsageStatistics, modifier: Modifier
             BoxWithConstraints(
                 modifier = Modifier
                     .safeDrawingPadding()
-                    .widthIn(max = 720.dp)
+                    .widthIn(max = PageWidth.text)
                     .fillMaxHeight()
                     .testTag("vesqen.usage-intro"),
             ) {
@@ -210,10 +212,7 @@ private fun UsageExplanation(modifier: Modifier = Modifier) {
                 R.string.usage_field_recent_usb,
                 R.string.usage_field_first,
             ).forEach { field ->
-                Row(horizontalArrangement = Arrangement.spacedBy(VesqenSpacing.xs)) {
-                    Text("·", style = MaterialTheme.typography.bodyMedium)
-                    Text(stringResource(field), style = MaterialTheme.typography.bodyMedium)
-                }
+                BulletText(AnnotatedString(stringResource(field)))
             }
         }
         UsageNote(stringResource(R.string.usage_not_sent))

@@ -3,10 +3,13 @@ package io.github.sumirenokai.vesqen.ui.components
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
@@ -61,17 +64,20 @@ fun VesqenEmptyState(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Spacer(Modifier.height(VesqenSpacing.md))
-            val actionModifier = actionTestTag?.let { Modifier.testTag(it) } ?: Modifier
-            if (primaryAction) {
-                Button(onClick = onAction, modifier = actionModifier.heightIn(min = 52.dp)) { Text(actionLabel) }
-            } else {
-                OutlinedButton(onClick = onAction, modifier = actionModifier.heightIn(min = 48.dp)) { Text(actionLabel) }
-            }
-            if (secondaryActionLabel != null) {
-                OutlinedButton(
-                    onClick = onSecondaryAction,
-                    modifier = (secondaryActionTestTag?.let { Modifier.testTag(it) } ?: Modifier).heightIn(min = 48.dp),
-                ) { Text(secondaryActionLabel) }
+            // As wide as the wider label needs, so two buttons read as one pair.
+            Column(Modifier.width(IntrinsicSize.Max), verticalArrangement = Arrangement.spacedBy(VesqenSpacing.xs)) {
+                val actionModifier = (actionTestTag?.let { Modifier.testTag(it) } ?: Modifier).fillMaxWidth()
+                if (primaryAction) {
+                    Button(onClick = onAction, modifier = actionModifier.heightIn(min = 52.dp)) { Text(actionLabel) }
+                } else {
+                    OutlinedButton(onClick = onAction, modifier = actionModifier.heightIn(min = 48.dp)) { Text(actionLabel) }
+                }
+                if (secondaryActionLabel != null) {
+                    OutlinedButton(
+                        onClick = onSecondaryAction,
+                        modifier = (secondaryActionTestTag?.let { Modifier.testTag(it) } ?: Modifier).fillMaxWidth().heightIn(min = 48.dp),
+                    ) { Text(secondaryActionLabel) }
+                }
             }
         }
     }

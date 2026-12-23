@@ -213,6 +213,7 @@ class UnmatchedRecordsUiTest {
                             playlists = state().playlists,
                             onAssign = { recordId, trackId -> assigned = recordId to trackId },
                             onDiscard = {},
+                            onClose = {},
                         )
                     }
                 }

@@ -27,9 +27,32 @@
     <string name="pause_scan">Pause</string>
     <string name="resume_scan">Resume</string>
     <string name="library_source_scan_failed">Could not refresh this source. Existing tracks are kept.</string>
-    <string name="library_folder_access_needs_renewal">Folder access is no longer granted. Add the folder again to use its tracks.</string>
+    <string name="library_folder_access_needs_renewal">Folder access is no longer granted. Restore access to play its tracks.</string>
+    <!-- #325, #248: what a scan is doing and how it ended, per source -->
+    <plurals name="library_scanning_count">
+        <item quantity="one">Scanning %1$s, %2$d track checked so far</item>
+        <item quantity="other">Scanning %1$s, %2$d tracks checked so far</item>
+    </plurals>
+    <string name="library_scan_paused_source">Scan paused in %1$s</string>
+    <string name="library_scan_pausing">Pausing the scan…</string>
+    <string name="library_scan_updating">Updating the library…</string>
+    <string name="library_device_source">Device music</string>
+    <string name="library_source_no_permission">Vesqen has no permission to read this source. Existing tracks are kept.</string>
+    <string name="library_source_not_ready">This source cannot be read at the moment. Existing tracks are kept. Rescan later.</string>
+    <plurals name="library_scan_skipped">
+        <item quantity="one">Skipped %1$d unsupported audio file (%2$s)</item>
+        <item quantity="other">Skipped %1$d unsupported audio files (%2$s)</item>
+    </plurals>
+    <string name="library_scan_format_separator">", "</string>
+    <string name="library_scan_complete">Scan complete</string>
+    <string name="library_scan_complete_skipped">Scan complete. Audio files in unsupported formats were skipped (%1$s).</string>
+    <string name="library_scan_incomplete">The scan did not finish. Rescan the library.</string>
+    <string name="library_folder_renew">Restore access</string>
+    <string name="library_folder_renew_wrong">A different folder was selected, so access was not restored. Select the original folder.</string>
+    <string name="library_folder_renew_denied">Android did not grant access to this folder. Try again.</string>
+    <string name="library_folder_renew_gone">This folder is no longer a music source.</string>
     <string name="library_source_paused">Scan paused</string>
-    <string name="library_source_interrupted">Scan was interrupted; resume to continue</string>
+    <string name="library_source_interrupted">The last scan did not finish. Rescan the library.</string>
     <plurals name="library_source_track_count">
         <item quantity="one">%1$d track</item>
         <item quantity="other">%1$d tracks</item>
@@ -419,7 +442,8 @@
     <string name="create_playlist">Create playlist</string>
     <string name="no_playlists_title">No playlists yet</string>
     <string name="no_playlists_body">Create a playlist to organize tracks from your local library.</string>
-    <string name="empty_playlist_body">This playlist is empty. Add tracks from a song’s details.</string>
+    <string name="empty_playlist_title">No songs in this playlist</string>
+    <string name="empty_playlist_body">Open a song’s details to add it here.</string>
     <string name="playlist_name">Playlist name</string>
     <string name="playlist_name_taken">A playlist with this name already exists.</string>
     <string name="create">Create</string>
@@ -1006,6 +1030,7 @@
         <item quantity="one">%1$d song</item>
         <item quantity="other">%1$d songs</item>
     </plurals>
+    <string name="library_favorites_empty_title">No favorites yet</string>
     <string name="library_favorites_empty">Tap the heart in the player to add a song to Favorites.</string>
     <string name="chain_current_playing">Now playing</string>
     <string name="chain_segment_app">Vesqen’s part</string>
@@ -1170,11 +1195,48 @@
     <string name="unmatched_record_discard">Discard record</string>
     <string name="unmatched_record_discard_confirm_title">Discard the record of “%1$s”?</string>
     <string name="unmatched_record_discard_confirm_body">Its favorite, play count, places in playlists and imported lyrics will be deleted and cannot be restored. Your music files are not affected.</string>
+    <!-- #326 sleep timer -->
+    <string name="sleep_timer">Sleep timer</string>
+    <string name="sleep_timer_after_track">After this track</string>
+    <plurals name="sleep_timer_minutes">
+        <item quantity="one">%1$d minute</item>
+        <item quantity="other">%1$d minutes</item>
+    </plurals>
+    <string name="sleep_timer_custom">Custom time</string>
+    <string name="sleep_timer_finish_track">Finish the track when time is up</string>
+    <plurals name="sleep_timer_status_minutes">
+        <item quantity="one">Pauses in %1$d minute</item>
+        <item quantity="other">Pauses in %1$d minutes</item>
+    </plurals>
+    <plurals name="sleep_timer_status_minutes_finish">
+        <item quantity="one">In %1$d minute, pauses after the track playing then</item>
+        <item quantity="other">In %1$d minutes, pauses after the track playing then</item>
+    </plurals>
+    <string name="sleep_timer_status_after_track">Pauses after this track</string>
+    <string name="sleep_timer_status_waiting">Time is up. Pauses after this track</string>
+    <string name="sleep_timer_turn_off">Turn off</string>
+    <string name="sleep_timer_off_notice">Sleep timer turned off</string>
+    <string name="sleep_timer_skipped_notice">The track changed, so the sleep timer was turned off</string>
+    <string name="sleep_timer_failed">The sleep timer could not be set. Try again.</string>
+    <string name="sleep_timer_needs_playback">Start playback to set the sleep timer.</string>
+    <string name="sleep_timer_minutes_label">Minutes</string>
+    <string name="sleep_timer_minutes_range">Enter a number from %1$d to %2$d</string>
+    <string name="sleep_timer_start">Start</string>
     <!-- #169 local lyrics -->
     <string name="now_more_options">More options</string>
     <string name="lyrics_show">Show lyrics</string>
     <string name="lyrics_show_cover">Show cover</string>
     <string name="lyrics_import">Import lyrics</string>
+    <string name="lyrics_timing_adjust">Adjust lyrics timing</string>
+    <string name="lyrics_timing">Lyrics timing</string>
+    <string name="lyrics_timing_advance">0.5 s earlier</string>
+    <string name="lyrics_timing_delay">0.5 s later</string>
+    <string name="lyrics_timing_reset">Reset</string>
+    <string name="lyrics_timing_earlier">%1$s s earlier</string>
+    <string name="lyrics_timing_later">%1$s s later</string>
+    <string name="lyrics_timing_none">Not adjusted</string>
+    <string name="lyrics_timing_failed">The adjustment could not be saved. Try again.</string>
+    <string name="lyrics_timing_changed">The lyrics have changed. Check them, then adjust again.</string>
     <string name="lyrics_remove">Remove lyrics</string>
     <string name="lyrics_remove_confirm_title">Remove the imported lyrics?</string>
     <string name="lyrics_remove_confirm_body">Vesqen will delete its copy of these lyrics. The file you imported them from is not affected.</string>

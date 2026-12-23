@@ -24,7 +24,7 @@ import androidx.compose.ui.unit.offset
 import io.github.sumirenokai.vesqen.ui.theme.VesqenSpacing
 
 /**
- * The body of an AlertDialog that scrolls when it does not fit (#416 L-4). While text lies past an
+ * The body of a [PaperDialog] that scrolls when it does not fit (#416 L-4). While text lies past an
  * edge, that edge shows a 1 dp hairline and a short fade, so a body cut at the end of a paragraph no
  * longer looks complete; see [scrollEdgeFade].
  */
@@ -38,7 +38,7 @@ internal fun ScrollableDialogBody(
     // The fade draws through an offscreen layer, which cuts off whatever lies outside it. The layer
     // reaches into the dialog's margin by as much as a DialogBodyTextButton hangs there, so that
     // button's press state stays whole; the content and the hairline keep their places.
-    val bleed = dialogBodyTextButtonInset()
+    val bleed = textButtonInset()
     Column(
         modifier = modifier
             .horizontalBleed(bleed)
@@ -66,18 +66,29 @@ internal fun DialogBodyTextButton(
     TextButton(
         onClick = onClick,
         colors = colors,
-        modifier = Modifier.offset(x = -dialogBodyTextButtonInset()).heightIn(min = 48.dp).then(modifier),
+        modifier = Modifier.hangTextButton().heightIn(min = 48.dp).then(modifier),
         content = content,
     )
 }
 
-/** A text button's start padding: how far a [DialogBodyTextButton] reaches into the dialog's margin. */
+/**
+ * Moves a text button out by its start padding, so its text, not its edge, stands under the text above it.
+ * Its touch target keeps its size. Before any test tag that should report where the button is drawn.
+ */
 @Composable
-private fun dialogBodyTextButtonInset(): Dp =
+internal fun Modifier.hangTextButton(): Modifier = offset(x = -textButtonInset())
+
+/** A text button's start padding: how far one hangs out with [hangTextButton]. */
+@Composable
+internal fun textButtonInset(): Dp =
     ButtonDefaults.TextButtonContentPadding.calculateStartPadding(LocalLayoutDirection.current)
 
-/** Lays the content out [bleed] wider than the space given on each side, centred on that space. */
-private fun Modifier.horizontalBleed(bleed: Dp): Modifier = layout { measurable, constraints ->
+/**
+ * Lays the content out [bleed] wider than the space given on each side, centred on that space. A container
+ * that clips needs it, with as much padding inside, or it cuts the press state and the target of a button
+ * hung out with [hangTextButton].
+ */
+internal fun Modifier.horizontalBleed(bleed: Dp): Modifier = layout { measurable, constraints ->
     val extra = bleed.roundToPx() * 2
     val placeable = measurable.measure(constraints.offset(horizontal = extra))
     layout(placeable.width - extra, placeable.height) { placeable.place(-extra / 2, 0) }

@@ -15,6 +15,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
+private const val DisabledTabAlpha = .38f
+
 /**
  * B · Paper & Sound §5: a text tab, the selected one in ink over a 2 dp ink rule, the rest muted;
  * no pills or filled blocks. A row that scrolls sideways brings the selected tab into view itself,
@@ -27,11 +29,13 @@ internal fun TextTab(
     selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
 ) {
-    val ink = MaterialTheme.colorScheme.onSurface
+    val alpha = if (enabled) 1f else DisabledTabAlpha
+    val ink = MaterialTheme.colorScheme.onSurface.copy(alpha = alpha)
     Box(
         modifier = modifier
-            .selectable(selected = selected, role = Role.Tab, onClick = onClick),
+            .selectable(selected = selected, enabled = enabled, role = Role.Tab, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Box(
@@ -48,7 +52,7 @@ internal fun TextTab(
             Text(
                 text = label,
                 style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
-                color = if (selected) ink else MaterialTheme.colorScheme.onSurfaceVariant,
+                color = if (selected) ink else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = alpha),
                 maxLines = 1,
             )
         }

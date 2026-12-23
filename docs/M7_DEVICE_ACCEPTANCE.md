@@ -79,7 +79,7 @@ M7 的产品代码已分阶段合入 `master`，M7-4 和 M7-5 也已有真机记
 
 | 组合 | 状态 | 关闭条件 |
 | --- | --- | --- |
-| 开放官方通道的手机 × DAC | `MISSING_DEVICE` | 现有测试机都没有开放官方通道。须以 `getSupportedMixerAttributes()` 核对，16 位和 24 位源都能以整数格式达到 `ACTIVE`；duck 系数是否到达官方路径单独记录。 |
+| 开放官方通道的手机 × DAC | `MISSING_DEVICE` | 现有测试机都没有开放官方通道。须以 `getSupportedMixerAttributes()` 核对，16 位和 24 位源都能以整数格式达到 `ACTIVE`；duck 系数是否到达官方路径单独记录。在同一台手机上复测 [#376](https://github.com/Sumire-no-kai/Vesqen/issues/376)：停止、自然播完、播放器报错和短暂失焦后，不再显示 `ACTIVE`，写入门关闭；恢复播放时重新取得证据。2026-12-19 所有者决定暂不购买这类手机，等有了再一起测。 |
 
 ### M7-5 音量和授权
 

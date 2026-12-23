@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -40,6 +39,7 @@ import io.github.sumirenokai.vesqen.library.StorageScanAccess
 import io.github.sumirenokai.vesqen.library.parseArtistSeparators
 import io.github.sumirenokai.vesqen.library.parseKeptArtistNames
 import io.github.sumirenokai.vesqen.ui.StorageScanFlow
+import io.github.sumirenokai.vesqen.ui.components.PaperDialog
 import io.github.sumirenokai.vesqen.ui.storageScanPermissionOffText
 import io.github.sumirenokai.vesqen.ui.components.DialogBodyTextButton
 import io.github.sumirenokai.vesqen.ui.components.PaperDivider
@@ -203,7 +203,7 @@ private fun ArtistSplitTextDialog(
     tag: String,
 ) {
     var value by rememberSaveable { mutableStateOf(text) }
-    AlertDialog(
+    PaperDialog(
         modifier = Modifier.testTag(tag),
         onDismissRequest = onDismiss,
         title = { Text(title) },

@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -33,7 +32,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
@@ -45,6 +43,8 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import io.github.sumirenokai.vesqen.R
+import io.github.sumirenokai.vesqen.ui.components.BulletText
+import io.github.sumirenokai.vesqen.ui.components.PageWidth
 import io.github.sumirenokai.vesqen.ui.privacy.PolicyBlock
 import io.github.sumirenokai.vesqen.ui.privacy.PolicyMarkdown
 import io.github.sumirenokai.vesqen.ui.privacy.PolicySpan
@@ -53,7 +53,6 @@ import io.github.sumirenokai.vesqen.ui.privacy.bodyRows
 import io.github.sumirenokai.vesqen.ui.privacy.withoutDocumentTitle
 import io.github.sumirenokai.vesqen.ui.theme.VesqenRadii
 import io.github.sumirenokai.vesqen.ui.theme.VesqenSpacing
-import io.github.sumirenokai.vesqen.ui.theme.pageTitle
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -78,11 +77,11 @@ fun PrivacyPolicyScreen(
     Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         LazyColumn(
             modifier = Modifier
-                .widthIn(max = 720.dp)
+                .widthIn(max = PageWidth.text)
                 .fillMaxWidth()
                 .testTag("vesqen.privacy"),
             // #416 L-13: the header sits outside the page margin, where every other secondary page
-            // has its back arrow and title; the policy keeps only its larger title.
+            // has its back arrow and title.
             contentPadding = PaddingValues(bottom = VesqenSpacing.md),
             verticalArrangement = Arrangement.spacedBy(VesqenSpacing.md),
         ) {
@@ -91,7 +90,6 @@ fun PrivacyPolicyScreen(
                     title = stringResource(R.string.privacy_policy_title),
                     backTag = "vesqen.privacy.back",
                     onBack = onBack,
-                    titleStyle = MaterialTheme.typography.headlineLarge.pageTitle(),
                     // Japanese at 200 % text needs three lines at 320 dp; the title was never cut.
                     titleMaxLines = Int.MAX_VALUE,
                 )
@@ -158,19 +156,7 @@ private fun PolicyBlockView(block: PolicyBlock) {
         )
         is PolicyBlock.Bullets -> Column(verticalArrangement = Arrangement.spacedBy(VesqenSpacing.xs)) {
             block.items.forEach { item ->
-                Row {
-                    Text(
-                        text = "•",
-                        style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier
-                            .padding(end = VesqenSpacing.sm)
-                            .clearAndSetSemantics {},
-                    )
-                    Text(
-                        text = item.toAnnotatedString(),
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                }
+                BulletText(item.toAnnotatedString())
             }
         }
         is PolicyBlock.Note -> Surface(

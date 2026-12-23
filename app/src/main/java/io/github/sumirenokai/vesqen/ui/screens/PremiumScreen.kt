@@ -11,12 +11,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -54,9 +52,13 @@ import io.github.sumirenokai.vesqen.premium.LicenseState
 import io.github.sumirenokai.vesqen.premium.PremiumAccess
 import io.github.sumirenokai.vesqen.premium.PremiumState
 import io.github.sumirenokai.vesqen.premium.purchasePageUrl
+import io.github.sumirenokai.vesqen.ui.components.PageWidth
 import io.github.sumirenokai.vesqen.ui.components.PaperCard
+import io.github.sumirenokai.vesqen.ui.components.PaperDialog
 import io.github.sumirenokai.vesqen.ui.components.PaperDivider
 import io.github.sumirenokai.vesqen.ui.components.ScrollableDialogBody
+import io.github.sumirenokai.vesqen.ui.components.hangTextButton
+import io.github.sumirenokai.vesqen.ui.theme.VesqenIcons
 import io.github.sumirenokai.vesqen.ui.theme.VesqenSpacing
 
 /**
@@ -107,7 +109,7 @@ fun PremiumScreen(
     Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         LazyColumn(
             modifier = Modifier
-                .widthIn(max = 720.dp)
+                .widthIn(max = PageWidth.cards)
                 .fillMaxWidth()
                 .testTag("vesqen.premium"),
             contentPadding = PaddingValues(bottom = VesqenSpacing.xl),
@@ -133,7 +135,7 @@ fun PremiumScreen(
                 ActivationOutcome(
                     remaining = activation.remaining,
                     sayUnlocked = state != PremiumState.Unlocked,
-                    modifier = Modifier.padding(horizontal = VesqenSpacing.lg + VesqenSpacing.xxs, vertical = VesqenSpacing.xs),
+                    modifier = Modifier.padding(start = VesqenSpacing.lg, end = VesqenSpacing.lg, top = VesqenSpacing.xs),
                 )
             }
             // Someone arriving with a purchase link has bought already: one primary action, Confirm.
@@ -160,7 +162,7 @@ fun PremiumScreen(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier
-                        .padding(start = VesqenSpacing.lg + VesqenSpacing.xxs, end = VesqenSpacing.lg, top = VesqenSpacing.md)
+                        .padding(start = VesqenSpacing.lg, end = VesqenSpacing.lg, top = VesqenSpacing.md)
                         .testTag("vesqen.premium.terms"),
                 )
             }
@@ -191,7 +193,7 @@ private val PremiumState.forSale: Boolean
 /** #503: where the trial stands, in the words of the Settings row, and what that means now. */
 @Composable
 private fun PremiumStatusCard(state: PremiumState) {
-    PaperCard(Modifier.padding(horizontal = VesqenSpacing.lg, vertical = VesqenSpacing.xs)) {
+    PaperCard(Modifier.padding(start = VesqenSpacing.lg, end = VesqenSpacing.lg, top = VesqenSpacing.md)) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -250,7 +252,7 @@ internal fun StrictOutputIntroductionDialog(
     onDismiss: () -> Unit,
     onOpenPremium: () -> Unit,
 ) {
-    AlertDialog(
+    PaperDialog(
         modifier = Modifier.testTag("vesqen.premium.strict-intro"),
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.premium_strict_intro_title)) },
@@ -293,7 +295,7 @@ private fun LinkConfirmation(
     onDismiss: () -> Unit,
 ) {
     val active = activation as? LicenseState.Active
-    PaperCard(Modifier.padding(horizontal = VesqenSpacing.lg, vertical = VesqenSpacing.xs).testTag("vesqen.premium.confirm")) {
+    PaperCard(Modifier.padding(start = VesqenSpacing.lg, end = VesqenSpacing.lg, top = VesqenSpacing.md).testTag("vesqen.premium.confirm")) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -308,7 +310,7 @@ private fun LinkConfirmation(
                 )
                 TextButton(
                     onClick = onDismiss,
-                    modifier = Modifier.heightIn(min = 48.dp).testTag("vesqen.premium.confirm.done"),
+                    modifier = Modifier.hangTextButton().heightIn(min = 48.dp).testTag("vesqen.premium.confirm.done"),
                 ) { Text(stringResource(R.string.premium_strict_intro_ok)) }
                 return@Column
             }
@@ -364,7 +366,7 @@ private fun BuyEntry() {
     val url = purchasePageUrl(context) ?: return
     var browserUnavailable by rememberSaveable { mutableStateOf(false) }
     Column(
-        modifier = Modifier.padding(horizontal = VesqenSpacing.lg, vertical = VesqenSpacing.xs),
+        modifier = Modifier.padding(start = VesqenSpacing.lg, end = VesqenSpacing.lg, top = VesqenSpacing.md),
         verticalArrangement = Arrangement.spacedBy(VesqenSpacing.xs),
     ) {
         Button(
@@ -378,14 +380,12 @@ private fun BuyEntry() {
             text = stringResource(R.string.premium_buy_note),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = VesqenSpacing.xxs),
         )
         if (browserUnavailable) {
             Text(
                 text = stringResource(R.string.privacy_policy_no_browser),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.error,
-                modifier = Modifier.padding(horizontal = VesqenSpacing.xxs),
             )
         }
     }
@@ -404,7 +404,7 @@ private fun PurchaseSteps() {
                 text = stringResource(R.string.premium_steps_note),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(start = VesqenSpacing.xxs, end = VesqenSpacing.xxs, top = VesqenSpacing.sm),
+                modifier = Modifier.padding(top = VesqenSpacing.xs),
             )
         },
     ) {
@@ -423,15 +423,18 @@ private fun PurchaseStep(number: Int, text: String) {
             .fillMaxWidth()
             .semantics(mergeDescendants = true) {}
             .heightIn(min = 56.dp)
-            .padding(horizontal = VesqenSpacing.md, vertical = VesqenSpacing.sm),
+            .padding(horizontal = VesqenSpacing.md, vertical = VesqenSpacing.sm)
+            // A step of one line stands in the middle of its row.
+            .wrapContentHeight(),
         horizontalArrangement = Arrangement.spacedBy(VesqenSpacing.sm),
     ) {
-        // The number shares the first line's baseline, and wrapped lines stay clear of it.
+        // The number shares the first line's baseline, and wrapped lines stay clear of it. Figures of
+        // one width start every step's text on the same edge at any text size.
         Text(
             text = number.toString(),
-            style = MaterialTheme.typography.titleMedium,
+            style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.alignByBaseline().widthIn(min = 12.dp),
+            modifier = Modifier.alignByBaseline(),
         )
         Text(text = text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.alignByBaseline().weight(1f))
     }
@@ -483,7 +486,7 @@ private fun ManagePurchase(
     LaunchedEffect(activated) { if (activated) replacing = false }
     SettingsGroup(stringResource(R.string.premium_manage_title), Modifier.testTag("vesqen.premium.manage")) {
         if (activated) {
-            ActivationOutcome(active.remaining, Modifier.padding(horizontal = VesqenSpacing.md, vertical = 14.dp))
+            ActivationOutcome(active.remaining, Modifier.padding(horizontal = VesqenSpacing.md, vertical = VesqenSpacing.sm))
             PaperDivider()
         }
         CardText(stringResource(R.string.premium_manage_body))
@@ -591,7 +594,7 @@ private fun DisclosureRow(title: String, expanded: Boolean, tag: String, onToggl
     ) {
         Text(text = title, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
         Icon(
-            imageVector = Icons.Filled.KeyboardArrowDown,
+            imageVector = VesqenIcons.ChevronDown,
             contentDescription = null,
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.rotate(if (expanded) 180f else 0f),
@@ -604,7 +607,7 @@ private fun CardText(text: String) {
     Text(
         text = text,
         style = MaterialTheme.typography.bodyMedium,
-        modifier = Modifier.padding(horizontal = VesqenSpacing.md, vertical = 14.dp),
+        modifier = Modifier.padding(horizontal = VesqenSpacing.md, vertical = VesqenSpacing.sm),
     )
 }
 
