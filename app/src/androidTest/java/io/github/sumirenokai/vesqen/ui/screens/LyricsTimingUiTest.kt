@@ -54,6 +54,7 @@ class LyricsTimingUiTest {
     private var revision by mutableLongStateOf(0L)
     private var trackId by mutableLongStateOf(1L)
     private var shown by mutableStateOf(true)
+    private var onNow by mutableStateOf(true)
     private var plainTrack: Long? = null
     private var result = LyricsAdjustmentResult.APPLIED
     private var gate: CompletableDeferred<Unit>? = null
@@ -99,10 +100,23 @@ class LyricsTimingUiTest {
         node("advance").performClick()
         compose.runOnIdle { trackId = 2 }
         compose.waitForIdle()
-        waiting.complete(Unit)
-        compose.waitForIdle()
+        compose.runOnIdle { waiting.complete(Unit) }
         compose.runOnIdle { assertEquals(mapOf(1L to 1_000L), saved.toMap()) }
         status(R.string.lyrics_timing_none)
+    }
+
+    /** The later taps waited on the page itself and were lost with it. */
+    @Test fun taps_still_waiting_when_now_is_left_are_saved() {
+        val waiting = CompletableDeferred<Unit>()
+        gate = waiting
+        show()
+        open()
+        node("advance").performClick()
+        node("advance").performClick()
+        compose.runOnIdle { onNow = false }
+        compose.waitForIdle()
+        compose.runOnIdle { waiting.complete(Unit) }
+        compose.runOnIdle { assertEquals(mapOf(1L to 1_000L), saved.toMap()) }
     }
 
     @Test fun a_tap_beside_the_buttons_keeps_the_lyrics() {
@@ -172,7 +186,7 @@ class LyricsTimingUiTest {
     private fun show(width: Dp = 360.dp, height: Dp = 720.dp, fontScale: Float = 1f) = compose.setContent {
         CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
             VesqenTheme {
-                Box(Modifier.size(width, height)) {
+                if (onNow) Box(Modifier.size(width, height)) {
                     val track = track(trackId)
                     NowScreen(
                         snapshot = PlaybackSnapshot(
@@ -221,8 +235,19 @@ class LyricsTimingUiTest {
         )
     }
 
-    private suspend fun adjust(track: AudioTrack, lyrics: TrackLyrics.Found, action: LyricsAdjustmentAction): LyricsAdjustmentResult {
-        gate?.await()
+    /** Stands in for the view model, which outlives the page and saves one tap after another. */
+    private fun adjust(
+        track: AudioTrack,
+        lyrics: TrackLyrics.Found,
+        action: LyricsAdjustmentAction,
+        onResult: (LyricsAdjustmentResult) -> Unit,
+    ) {
+        val waiting = gate
+        if (waiting == null) onResult(save(track, lyrics, action))
+        else waiting.invokeOnCompletion { onResult(save(track, lyrics, action)) }
+    }
+
+    private fun save(track: AudioTrack, lyrics: TrackLyrics.Found, action: LyricsAdjustmentAction): LyricsAdjustmentResult {
         assertEquals(track.id, lyrics.trackId)
         if (result != LyricsAdjustmentResult.APPLIED) return result
         val current = saved[track.id] ?: 0L

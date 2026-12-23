@@ -13,6 +13,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -48,6 +49,28 @@ class LyricsAdjustmentViewModelDeviceTest {
             assertEquals(0L, reset.userAdvanceMs)
             assertEquals(1_500L, reset.synced().lines.first().timeMs)
             assertArrayEquals(original, app.lyricsStore.read(track.id))
+        }
+    }
+
+    /** Each save reads the lyrics again first, so the taps after it wait for their turn. */
+    @Test
+    fun quickTapsAreSavedInTheOrderTheyWereMade() = runBlocking {
+        withFixture { viewModel, track ->
+            import(track, "[00:02.00]One\n[00:05.00]Two".toByteArray())
+            val shown = app.lyricsResolver.load(track) as TrackLyrics.Found
+            val taps = listOf(
+                LyricsAdjustmentAction.DELAY,
+                LyricsAdjustmentAction.RESET,
+                LyricsAdjustmentAction.ADVANCE,
+                LyricsAdjustmentAction.ADVANCE,
+                LyricsAdjustmentAction.DELAY,
+            )
+            val results = Channel<LyricsAdjustmentResult>(taps.size)
+            withContext(Dispatchers.Main) {
+                taps.forEach { tap -> viewModel.adjustLyricsTime(track, shown, tap) { results.trySend(it) } }
+            }
+            repeat(taps.size) { assertEquals(LyricsAdjustmentResult.APPLIED, results.receive()) }
+            assertEquals(500L, app.lyricsStore.userAdvance(track.id, shown.contentRevision))
         }
     }
 
@@ -124,8 +147,10 @@ class LyricsAdjustmentViewModelDeviceTest {
         track: AudioTrack,
         expected: TrackLyrics.Found,
         action: LyricsAdjustmentAction,
-    ): LyricsAdjustmentResult = withContext(Dispatchers.Main) {
-        viewModel.adjustLyricsTime(track, expected, action)
+    ): LyricsAdjustmentResult {
+        val result = CompletableDeferred<LyricsAdjustmentResult>()
+        withContext(Dispatchers.Main) { viewModel.adjustLyricsTime(track, expected, action, result::complete) }
+        return result.await()
     }
 
     private fun import(track: AudioTrack, bytes: ByteArray) {
