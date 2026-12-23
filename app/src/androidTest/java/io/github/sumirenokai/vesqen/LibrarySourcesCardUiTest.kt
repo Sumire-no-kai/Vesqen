@@ -285,7 +285,7 @@ class LibrarySourcesCardUiTest {
     fun largeTextOnANarrowPhoneKeepsTheSheetTitleReadable() {
         compose.setContent {
             CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 2f)) {
-                VesqenTheme { Column(Modifier.width(272.dp)) { LibrarySourcesSheetHeading(canAdd = true, onAddLibraryFolder = {}) } }
+                VesqenTheme { Column(Modifier.width(272.dp)) { LibrarySourcesSheetHeading(canAdd = true, onAddLibraryFolder = {}, onClose = {}) } }
             }
         }
         val title = compose.onNodeWithText(string(R.string.manage_music_sources)).getUnclippedBoundsInRoot()

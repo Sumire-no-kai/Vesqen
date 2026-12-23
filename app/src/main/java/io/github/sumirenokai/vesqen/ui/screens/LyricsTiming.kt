@@ -6,14 +6,12 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -45,10 +43,12 @@ import io.github.sumirenokai.vesqen.lyrics.LyricsAdjustmentAction
 import io.github.sumirenokai.vesqen.lyrics.LyricsAdjustmentResult
 import io.github.sumirenokai.vesqen.lyrics.TrackLyrics
 import io.github.sumirenokai.vesqen.ui.components.EqualButtons
+import io.github.sumirenokai.vesqen.ui.components.SheetCloseButton
+import io.github.sumirenokai.vesqen.ui.components.SheetCloseEnd
+import io.github.sumirenokai.vesqen.ui.components.SheetHeading
 import io.github.sumirenokai.vesqen.ui.components.SheetWithoutNavigationBand
 import io.github.sumirenokai.vesqen.ui.components.underSheetHandle
 import io.github.sumirenokai.vesqen.ui.theme.LocalVesqenColors
-import io.github.sumirenokai.vesqen.ui.theme.VesqenIcons
 import io.github.sumirenokai.vesqen.ui.theme.VesqenSpacing
 import kotlinx.coroutines.channels.Channel
 import kotlin.math.abs
@@ -135,11 +135,19 @@ internal fun LyricsTimingControls(timing: LyricsTiming, modifier: Modifier = Mod
         HorizontalDivider(thickness = 1.dp, color = LocalVesqenColors.current.hairline)
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f).padding(vertical = VesqenSpacing.xxs)) {
-                LyricsTimingTitle()
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.semantics { heading() },
+                )
                 LyricsTimingStatus(timing)
             }
-            LyricsTimingReset(timing)
-            LyricsTimingClose(timing)
+            // Moved out as in a sheet's heading, so the close icon ends on the page margin.
+            Row(Modifier.offset(x = SheetCloseEnd)) {
+                LyricsTimingReset(timing)
+                SheetCloseButton(timing.onClose, Modifier.testTag(LyricsTimingCloseTag))
+            }
         }
         LyricsTimingFailure(timing)
         LyricsTimingSteps(timing)
@@ -160,13 +168,7 @@ internal fun LyricsTimingSheet(timing: LyricsTiming) {
     ) {
         SheetWithoutNavigationBand()
         Column(Modifier.underSheetHandle().fillMaxWidth()) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(start = VesqenSpacing.lg, end = VesqenSpacing.xs),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                LyricsTimingTitle(Modifier.weight(1f))
-                LyricsTimingClose(timing)
-            }
+            SheetHeading(stringResource(R.string.lyrics_timing), timing.onClose, closeTag = LyricsTimingCloseTag)
             Column(
                 modifier = Modifier
                     .weight(1f, fill = false)
@@ -176,7 +178,8 @@ internal fun LyricsTimingSheet(timing: LyricsTiming) {
                 LyricsTimingSteps(timing)
                 Row(Modifier.fillMaxWidth().padding(top = VesqenSpacing.xs), verticalAlignment = Alignment.CenterVertically) {
                     LyricsTimingStatus(timing, Modifier.weight(1f))
-                    LyricsTimingReset(timing)
+                    // Its label, not its padding, ends on the margin.
+                    LyricsTimingReset(timing, Modifier.offset(x = VesqenSpacing.sm))
                 }
                 LyricsTimingFailure(timing)
             }
@@ -184,15 +187,7 @@ internal fun LyricsTimingSheet(timing: LyricsTiming) {
     }
 }
 
-@Composable
-private fun LyricsTimingTitle(modifier: Modifier = Modifier) {
-    Text(
-        text = stringResource(R.string.lyrics_timing),
-        style = MaterialTheme.typography.labelMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = modifier.semantics { heading() },
-    )
-}
+private const val LyricsTimingCloseTag = "vesqen.now.lyrics-timing.close"
 
 @Composable
 private fun LyricsTimingStatus(timing: LyricsTiming, modifier: Modifier = Modifier) {
@@ -206,19 +201,12 @@ private fun LyricsTimingStatus(timing: LyricsTiming, modifier: Modifier = Modifi
 }
 
 @Composable
-private fun LyricsTimingReset(timing: LyricsTiming) {
+private fun LyricsTimingReset(timing: LyricsTiming, modifier: Modifier = Modifier) {
     TextButton(
         onClick = { timing.onAdjust(LyricsAdjustmentAction.RESET) },
         enabled = timing.advanceMs != null && timing.advanceMs != 0L,
-        modifier = Modifier.heightIn(min = 48.dp).testTag("vesqen.now.lyrics-timing.reset"),
+        modifier = modifier.heightIn(min = 48.dp).testTag("vesqen.now.lyrics-timing.reset"),
     ) { Text(stringResource(R.string.lyrics_timing_reset)) }
-}
-
-@Composable
-private fun LyricsTimingClose(timing: LyricsTiming) {
-    IconButton(onClick = timing.onClose, modifier = Modifier.size(48.dp).testTag("vesqen.now.lyrics-timing.close")) {
-        Icon(VesqenIcons.Close, stringResource(R.string.close))
-    }
 }
 
 @Composable

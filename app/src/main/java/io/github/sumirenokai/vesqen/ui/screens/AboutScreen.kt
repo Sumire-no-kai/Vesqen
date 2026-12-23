@@ -28,6 +28,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import io.github.sumirenokai.vesqen.R
 import io.github.sumirenokai.vesqen.support.supportDevelopmentUrl
+import io.github.sumirenokai.vesqen.ui.components.PageWidth
 import io.github.sumirenokai.vesqen.ui.components.PaperCard
 import io.github.sumirenokai.vesqen.ui.components.PaperDivider
 import io.github.sumirenokai.vesqen.ui.theme.VesqenSpacing
@@ -55,7 +56,7 @@ fun AboutScreen(
     Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         LazyColumn(
             modifier = Modifier
-                .widthIn(max = 720.dp)
+                .widthIn(max = PageWidth.cards)
                 .fillMaxWidth()
                 .testTag("vesqen.about"),
             contentPadding = PaddingValues(bottom = VesqenSpacing.xl),
@@ -127,7 +128,7 @@ fun AboutScreen(
                     Text(
                         text = stringResource(R.string.about_data_body),
                         style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.padding(horizontal = VesqenSpacing.md, vertical = 14.dp),
+                        modifier = Modifier.padding(horizontal = VesqenSpacing.md, vertical = VesqenSpacing.md),
                     )
                     PaperDivider()
                     SettingsRow(

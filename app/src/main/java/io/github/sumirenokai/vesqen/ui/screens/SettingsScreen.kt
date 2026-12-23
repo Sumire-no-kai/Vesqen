@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -39,7 +40,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -57,6 +57,7 @@ import io.github.sumirenokai.vesqen.playback.UsbOutputStatus
 import io.github.sumirenokai.vesqen.premium.PremiumAccess
 import io.github.sumirenokai.vesqen.service.ServiceState
 import io.github.sumirenokai.vesqen.ui.StorageScanDialogs
+import io.github.sumirenokai.vesqen.ui.components.PageWidth
 import io.github.sumirenokai.vesqen.ui.components.PaperCard
 import io.github.sumirenokai.vesqen.ui.components.PaperDivider
 import io.github.sumirenokai.vesqen.ui.rememberStorageScanFlow
@@ -70,6 +71,7 @@ import io.github.sumirenokai.vesqen.verification.OutputVerificationImportFailure
 import io.github.sumirenokai.vesqen.verification.OutputVerificationImportResult
 import io.github.sumirenokai.vesqen.verification.OutputVerificationMatch
 import io.github.sumirenokai.vesqen.verification.OutputVerificationRegistryState
+import kotlin.math.roundToInt
 
 /**
  * B · Paper & Sound settings (#35): sans group titles over paper-raised cards with hairline rows,
@@ -110,7 +112,7 @@ fun SettingsScreen(
     Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         LazyColumn(
             modifier = Modifier
-                .widthIn(max = 720.dp)
+                .widthIn(max = PageWidth.cards)
                 .fillMaxWidth()
                 .testTag("vesqen.settings"),
             contentPadding = PaddingValues(bottom = VesqenSpacing.xl),
@@ -476,16 +478,14 @@ private fun SettingsTitle() {
 }
 
 /**
- * Header for pages opened from Settings: back arrow and a page title. [titleStyle] and
- * [titleMaxLines] change the title only; the privacy policy keeps its larger title, which it never
- * cut short, in the same place as every other page (#416 L-13).
+ * Header for pages opened from Settings: back arrow and a page title. The privacy policy raises
+ * [titleMaxLines], since its title is never cut short (#416 L-13).
  */
 @Composable
 internal fun SettingsDetailHeader(
     title: String,
     backTag: String,
     onBack: () -> Unit,
-    titleStyle: TextStyle = MaterialTheme.typography.headlineSmall.pageTitle(),
     titleMaxLines: Int = 2,
 ) {
     Row(
@@ -501,7 +501,7 @@ internal fun SettingsDetailHeader(
         Spacer(Modifier.width(VesqenSpacing.xs))
         Text(
             text = title,
-            style = titleStyle,
+            style = MaterialTheme.typography.headlineSmall.pageTitle(),
             maxLines = titleMaxLines,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.semantics { heading() },
@@ -520,18 +520,29 @@ internal fun SettingsGroup(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(start = VesqenSpacing.lg, end = VesqenSpacing.lg, top = 28.dp),
+            .padding(start = VesqenSpacing.lg, end = VesqenSpacing.lg, top = VesqenSpacing.lg),
     ) {
         Text(
             text = title,
             style = MaterialTheme.typography.titleLarge,
             modifier = Modifier
-                .padding(start = VesqenSpacing.xxs, bottom = 10.dp)
+                .padding(bottom = VesqenSpacing.xs)
                 .semantics { heading() },
         )
         PaperCard(content = content)
         footer()
     }
+}
+
+/**
+ * In a row beside [SettingsRowText]: centres a radio mark or a check box on the title's first line, so it
+ * stays with the title however long the text below grows (#496). The text aligns by its first baseline.
+ */
+@Composable
+internal fun RowScope.firstLineMark(): Modifier {
+    val titleSize = with(LocalDensity.current) { MaterialTheme.typography.bodyLarge.fontSize.roundToPx() }
+    // Letters and ideographs are centred about 0.36 em above the baseline.
+    return Modifier.alignBy { it.measuredHeight / 2 + (titleSize * .36f).roundToInt() }
 }
 
 /** B list row: 56 dp, or 64 dp with a description; a value sits left of the chevron. */

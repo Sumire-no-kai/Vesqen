@@ -6,8 +6,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -16,7 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -34,7 +31,6 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -42,13 +38,15 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.sumirenokai.vesqen.R
 import io.github.sumirenokai.vesqen.playback.DirectUsbVolume
 import io.github.sumirenokai.vesqen.playback.DirectUsbVolumeControl
+import io.github.sumirenokai.vesqen.ui.components.ThinSliderHeight
+import io.github.sumirenokai.vesqen.ui.components.ThinSliderThumb
+import io.github.sumirenokai.vesqen.ui.components.ThinSliderTrack
 import io.github.sumirenokai.vesqen.ui.theme.LocalVesqenColors
 import io.github.sumirenokai.vesqen.ui.theme.VesqenDataStyle
 import io.github.sumirenokai.vesqen.ui.theme.VesqenIcons
@@ -63,7 +61,7 @@ import kotlinx.coroutines.delay
 /** The own USB output's volume, provided by the activity; null where nothing provides it (tests, previews). */
 internal val LocalDirectUsbVolume = staticCompositionLocalOf<DirectUsbVolumeControl?> { null }
 
-internal val DirectUsbVolumeBarHeight = 48.dp
+internal val DirectUsbVolumeBarHeight = ThinSliderHeight
 
 /** "-30.1 dB" from the UAC unit of 1/256 dB, with the unit Chain uses. */
 internal fun formatUsbVolume(context: Context, volume: Int): String =
@@ -107,7 +105,6 @@ internal fun DirectUsbVolumeBar(
     val label = stringResource(R.string.usb_volume_label)
     val state = stringResource(R.string.usb_volume_state, usbVolumeNumber(shown))
     val played = MaterialTheme.colorScheme.primary
-    val rail = MaterialTheme.colorScheme.onSurface.copy(alpha = .16f)
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -141,22 +138,8 @@ internal fun DirectUsbVolumeBar(
             },
             onValueChangeFinished = { settling = true },
             valueRange = volume.minimum.toFloat()..volume.maximum.toFloat(),
-            thumb = {
-                Box(Modifier.size(width = 10.dp, height = DirectUsbVolumeBarHeight), contentAlignment = Alignment.Center) {
-                    Box(Modifier.size(10.dp).background(played, CircleShape))
-                }
-            },
-            track = { sliderState ->
-                Canvas(Modifier.fillMaxWidth().height(2.dp)) {
-                    val fraction = ((sliderState.value - sliderState.valueRange.start) /
-                        (sliderState.valueRange.endInclusive - sliderState.valueRange.start)).coerceIn(0f, 1f)
-                    val rtl = layoutDirection == LayoutDirection.Rtl
-                    val start = Offset(if (rtl) size.width else 0f, size.height / 2f)
-                    val end = Offset(if (rtl) 0f else size.width, size.height / 2f)
-                    drawLine(rail, start, end, size.height)
-                    if (fraction > 0f) drawLine(played, start, start + (end - start) * fraction, size.height)
-                }
-            },
+            thumb = { ThinSliderThumb(played) },
+            track = { ThinSliderTrack(it, played) },
         )
         // Sized for the longest value, so the slider keeps its width while the number changes.
         Box(Modifier.clearAndSetSemantics {}, contentAlignment = Alignment.CenterEnd) {

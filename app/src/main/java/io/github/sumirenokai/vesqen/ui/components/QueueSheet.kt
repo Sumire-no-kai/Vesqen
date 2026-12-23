@@ -103,7 +103,6 @@ fun QueueSheet(
             modifier = Modifier
                 .underSheetHandle()
                 .fillMaxWidth()
-                .padding(horizontal = VesqenSpacing.lg)
                 .padding(bottom = VesqenSpacing.md),
         ) {
             QueueSheetHeader(
@@ -114,16 +113,17 @@ fun QueueSheet(
                     onDismiss()
                 },
                 onClose = onDismiss,
+                modifier = Modifier.padding(start = VesqenSpacing.lg, end = SheetCloseEnd),
             )
             if (!snapshot.isControllerReady) {
                 Text(
                     text = stringResource(R.string.playback_controls_connecting),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = VesqenSpacing.xxs),
+                    modifier = Modifier.padding(start = VesqenSpacing.lg, top = VesqenSpacing.xxs, end = VesqenSpacing.lg),
                 )
             }
-            PaperCard(Modifier.padding(top = VesqenSpacing.sm)) {
+            PaperCard(Modifier.padding(start = VesqenSpacing.lg, top = VesqenSpacing.sm, end = VesqenSpacing.lg)) {
                 QueueList(snapshot, onPlayItem, onRemoveItem, onMoveItem)
             }
         }
@@ -346,12 +346,18 @@ internal fun queueRowKeys(queue: List<PlaybackQueueItem>): List<String> {
  * stays beside the title only in the width that is left (#500) and otherwise gets its own line (#35).
  */
 @Composable
-internal fun QueueSheetHeader(songCount: Int, clearEnabled: Boolean, onClearQueue: () -> Unit, onClose: () -> Unit) {
+internal fun QueueSheetHeader(
+    songCount: Int,
+    clearEnabled: Boolean,
+    onClearQueue: () -> Unit,
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val clearLabelInset = ButtonDefaults.TextButtonContentPadding.calculateStartPadding(LocalLayoutDirection.current)
     val content: @Composable () -> Unit = {
         Text(
             text = stringResource(R.string.queue),
-            style = MaterialTheme.typography.headlineSmall,
+            style = MaterialTheme.typography.headlineMedium,
             modifier = Modifier.semantics { heading() }.testTag("vesqen.queue.title"),
         )
         Text(
@@ -367,11 +373,9 @@ internal fun QueueSheetHeader(songCount: Int, clearEnabled: Boolean, onClearQueu
         ) {
             Text(stringResource(R.string.clear_queue))
         }
-        IconButton(onClick = onClose, modifier = Modifier.size(48.dp).testTag("vesqen.queue.close")) {
-            Icon(VesqenIcons.Close, contentDescription = stringResource(R.string.close))
-        }
+        SheetCloseButton(onClose, Modifier.testTag("vesqen.queue.close"))
     }
-    Layout(content) { measurables, constraints ->
+    Layout(content, modifier) { measurables, constraints ->
         val (title, count, clear, close) = measurables
         val width = constraints.maxWidth
         val titleWidth = title.maxIntrinsicWidth(constraints.maxHeight)
@@ -431,7 +435,8 @@ private fun QueueRow(
             )
             .then(if (item.isCurrent) Modifier.semantics { stateDescription = playbackState } else Modifier)
             .semantics { customActions = moves }
-            .heightIn(min = 56.dp)
+            // The taller of the Latin and the Chinese or Japanese row, so a queue of both keeps one rhythm.
+            .heightIn(min = 64.dp)
             .padding(start = VesqenSpacing.md, end = VesqenSpacing.xxs)
             .testTag("vesqen.queue.item.$index"),
         verticalAlignment = Alignment.CenterVertically,

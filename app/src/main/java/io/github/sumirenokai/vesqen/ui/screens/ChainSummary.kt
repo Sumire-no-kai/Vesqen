@@ -134,7 +134,9 @@ import io.github.sumirenokai.vesqen.ui.chain.telemetryEvidenceWindow
 import io.github.sumirenokai.vesqen.ui.chain.telemetryMetricLabel
 import io.github.sumirenokai.vesqen.ui.chain.telemetrySnapshotMaxAgeMs
 import io.github.sumirenokai.vesqen.ui.components.BluetoothCodecPermissionButton
+import io.github.sumirenokai.vesqen.ui.components.FirstLineBox
 import io.github.sumirenokai.vesqen.ui.components.OutputStatusChip
+import io.github.sumirenokai.vesqen.ui.components.PageWidth
 import io.github.sumirenokai.vesqen.ui.theme.LargestFirstAutoSize
 import io.github.sumirenokai.vesqen.ui.theme.LocalVesqenColors
 import io.github.sumirenokai.vesqen.ui.theme.VesqenIcons
@@ -378,16 +380,21 @@ internal fun ChainSummaryScreen(
     Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         LazyColumn(
             modifier = Modifier
-                .widthIn(max = 720.dp)
+                .widthIn(max = PageWidth.cards)
                 .fillMaxWidth()
                 .testTag("vesqen.chain.summary-list"),
-            contentPadding = PaddingValues(start = VesqenSpacing.lg, end = VesqenSpacing.lg, bottom = VesqenSpacing.xl),
-            verticalArrangement = Arrangement.spacedBy(20.dp),
+            contentPadding = PaddingValues(
+                start = VesqenSpacing.lg,
+                top = VesqenSpacing.md,
+                end = VesqenSpacing.lg,
+                bottom = VesqenSpacing.xl,
+            ),
+            verticalArrangement = Arrangement.spacedBy(VesqenSpacing.lg),
         ) {
             // One item for both: a notice inserted as an item of its own would land above the top of a
             // list that is not scrolled, out of sight.
             item(key = "current-source") {
-                Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(VesqenSpacing.md)) {
                     val notice = chainNeedsNotice(observationState, state)
                     if (notice) ChainObservationNotice(observationState, state, onRetry)
                     ChainNowPlaying(playback, state, notice, telemetry, remember(metrics) { chainSummaryShownMetricIds(metrics) })
@@ -431,10 +438,9 @@ internal fun ChainSummaryScreen(
 }
 
 /**
- * Current track, shared by the summary and the advanced dashboard. The line above its title is the
- * page's one statement about playback and the readings (#492), and it stays in place when playback
- * pauses, resumes or moves to another track. Beside a [notice] ([chainNeedsNotice]) it says only
- * whether the track plays.
+ * Current track, shared by the summary and the advanced dashboard. The line under its title and artist is
+ * the page's one statement about playback and the readings (#492), and it stays in place when playback
+ * pauses or resumes. Beside a [notice] ([chainNeedsNotice]) it says only whether the track plays.
  */
 @Composable
 internal fun ChainNowPlaying(
@@ -445,7 +451,25 @@ internal fun ChainNowPlaying(
     /** The metrics the page shows; the partial state counts only these. */
     shownMetricIds: Set<TelemetryMetricId> = emptySet(),
 ) {
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(VesqenSpacing.xs)) {
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                text = playback.title.ifBlank { stringResource(R.string.unknown_title) },
+                style = MaterialTheme.typography.titleLarge,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.testTag("vesqen.chain.current-source"),
+            )
+            if (playback.artist.isNotBlank()) {
+                Text(
+                    text = playback.artist,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
         when (state) {
             ChainPageState.CURRENT -> {
                 val missing = snapshot?.let { missingMetricCount(it, shownMetricIds) } ?: 0
@@ -483,22 +507,6 @@ internal fun ChainNowPlaying(
                     )
                 }
         }
-        Text(
-            text = playback.title.ifBlank { stringResource(R.string.unknown_title) },
-            style = MaterialTheme.typography.titleLarge,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.testTag("vesqen.chain.current-source"),
-        )
-        if (playback.artist.isNotBlank()) {
-            Text(
-                text = playback.artist,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
     }
 }
 
@@ -513,18 +521,11 @@ private fun ChainStatusLine(text: String, tag: String, explanation: String? = nu
                 this.text = AnnotatedString(text)
                 explanation?.let { contentDescription = "$text\n$it" }
             },
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(VesqenSpacing.xs),
     ) {
         FirstLineBox(MaterialTheme.typography.bodySmall) { ChainLiveDot(live) }
         Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
-}
-
-/** Centers a mark on the first line of the [style] text beside it, however large the text and however often it wraps. */
-@Composable
-internal fun FirstLineBox(style: TextStyle, content: @Composable () -> Unit) {
-    val lineHeight = with(LocalDensity.current) { style.lineHeight.toDp() }
-    Box(Modifier.heightIn(min = lineHeight), contentAlignment = Alignment.Center) { content() }
 }
 
 /** B §5 output declaration card; strict failures offer the explicit fallback. */
@@ -536,7 +537,7 @@ internal fun ChainDeclarationCard(playback: PlaybackSnapshot, onUseSystemOutput:
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, LocalVesqenColors.current.hairline),
     ) {
-        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.padding(VesqenSpacing.md), verticalArrangement = Arrangement.spacedBy(VesqenSpacing.xs)) {
             playback.declaration?.let { OutputStatusChip(declaration = it) }
             Text(text = outputClaimTitle(playback), style = MaterialTheme.typography.headlineMedium)
             Text(
@@ -659,7 +660,7 @@ private fun ChainPath(
 
 private val RailWidth = 24.dp
 private val RailCenter = 4.5.dp
-private val StationTop = 4.dp
+private val StationTop = VesqenSpacing.xxs
 private val MarkerSize = 20.dp
 
 /** The middle of the first line of a station's title, where its node sits. */
@@ -670,7 +671,7 @@ private fun nodeCenter(): Dp {
 }
 
 /** A station's press state reaches this far past its text on the left, towards the rail. */
-private val StationInset = 8.dp
+private val StationInset = VesqenSpacing.xs
 
 /** Wide enough for the longest short label in every language, and it grows with the text. */
 private val FactLabelWidth = 96.sp
@@ -757,7 +758,7 @@ private fun ChainStationRow(
             }
             .testTag("vesqen.chain.path.${station.tag}"),
     ) {
-        Box(Modifier.width(RailWidth - StationInset).padding(top = nodeCenter - 4.5.dp)) {
+        Box(Modifier.width(RailWidth - StationInset).padding(top = nodeCenter - RailCenter)) {
             Box(
                 Modifier
                     .size(9.dp)
@@ -777,8 +778,8 @@ private fun ChainStationRow(
                 }
                 .testTag("vesqen.chain.station.${station.tag}")
                 .heightIn(min = 48.dp)
-                .padding(start = StationInset, top = StationTop, end = 4.dp, bottom = VesqenSpacing.xs),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+                .padding(start = StationInset, top = StationTop, end = VesqenSpacing.xxs, bottom = VesqenSpacing.xs),
+            verticalArrangement = Arrangement.spacedBy(VesqenSpacing.xxs),
         ) {
             Row(horizontalArrangement = Arrangement.spacedBy(VesqenSpacing.xs)) {
                 // The confidence moves under the title when large text leaves no room beside it.
@@ -1038,7 +1039,7 @@ private fun ChainProcessingFact(
     }
     val note = processingNote(ProcessingFlags.map { metrics[it.second]?.evidence }, sharedConfidence, state)
     Column {
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(VesqenSpacing.xxs)) {
             ChainClaim(summary, state.passing, MaterialTheme.typography.bodyMedium)
             ChainClaim(note?.let { stringResource(it) }, state.passing, evidenceStyle(), muted)
         }
@@ -1058,13 +1059,13 @@ private fun ProcessingFlagList(
 ) {
     val context = LocalContext.current
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
-    Column(Modifier.padding(top = 4.dp).heldBlank(state.otherTrack), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(Modifier.padding(top = VesqenSpacing.xxs).heldBlank(state.otherTrack), verticalArrangement = Arrangement.spacedBy(VesqenSpacing.xxs)) {
         ProcessingFlags.map { it.second }.groupBy { id ->
             metrics[id]?.evidence?.let { evidence ->
                 listOfNotNull(evidenceNote(context, evidence, sharedConfidence)) + evidenceDetails(context, evidence, nowElapsedRealtimeMs)
             }
         }.forEach { (details, ids) ->
-            Column(Modifier.padding(top = 4.dp)) {
+            Column(Modifier.padding(top = VesqenSpacing.xxs)) {
                 ids.forEach { id ->
                     Text(
                         text = telemetryMetricLabel(context, id) + " · " + rememberedTelemetryReading(metrics[id]?.evidence?.reading, unitDisplayMode),
@@ -1412,7 +1413,7 @@ private fun ChainPinnedCard(
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, LocalVesqenColors.current.hairline),
     ) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(Modifier.padding(VesqenSpacing.md), verticalArrangement = Arrangement.spacedBy(VesqenSpacing.xxs)) {
             Text(
                 text = stringResource(content.label ?: reading.label),
                 style = MaterialTheme.typography.bodySmall,
@@ -1436,7 +1437,7 @@ private fun ChainPinnedCard(
                     .height(valueHeight)
                     .testTag("vesqen.chain.pinned-value.${reading.tag}"),
             )
-            // The line above the track already says nothing is playing (owner, 2026-10-16), or that the
+            // The line under the track already says nothing is playing (owner, 2026-10-16), or that the
             // readings of this playback are still on their way.
             if (detailLine) Text(
                 text = content.detail ?: PinnedDetailStandIn,
@@ -1528,8 +1529,7 @@ private fun ChainAdvancedEntry(onOpenAdvanced: () -> Unit) {
                 drawLine(hairline, Offset(0f, size.height), Offset(size.width, size.height), 1.dp.toPx())
             }
             .clickable(role = Role.Button, onClick = onOpenAdvanced)
-            .testTag("vesqen.chain.open-advanced")
-            .padding(horizontal = VesqenSpacing.xxs),
+            .testTag("vesqen.chain.open-advanced"),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(stringResource(R.string.chain_open_advanced), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))

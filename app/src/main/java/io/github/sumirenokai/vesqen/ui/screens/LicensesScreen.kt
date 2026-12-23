@@ -25,11 +25,11 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.dp
 import io.github.sumirenokai.vesqen.R
 import io.github.sumirenokai.vesqen.licenses.ThirdPartyLicense
 import io.github.sumirenokai.vesqen.licenses.ThirdPartyLicenses
 import io.github.sumirenokai.vesqen.licenses.ThirdPartyLicensesResult
+import io.github.sumirenokai.vesqen.ui.components.PageWidth
 import io.github.sumirenokai.vesqen.ui.components.PaperCard
 import io.github.sumirenokai.vesqen.ui.components.PaperDivider
 import io.github.sumirenokai.vesqen.ui.theme.VesqenSpacing
@@ -49,7 +49,7 @@ fun LicensesScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
     Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         LazyColumn(
             modifier = Modifier
-                .widthIn(max = 720.dp)
+                .widthIn(max = PageWidth.text)
                 .fillMaxWidth()
                 .testTag(if (selected == null) "vesqen.licenses" else "vesqen.licenses.detail"),
             contentPadding = PaddingValues(bottom = VesqenSpacing.xl),
@@ -101,7 +101,7 @@ private fun LicensesMessage(text: String, modifier: Modifier = Modifier) {
         text = text,
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = modifier.padding(horizontal = VesqenSpacing.lg, vertical = VesqenSpacing.sm),
+        modifier = modifier.padding(start = VesqenSpacing.lg, end = VesqenSpacing.lg, top = VesqenSpacing.md, bottom = VesqenSpacing.sm),
     )
 }
 

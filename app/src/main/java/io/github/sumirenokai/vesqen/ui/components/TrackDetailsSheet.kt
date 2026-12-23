@@ -19,7 +19,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -112,7 +111,7 @@ fun TrackDetailsSheet(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = VesqenSpacing.lg, end = VesqenSpacing.xs)
+                    .padding(start = VesqenSpacing.lg, end = SheetCloseEnd)
                     .testTag("vesqen.track-details.header"),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -127,12 +126,7 @@ fun TrackDetailsSheet(
                 if (onPlay == null) onToggleFavorite?.let { toggle ->
                     FavoriteToggle(track, onToggle = { toggle() }, Modifier.testTag("vesqen.track-details.favorite"))
                 }
-                IconButton(onClick = onDismiss, modifier = Modifier.size(48.dp)) {
-                    Icon(
-                        imageVector = VesqenIcons.Close,
-                        contentDescription = stringResource(R.string.close),
-                    )
-                }
+                SheetCloseButton(onDismiss)
             }
             Column(
                 // Takes only the height it needs; scrolls once the sheet reaches its maximum.
@@ -490,7 +484,7 @@ private fun DetailLine(label: String, value: String) {
             .fillMaxWidth()
             .semantics(mergeDescendants = true) {}
             .heightIn(min = 44.dp)
-            .padding(horizontal = VesqenSpacing.md, vertical = 10.dp),
+            .padding(horizontal = VesqenSpacing.md, vertical = VesqenSpacing.sm),
         verticalAlignment = Alignment.Top,
     ) {
         Text(

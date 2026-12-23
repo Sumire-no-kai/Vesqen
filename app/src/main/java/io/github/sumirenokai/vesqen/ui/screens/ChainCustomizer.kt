@@ -34,7 +34,6 @@ import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -102,6 +101,8 @@ import io.github.sumirenokai.vesqen.ui.chain.chainMetricMatchRanges
 import io.github.sumirenokai.vesqen.ui.chain.chainMetricMatches
 import io.github.sumirenokai.vesqen.ui.chain.telemetryMetricLabel
 import io.github.sumirenokai.vesqen.ui.chain.telemetrySectionLabel
+import io.github.sumirenokai.vesqen.ui.components.SheetHeading
+import io.github.sumirenokai.vesqen.ui.components.hangTextButton
 import io.github.sumirenokai.vesqen.ui.components.underSheetHandle
 import io.github.sumirenokai.vesqen.ui.components.ConfirmDestructiveDialog
 import io.github.sumirenokai.vesqen.ui.components.SearchPill
@@ -184,19 +185,7 @@ internal fun ChainCustomizerContent(
 ) {
     var tab by rememberSaveable { mutableStateOf(ChainCustomizerTab.METRICS) }
     Column(modifier = modifier.testTag("vesqen.chain.customizer")) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(start = VesqenSpacing.lg, end = VesqenSpacing.sm),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = stringResource(R.string.chain_customize_title),
-                style = MaterialTheme.typography.headlineSmall,
-                modifier = Modifier.weight(1f).semantics { heading() },
-            )
-            IconButton(onClick = onDismiss, modifier = Modifier.size(48.dp)) {
-                Icon(VesqenIcons.Close, stringResource(R.string.close))
-            }
-        }
+        SheetHeading(stringResource(R.string.chain_customize_title), onClose = onDismiss)
         val hairline = LocalVesqenColors.current.hairline
         Row(
             modifier = Modifier
@@ -207,7 +196,7 @@ internal fun ChainCustomizerContent(
                 }
                 .padding(horizontal = VesqenSpacing.lg)
                 .selectableGroup(),
-            horizontalArrangement = Arrangement.spacedBy(20.dp),
+            horizontalArrangement = Arrangement.spacedBy(VesqenSpacing.lg),
         ) {
             TextTab(
                 label = stringResource(R.string.chain_customize_tab_metrics),
@@ -344,6 +333,7 @@ private fun ChainMetricsChooser(
                     onClick = onResetRequest,
                     modifier = Modifier
                         .padding(top = VesqenSpacing.sm)
+                        .hangTextButton()
                         .heightIn(min = 48.dp)
                         .testTag("vesqen.chain.reset"),
                 ) {

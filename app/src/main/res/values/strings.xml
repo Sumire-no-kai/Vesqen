@@ -442,7 +442,8 @@
     <string name="create_playlist">Create playlist</string>
     <string name="no_playlists_title">No playlists yet</string>
     <string name="no_playlists_body">Create a playlist to organize tracks from your local library.</string>
-    <string name="empty_playlist_body">This playlist is empty. Add tracks from a song’s details.</string>
+    <string name="empty_playlist_title">No songs in this playlist</string>
+    <string name="empty_playlist_body">Open a song’s details to add it here.</string>
     <string name="playlist_name">Playlist name</string>
     <string name="playlist_name_taken">A playlist with this name already exists.</string>
     <string name="create">Create</string>
@@ -1029,6 +1030,7 @@
         <item quantity="one">%1$d song</item>
         <item quantity="other">%1$d songs</item>
     </plurals>
+    <string name="library_favorites_empty_title">No favorites yet</string>
     <string name="library_favorites_empty">Tap the heart in the player to add a song to Favorites.</string>
     <string name="chain_current_playing">Now playing</string>
     <string name="chain_segment_app">Vesqen’s part</string>

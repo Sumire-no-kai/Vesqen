@@ -30,6 +30,9 @@ import io.github.sumirenokai.vesqen.R
 import io.github.sumirenokai.vesqen.ui.theme.VesqenIcons
 import io.github.sumirenokai.vesqen.ui.theme.VesqenSpacing
 
+/** Puts the centre of the 20 dp icon 24 dp in, on the centre of the pill's round end. */
+private val SearchIconInset = 14.dp
+
 /**
  * The 48 dp search pill: the search icon and the clear button sit on the centres of its ends, so
  * the clear button's press circle follows the field's curve. [label] is the placeholder and the
@@ -71,8 +74,7 @@ internal fun SearchPill(
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 48.dp)
-                        // Puts the 20 dp icon's centre 24 dp in, on the left end's centre.
-                        .padding(start = 14.dp),
+                        .padding(start = SearchIconInset),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Icon(

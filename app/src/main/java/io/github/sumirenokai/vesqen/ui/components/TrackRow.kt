@@ -75,7 +75,7 @@ fun TrackRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         AlbumArtwork(track = track, targetSize = 48.dp, modifier = Modifier.size(48.dp), fallbackPainter = artworkFallback)
-        Spacer(Modifier.width(12.dp))
+        Spacer(Modifier.width(VesqenSpacing.sm))
         Column(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(2.dp),

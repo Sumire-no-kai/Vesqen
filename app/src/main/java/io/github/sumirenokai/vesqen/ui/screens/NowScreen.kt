@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -43,7 +44,9 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
@@ -154,9 +157,16 @@ import io.github.sumirenokai.vesqen.ui.components.PaperMenuItem
 import io.github.sumirenokai.vesqen.ui.components.PlaybackControls
 import io.github.sumirenokai.vesqen.ui.components.QueueSheet
 import io.github.sumirenokai.vesqen.ui.components.ScrollableDialogBody
+import io.github.sumirenokai.vesqen.ui.components.ThinSliderHeight
+import io.github.sumirenokai.vesqen.ui.components.ThinSliderThumb
+import io.github.sumirenokai.vesqen.ui.components.ThinSliderTrack
 import io.github.sumirenokai.vesqen.ui.components.TrackDetailsSheet
+import io.github.sumirenokai.vesqen.ui.components.VesqenEmptyState
 import io.github.sumirenokai.vesqen.ui.components.coverShadow
+import io.github.sumirenokai.vesqen.ui.components.hangTextButton
+import io.github.sumirenokai.vesqen.ui.components.horizontalBleed
 import io.github.sumirenokai.vesqen.ui.components.outputDeclarationLabel
+import io.github.sumirenokai.vesqen.ui.components.textButtonInset
 import io.github.sumirenokai.vesqen.ui.components.rememberAlbumBackground
 import io.github.sumirenokai.vesqen.ui.formatDuration
 import io.github.sumirenokai.vesqen.ui.theme.LargestFirstAutoSize
@@ -278,14 +288,14 @@ internal data class NowPortraitLayout(
 internal fun nowPortraitLayout(height: Dp, width: Dp, fontScale: Float, volumeBar: Boolean = false): NowPortraitLayout {
     // The own USB output's volume bar is one more fixed row under the transport.
     val volumeRow = if (volumeBar) DirectUsbVolumeBarHeight.value else 0f
-    val roomy = 236f + 78f * fontScale + maxOf(56f, 46f * fontScale) + volumeRow
+    val roomy = 234f + 78f * fontScale + maxOf(56f, 46f * fontScale) + volumeRow
     val compact = height.value < roomy + 64f
     // The liner-notes header's two lines and the rule above them, and what the page reserves for them.
     val notesLines = 3f + 41f * fontScale
     val notesRow = maxOf(56f, if (compact) notesLines else 46f * fontScale)
     // The compact page's other rows, measured on Android 9 and 16 (2026-12-17). An earlier sum was up to
     // 7 dp short at 130 and 150 % text, which cut the header's second line. From 200 % on the artist is hidden.
-    val compactRows = 181f + 49f * fontScale - if (fontScale >= 2f) 18f * fontScale else 0f
+    val compactRows = 177f + 52f * fontScale - if (fontScale >= 2f) 18f * fontScale else 0f
     val unpadded = height.value - if (compact) compactRows + notesRow + volumeRow else roomy
     // The header's padding may make the cover smaller, but it neither drops the cover nor pushes the rows
     // off the page. Where it takes all it may, rounding must not leave the cover a hair under its minimum.
@@ -293,7 +303,7 @@ internal fun nowPortraitLayout(height: Dp, width: Dp, fontScale: Float, volumeBa
     val notesPadding = ((notesRow - notesLines + unpadded - smallestCover) / 2).coerceIn(0f, NotesTwoLinePadding.value)
     val available = (unpadded - (notesLines + 2 * notesPadding - notesRow).coerceAtLeast(0f)).coerceAtLeast(smallestCover)
     // Budget the three evidence rows and the claim chip; the rest of the open notes scrolls.
-    val notesContent = 3 * maxOf(42f, 38f * fontScale) + 60f * fontScale
+    val notesContent = 3 * maxOf(NotesRowHeight.value, 39f * fontScale) + 60f * fontScale
     val artwork = if (available >= 64f) minOf(available, width.value, COVER_MAX_DP.toFloat()) else 0f
     val notesArtwork = (available - notesContent).let { room -> if (room >= 96f) room.coerceAtMost(164f) else 0f }
     return NowPortraitLayout(artwork.dp, notesArtwork.dp, compact, notesPadding.dp)
@@ -344,6 +354,7 @@ fun NowScreen(
     onSetUsbOutputMode: (UsbOutputMode) -> Unit = {},
     onExplainStrictUsbUnavailable: () -> Unit = {},
     onOpenAudioOutput: () -> Unit = {},
+    onBrowseLibrary: () -> Unit = {},
     lyrics: NowLyricsState = NowLyricsState(),
     loadLyrics: suspend (AudioTrack) -> TrackLyrics = { TrackLyrics.None(folderHint = false) },
     onToggleLyrics: () -> Unit = {},
@@ -355,7 +366,14 @@ fun NowScreen(
     playbackPosition: State<Long>? = null,
 ) {
     if (!snapshot.hasActiveTrack) {
-        NowEmbeddedEmptyState(modifier = modifier)
+        VesqenEmptyState(
+            title = stringResource(R.string.now_empty_title),
+            body = stringResource(R.string.now_empty_body),
+            actionLabel = stringResource(R.string.browse_library),
+            onAction = onBrowseLibrary,
+            modifier = modifier.testTag("vesqen.now.empty").padding(horizontal = VesqenSpacing.lg),
+            primaryAction = false,
+        )
         return
     }
 
@@ -522,7 +540,8 @@ fun NowScreen(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .statusBarsPadding()
-                    .padding(top = 56.dp),
+                    // Clear of the top bar's buttons.
+                    .padding(top = 48.dp + VesqenSpacing.xs),
             )
         }
     }
@@ -686,7 +705,11 @@ private fun NowPortraitPage(
                 label = "vesqen.now.cover-size",
             )
             Column(
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .widthIn(max = CONTROLS_MAX_WIDTH)
+                    .fillMaxSize()
+                    .testTag("vesqen.now.portrait-controls"),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Spacer(Modifier.height(VesqenSpacing.xs))
@@ -746,13 +769,13 @@ private fun NowPortraitPage(
                     isControllerReady = snapshot.isControllerReady,
                     compact = layout.compact,
                     motionPolicy = motionPolicy,
-                    modifier = Modifier.padding(top = if (layout.compact) VesqenSpacing.sm else 22.dp),
+                    modifier = Modifier.padding(top = if (layout.compact) VesqenSpacing.sm else VesqenSpacing.lg),
                 )
                 PlaybackProgress(
                     snapshot = snapshot,
                     playbackPosition = playbackPosition,
                     onSeek = actions.onSeek,
-                    modifier = Modifier.padding(top = VesqenSpacing.sm),
+                    modifier = Modifier.padding(top = VesqenSpacing.sm, bottom = VesqenSpacing.sm),
                 )
                 NowTransport(
                     snapshot = snapshot,
@@ -780,6 +803,13 @@ private fun NowPortraitPage(
 
 private val LANDSCAPE_VOLUME_BAR_MIN_HEIGHT = 360.dp
 
+/** The rows of the grouped controls and 96 dp to stand in, 480 dp at default text; the second part grows with the text. */
+private val LANDSCAPE_GROUP_FIXED_HEIGHT = 352.dp
+private val LANDSCAPE_GROUP_TEXT_HEIGHT = 128.dp
+
+/** Wider than this, the buttons of a tablet stood too far apart to read as one group. */
+private val CONTROLS_MAX_WIDTH = 560.dp
+
 /** Landscape keeps the cover beside the controls; open notes take the cover's place. */
 @Composable
 private fun NowLandscapePage(
@@ -800,6 +830,28 @@ private fun NowLandscapePage(
     val compressed = LocalDensity.current.fontScale >= 1.5f || height < 320.dp
     // A short landscape window has no room for one more row; the volume keys still change the level.
     val volumeBar = usbVolume?.takeIf { !compressed && height >= LANDSCAPE_VOLUME_BAR_MIN_HEIGHT }
+    // A tall window has room to keep the title, the progress and the buttons together beside the
+    // cover; a phone on its side needs all of its height and stands the controls on the bottom edge.
+    val grouped = height >= LANDSCAPE_GROUP_FIXED_HEIGHT + LANDSCAPE_GROUP_TEXT_HEIGHT * LocalDensity.current.fontScale
+    val identity: @Composable () -> Unit = {
+        NowTrackIdentity(
+            presentation = presentation,
+            isControllerReady = snapshot.isControllerReady,
+            compact = !grouped,
+            motionPolicy = motionPolicy,
+            showArtist = !compressed || grouped,
+        )
+    }
+    val notesHeader: @Composable () -> Unit = {
+        NowLinerNotesHeader(
+            currentTrack = currentTrack,
+            snapshot = snapshot,
+            open = notesOpen,
+            compact = true,
+            motionPolicy = motionPolicy,
+            onToggle = actions.onToggleNotes,
+        )
+    }
     Row(
         modifier = Modifier
             .fillMaxSize()
@@ -816,7 +868,14 @@ private fun NowLandscapePage(
         ) {
             // Open notes take the left pane over the lyrics; closing them brings the lyrics back.
             if (notesOpen) {
-                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                val bleed = textButtonInset()
+                Column(
+                    Modifier
+                        .horizontalBleed(bleed)
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = bleed),
+                ) {
                     NowLinerNotesBody(snapshot, currentTrack, telemetry, actions)
                 }
             } else if (actions.lyricsShown) {
@@ -848,23 +907,31 @@ private fun NowLandscapePage(
                 .weight(.57f)
                 .fillMaxHeight()
                 .padding(end = VesqenSpacing.lg, bottom = VesqenSpacing.xs)
+                .wrapContentWidth()
+                .widthIn(max = CONTROLS_MAX_WIDTH)
                 .testTag("vesqen.now.landscape-controls"),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             NowTopBar(snapshot = snapshot, actions = actions, isLandscape = true)
-            NowTrackIdentity(
-                presentation = presentation,
-                isControllerReady = snapshot.isControllerReady,
-                compact = true,
-                motionPolicy = motionPolicy,
-                showArtist = !compressed,
-            )
+            if (!grouped) identity()
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.Bottom,
+                verticalArrangement = if (grouped) Arrangement.Center else Arrangement.Bottom,
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                PlaybackProgress(snapshot = snapshot, playbackPosition = playbackPosition, onSeek = actions.onSeek)
+                if (grouped) {
+                    // As much as the row under the group is taller than the bar over it, so that the
+                    // middle of the group is the middle of the cover.
+                    Spacer(Modifier.height(VesqenSpacing.xs))
+                    identity()
+                    Spacer(Modifier.height(VesqenSpacing.lg))
+                }
+                PlaybackProgress(
+                    snapshot = snapshot,
+                    playbackPosition = playbackPosition,
+                    onSeek = actions.onSeek,
+                    modifier = Modifier.padding(bottom = VesqenSpacing.md),
+                )
                 NowTransport(
                     snapshot = snapshot,
                     currentTrack = currentTrack,
@@ -874,17 +941,13 @@ private fun NowLandscapePage(
                 )
                 if (volumeBar != null) DirectUsbVolumeBar(volumeBar, onSetUsbVolume, Modifier.widthIn(max = 400.dp))
                 else if (fixedVolume) FixedUsbVolumeLabel()
-                // Clear of the line under it, as far as the room goes: a weighted child is measured last.
-                Spacer(Modifier.weight(1f, fill = false).height(VesqenSpacing.sm))
-                NowLinerNotesHeader(
-                    currentTrack = currentTrack,
-                    snapshot = snapshot,
-                    open = notesOpen,
-                    compact = true,
-                    motionPolicy = motionPolicy,
-                    onToggle = actions.onToggleNotes,
-                )
+                if (!grouped) {
+                    // Clear of the line under it, as far as the room goes: a weighted child is measured last.
+                    Spacer(Modifier.weight(1f, fill = false).height(VesqenSpacing.sm))
+                    notesHeader()
+                }
             }
+            if (grouped) notesHeader()
         }
       }
     }
@@ -917,7 +980,7 @@ private fun NowTopBar(
         if (!isLandscape) Column(
             modifier = Modifier
                 .align(Alignment.Center)
-                .padding(horizontal = 96.dp),
+                .padding(horizontal = 48.dp * 2),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Text(
@@ -1298,8 +1361,11 @@ private fun NowLinerNotes(
             motionPolicy = motionPolicy,
             onToggle = actions.onToggleNotes,
         )
+        // While it opens and closes the body is clipped, so it is wider than the page by what its buttons hang out.
+        val bleed = textButtonInset()
         AnimatedVisibility(
             visible = open,
+            modifier = Modifier.horizontalBleed(bleed),
             enter = expandVertically(tween(motionPolicy.notesExpandMillis, easing = PaperEasing)) +
                 fadeIn(tween(motionPolicy.notesContentMillis, easing = PaperEasing)) +
                 slideInVertically(tween(motionPolicy.notesContentMillis, easing = PaperEasing)) { -it / 40 },
@@ -1308,7 +1374,7 @@ private fun NowLinerNotes(
             label = "vesqen.now.notes-body",
         ) {
             // The body scrolls inside its own bounds so transport never leaves the screen.
-            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = bleed)) {
                 NowLinerNotesBody(snapshot, currentTrack, telemetry, actions)
             }
         }
@@ -1406,7 +1472,7 @@ private fun NowLinerNotesHeader(
  * the header's 56 dp hold it anyway; at large text the lines fill them, and where no navigation bar
  * follows, the last one stood on the screen's edge.
  */
-private val NotesTwoLinePadding = 6.dp
+private val NotesTwoLinePadding = VesqenSpacing.xs
 
 /** How the liner notes' header shows their name, the file's format and the output declaration. */
 internal enum class NotesHeaderForm { ONE_LINE, SUMMARY_BELOW, DECLARATION_BELOW, DECLARATION_ALONE }
@@ -1545,7 +1611,7 @@ private fun NowLinerNotesBody(
         if (declaration != null) {
             OutputStatusChip(declaration, onClick = actions.onOpenChain, modifier = Modifier.testTag("vesqen.now.open-chain"))
         } else {
-            TextButton(onClick = actions.onOpenChain, modifier = Modifier.testTag("vesqen.now.open-chain")) {
+            TextButton(onClick = actions.onOpenChain, modifier = Modifier.hangTextButton().testTag("vesqen.now.open-chain")) {
                 Text(stringResource(R.string.destination_chain))
             }
         }
@@ -1554,7 +1620,7 @@ private fun NowLinerNotesBody(
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(VesqenSpacing.xs)) {
+        Row(modifier = Modifier.hangTextButton(), horizontalArrangement = Arrangement.spacedBy(VesqenSpacing.xs)) {
             val outputModeDescription = stringResource(
                 if (snapshot.usbOutputStatus.mode == UsbOutputMode.STRICT_BIT_PERFECT) {
                     R.string.settings_strict_usb_output
@@ -1575,17 +1641,20 @@ private fun NowLinerNotesBody(
     }
 }
 
+/** The taller of the rows with a Latin and with a Chinese or Japanese value, so the rows keep one rhythm. */
+private val NotesRowHeight = 48.dp
+
 // The confidence note sits at the end of the row while it fits; otherwise it moves under the value,
 // so large text never squeezes the step label until a word breaks in the middle (#35).
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun NotesRow(step: String, valueAndConfidence: Pair<String, String>, tag: String) {
+internal fun NotesRow(step: String, valueAndConfidence: Pair<String, String>, tag: String) {
     Column(Modifier.fillMaxWidth()) {
         HorizontalDivider(color = LocalVesqenColors.current.hairline.copy(alpha = .1f))
         FlowRow(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 42.dp)
+                .heightIn(min = NotesRowHeight)
                 .padding(vertical = VesqenSpacing.xxs)
                 .semantics(mergeDescendants = true) {}
                 .testTag("vesqen.now.notes.$tag"),
@@ -1598,7 +1667,7 @@ private fun NotesRow(step: String, valueAndConfidence: Pair<String, String>, tag
                     style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp, letterSpacing = .08.em),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Text(text = valueAndConfidence.first, style = VesqenDataStyle.copy(fontSize = 14.sp))
+                Text(text = valueAndConfidence.first, style = VesqenDataStyle.copy(fontSize = 15.sp))
             }
             if (valueAndConfidence.second.isNotEmpty()) {
                 Text(
@@ -1606,7 +1675,8 @@ private fun NotesRow(step: String, valueAndConfidence: Pair<String, String>, tag
                     style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.End,
-                    modifier = Modifier.weight(1f),
+                    // The row asks for the least width; for Chinese and Japanese text that is one character.
+                    modifier = Modifier.weight(1f).width(IntrinsicSize.Max),
                 )
             }
         }
@@ -1642,13 +1712,12 @@ private fun PlaybackProgress(
     val progressContentDescription = stringResource(R.string.playback_progress)
     val enabled = snapshot.isControllerReady
     val played = if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-    val rail = MaterialTheme.colorScheme.onSurface.copy(alpha = .16f)
 
-    Column(modifier = modifier.fillMaxWidth()) {
+    Box(modifier = modifier.fillMaxWidth()) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(48.dp)
+                .height(ThinSliderHeight)
                 .testTag("vesqen.now.progress"),
         ) {
             Slider(
@@ -1672,26 +1741,12 @@ private fun PlaybackProgress(
                 valueRange = 0f..snapshot.durationMs.toFloat(),
                 enabled = enabled,
                 interactionSource = interactionSource,
-                thumb = {
-                    // Match the touch container so the 10 dp knob stays centred on the 2 dp line.
-                    Box(Modifier.size(width = 10.dp, height = 48.dp), contentAlignment = Alignment.Center) {
-                        Box(Modifier.size(10.dp).background(played, CircleShape))
-                    }
-                },
-                track = { sliderState ->
-                    androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(2.dp)) {
-                        val fraction = ((sliderState.value - sliderState.valueRange.start) /
-                            (sliderState.valueRange.endInclusive - sliderState.valueRange.start)).coerceIn(0f, 1f)
-                        val rtl = layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl
-                        val start = androidx.compose.ui.geometry.Offset(if (rtl) size.width else 0f, size.height / 2f)
-                        val end = androidx.compose.ui.geometry.Offset(if (rtl) 0f else size.width, size.height / 2f)
-                        drawLine(rail, start, end, size.height)
-                        if (fraction > 0f) drawLine(played, start, start + (end - start) * fraction, size.height)
-                    }
-                },
+                thumb = { ThinSliderThumb(played) },
+                track = { ThinSliderTrack(it, played) },
             )
         }
-        Row(modifier = Modifier.fillMaxWidth()) {
+        // Close under the line they belong to, inside the lower half of its touch area, which stays the slider's.
+        Row(modifier = Modifier.fillMaxWidth().padding(top = ThinSliderHeight / 2 + VesqenSpacing.xs)) {
             val timeStyle = VesqenDataStyle.copy(fontSize = 12.sp)
             Text(formatDuration(seekPosition.toLong()), style = timeStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.weight(1f))
@@ -1947,34 +2002,4 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
     is Activity -> this
     is ContextWrapper -> baseContext.findActivity()
     else -> null
-}
-
-@Composable
-private fun NowEmbeddedEmptyState(modifier: Modifier = Modifier) {
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .testTag("vesqen.now.empty"),
-        contentAlignment = Alignment.Center,
-    ) {
-        Column(
-            modifier = Modifier
-                .widthIn(max = 420.dp)
-                .padding(horizontal = VesqenSpacing.lg),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(VesqenSpacing.xs),
-        ) {
-            Text(
-                text = stringResource(R.string.now_empty_title),
-                style = MaterialTheme.typography.headlineMedium,
-                textAlign = TextAlign.Center,
-            )
-            Text(
-                text = stringResource(R.string.now_empty_body),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-            )
-        }
-    }
 }

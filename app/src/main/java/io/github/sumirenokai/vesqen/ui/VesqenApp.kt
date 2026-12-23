@@ -76,6 +76,9 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.isSpecified
@@ -1446,14 +1449,15 @@ private fun VesqenDestinationFrame(
     // MediaStore permission is therefore not a valid gate for the MediaSession fallback; the
     // loader itself safely handles a URI whose underlying grant has actually been revoked.
     val artworkTrack = currentTrack ?: state.playback.toArtworkTrackOrNull()
+    // An open album tints the Library edge to edge, behind the status bar too; the bar and the mini
+    // player keep their own paper surfaces.
+    val pageColor = libraryPageBackground.takeIf {
+        destination == VesqenDestination.LIBRARY && it.isSpecified
+    } ?: MaterialTheme.colorScheme.background
     Box(modifier = modifier.fillMaxSize()) {
         Scaffold(
             modifier = Modifier.fillMaxSize(),
-            // An open album tints the Library edge to edge, behind the status bar too; the bar and
-            // the mini player keep their own paper surfaces.
-            containerColor = libraryPageBackground.takeIf {
-                destination == VesqenDestination.LIBRARY && it.isSpecified
-            } ?: MaterialTheme.colorScheme.background,
+            containerColor = pageColor,
             contentColor = MaterialTheme.colorScheme.onBackground,
             contentWindowInsets = if (usesFocusedPlayerInsets) {
                 WindowInsets(0, 0, 0, 0)
@@ -1534,6 +1538,8 @@ private fun VesqenDestinationFrame(
                     Modifier
                         .padding(innerPadding)
                         .padding(bottom = miniPlayerContentClearance)
+                        // Without the bar under the mini player a list would end in a hard cut beside it.
+                        .then(if (showMiniPlayer && !showCompactNavigation) Modifier.fadesInto(pageColor) else Modifier)
                 }
                 when (activeDestination) {
                     VesqenDestination.LIBRARY -> destinationStateHolder.SaveableStateProvider(
@@ -1596,6 +1602,7 @@ private fun VesqenDestinationFrame(
                             currentTrack = currentTrack,
                             artworkTrack = artworkTrack,
                             onBackToLibrary = onNavigateBack,
+                            onBrowseLibrary = { onDestinationSelected(VesqenDestination.LIBRARY) },
                             onOpenChain = onOpenChain,
                             onCyclePlaybackOrder = onCyclePlaybackOrder,
                             onPrevious = onPrevious,
@@ -1874,6 +1881,18 @@ private fun VesqenDestinationFrame(
         }
     }
 }
+
+/** The page's lower edge runs out into [color]; every list ends with at least 16 dp of its own room there. */
+private fun Modifier.fadesInto(color: Color): Modifier = drawWithCache {
+    val top = size.height - PageEndFade.toPx()
+    val fade = Brush.verticalGradient(listOf(color.copy(alpha = 0f), color), startY = top, endY = size.height)
+    onDrawWithContent {
+        drawContent()
+        drawRect(fade, topLeft = Offset(0f, top))
+    }
+}
+
+private val PageEndFade = VesqenSpacing.lg
 
 /** The lyrics state and actions Now and the Library share (#169). */
 private class LyricsHooks(

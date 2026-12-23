@@ -40,6 +40,7 @@ import io.github.sumirenokai.vesqen.R
 import io.github.sumirenokai.vesqen.playback.OutputDeclaration
 import io.github.sumirenokai.vesqen.ui.theme.LocalVesqenColors
 import io.github.sumirenokai.vesqen.ui.theme.VesqenIcons
+import io.github.sumirenokai.vesqen.ui.theme.VesqenSpacing
 import io.github.sumirenokai.vesqen.ui.theme.rememberVesqenMotionPolicy
 
 internal enum class OutputStatusTreatment {
@@ -182,8 +183,8 @@ fun OutputStatusChip(
             border = border,
         ) {
             Row(
-                modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.padding(horizontal = VesqenSpacing.sm, vertical = VesqenSpacing.xxs),
+                horizontalArrangement = Arrangement.spacedBy(VesqenSpacing.xxs),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(

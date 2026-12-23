@@ -644,10 +644,9 @@ class VesqenAppTest {
         composeRule.onNodeWithTag("vesqen.nav.now").performClick()
         composeRule.onNodeWithTag("vesqen.now.empty").assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.now_empty_title)).assertIsDisplayed()
-        composeRule.onAllNodesWithText(context.getString(R.string.browse_library)).assertCountEquals(0)
         composeRule.onAllNodesWithTag("vesqen.now.orientation-toggle").assertCountEquals(0)
         composeRule.onNodeWithTag("vesqen.nav.now").assertIsSelected()
-        composeRule.onNodeWithTag("vesqen.nav.library").performClick()
+        composeRule.onNodeWithText(context.getString(R.string.browse_library)).performClick()
         composeRule.onNodeWithTag("vesqen.nav.library").assertIsSelected()
 
         // Chain is a tab: no back arrow, and Back returns to Library like the other tabs.
@@ -1250,14 +1249,14 @@ class VesqenAppTest {
      * which hide the rail and take the whole window, so each column is centred on its own container.
      */
     @Test
-    fun settings_and_its_pages_keep_a_centred_720dp_column_on_a_wide_window() {
+    fun settings_and_its_pages_keep_a_centred_column_on_a_wide_window() {
         val windowWidth = 900.dp
         render(grantedState(), containerWidth = windowWidth, containerHeight = 720.dp)
-        fun assertCentredColumn(tag: String, besideRail: Boolean) {
+        fun assertCentredColumn(tag: String, besideRail: Boolean, width: Dp = 720.dp) {
             val railShown = composeRule.onAllNodesWithTag("vesqen.nav.settings").fetchSemanticsNodes().isNotEmpty()
             assertEquals("$tag sits beside the navigation rail", besideRail, railShown)
             val containerCentre = ((if (besideRail) NavigationRailWidth else 0.dp) + windowWidth) / 2
-            val column = composeRule.onNodeWithTag(tag).assertWidthIsEqualTo(720.dp).getUnclippedBoundsInRoot()
+            val column = composeRule.onNodeWithTag(tag).assertWidthIsEqualTo(width).getUnclippedBoundsInRoot()
             val centre = (column.left + column.right) / 2
             assertTrue("$tag is centred: $centre, expected $containerCentre", abs((centre - containerCentre).value) <= 1f)
         }
@@ -1271,12 +1270,13 @@ class VesqenAppTest {
 
         composeRule.onNodeWithTag("vesqen.settings").performScrollToNode(hasTestTag("vesqen.settings.privacy-policy"))
         composeRule.onNodeWithTag("vesqen.settings.privacy-policy").performClick()
-        assertCentredColumn("vesqen.privacy", besideRail = false)
+        // Running text keeps to a 520 dp line.
+        assertCentredColumn("vesqen.privacy", besideRail = false, width = 568.dp)
         composeRule.onNodeWithTag("vesqen.privacy.back").performClick()
 
         composeRule.onNodeWithTag("vesqen.settings").performScrollToNode(hasTestTag("vesqen.settings.licenses"))
         composeRule.onNodeWithTag("vesqen.settings.licenses").performClick()
-        assertCentredColumn("vesqen.licenses", besideRail = false)
+        assertCentredColumn("vesqen.licenses", besideRail = false, width = 568.dp)
     }
 
     @Test

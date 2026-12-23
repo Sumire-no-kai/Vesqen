@@ -432,7 +432,8 @@
     <string name="create_playlist">新建播放列表</string>
     <string name="no_playlists_title">暂无播放列表</string>
     <string name="no_playlists_body">新建播放列表，将本地曲库中的歌曲整理到一起。</string>
-    <string name="empty_playlist_body">此播放列表中暂无歌曲，可从曲目详情中添加。</string>
+    <string name="empty_playlist_title">播放列表中暂无歌曲</string>
+    <string name="empty_playlist_body">可从曲目详情中将歌曲添加到此处。</string>
     <string name="playlist_name">播放列表名称</string>
     <string name="playlist_name_taken">已有同名的播放列表。</string>
     <string name="create">创建</string>
@@ -1000,6 +1001,7 @@
     <plurals name="library_song_total">
         <item quantity="other">%1$d 首歌曲</item>
     </plurals>
+    <string name="library_favorites_empty_title">暂无喜欢的歌曲</string>
     <string name="library_favorites_empty">在播放页轻触爱心图标，即可将歌曲添加到此处。</string>
     <string name="chain_current_playing">当前播放</string>
     <string name="chain_segment_app">Vesqen 环节</string>
