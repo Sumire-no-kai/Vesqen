@@ -6,6 +6,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import zipfile
 from unittest.mock import patch
 import xml.etree.ElementTree as ET
 
@@ -20,6 +21,13 @@ COMMIT = "a" * 40
 def metadata():
     return {"applicationId": release.APP_ID, "versionName": "1.0.0-beta.1", "versionCode": 10,
             "sourceCommit": COMMIT, "sourceBranch": "release/1.0.0-beta.1", "unsignedApkSha256": "b" * 64}
+
+
+def write_apk(path, dex=b""):
+    with zipfile.ZipFile(path, "w") as package:
+        package.writestr("classes.dex", b"other strings")
+        package.writestr("classes2.dex", dex)
+    return path
 
 
 def write_signed_candidate(directory, apk_bytes=b"signed-candidate"):
@@ -84,8 +92,34 @@ class GithubReleaseTest(unittest.TestCase):
                 with self.assertRaises(release.ReleaseError):
                     release.inspect_apk(Path("candidate.apk"), Path("tools"), metadata())
         allowed = header + "".join(f"uses-permission: name='{permission}'\n" for permission in release.GITHUB_PERMISSIONS)
-        with patch.object(release, "run", return_value=allowed):
-            release.inspect_apk(Path("candidate.apk"), Path("tools"), metadata())
+        with tempfile.TemporaryDirectory() as directory, patch.object(release, "run", return_value=allowed):
+            release.inspect_apk(write_apk(Path(directory) / "candidate.apk"), Path("tools"), metadata())
+
+    def test_the_apk_must_charge_exactly_when_its_version_says_so(self):
+        header = "package: name='io.github.sumirenokai.vesqen' versionCode='10' versionName='1.0.0-beta.1'\n"
+        self.assertFalse(release.charges({}))
+        self.assertTrue(release.charges({"premiumEnforced": "true"}))
+        with self.assertRaises(release.ReleaseError):
+            release.charges({"premiumEnforced": "yes"})
+        with self.assertRaises(release.ReleaseError):
+            release.validate_metadata({**metadata(), "premiumEnforced": "true"}, COMMIT)
+        with tempfile.TemporaryDirectory() as directory, patch.object(release, "run", return_value=header):
+            # Every build sends usage statistics to the same host.
+            free = write_apk(Path(directory) / "free.apk", b"https://vesqen-api.sumirenokai.com/v1/usage\0")
+            paid = write_apk(Path(directory) / "paid.apk", release.LICENSE_API)
+            release.inspect_apk(free, Path("tools"), metadata())
+            release.inspect_apk(paid, Path("tools"), {**metadata(), "premiumEnforced": True})
+            for apk, charging in ((free, True), (paid, False)):
+                with self.subTest(apk=apk.name), self.assertRaises(release.ReleaseError):
+                    release.inspect_apk(apk, Path("tools"), {**metadata(), "premiumEnforced": charging})
+
+    def test_paid_builds_redeem_where_activation_links_open(self):
+        root = Path(__file__).resolve().parents[2]
+        origin = release.LICENSE_API.rstrip(b"\0").decode()
+        for path in ("app/build.gradle.kts", ".github/workflows/github-release.yml"):
+            self.assertIn(origin, (root / path).read_text(encoding="utf-8"))
+        self.assertIn(f'android:host="{origin.removeprefix("https://")}"',
+                      (root / "app/src/github/AndroidManifest.xml").read_text(encoding="utf-8"))
 
     def test_allowlist_covers_every_permission_the_github_manifests_declare(self):
         # The allowlist is enforced only on the built APK during a release, so a permission added to
