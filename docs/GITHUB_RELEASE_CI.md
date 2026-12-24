@@ -12,11 +12,19 @@ Google Play upload and the output-verification issuer are outside this workflow.
    deployed usage service (`https://HOST/v1/usage`, #70). The release build passes
    it as `vesqen.usageEndpoint`; left unset, the APK has no usage statistics and no
    report uploads, and the release notes must not mention them.
+   A version that charges for Pro features also adds the line `premiumEnforced=true` to
+   `version.properties` in that commit (#534). Without the line the APK is free, as in
+   1.x and the 2.0 betas; the line stays for every later version that charges.
 2. Tests, lint, Debug/Release builds and the final privacy-policy guard run without
    signing secrets. The candidate is pinned to the triggering commit. The APK is the
    `github` flavor. The same run builds the `play` flavor's AAB from that commit and
    keeps it unsigned as the `unsigned-play-bundle` artifact for 30 days; the Play
    upload key never enters CI, so the owner signs that file locally.
+   The two flavors are built separately, because the Play flavor refuses to charge. A
+   paid APK needs a production key in `app/license-production-keys.txt` and redeems at
+   `https://vesqen-api.sumirenokai.com`; the build fails without either. The release tool
+   then checks the APK itself, before and after signing: it charges exactly when
+   `version.properties` says so. `release-manifest.json` records it as `premiumEnforced`.
 3. Review the source commit, checks and workflow revision, then approve the
    `github-apk-signing` job. It aligns and signs the APK, verifies package/version,
    non-debuggable/offline permissions, v2/v3 signatures, the fixed application

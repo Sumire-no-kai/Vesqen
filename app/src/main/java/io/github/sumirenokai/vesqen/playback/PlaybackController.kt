@@ -630,6 +630,7 @@ class PlaybackController(
                 canSetUsbOutputMode = (player as? MediaController)
                     ?.isSessionCommandAvailable(usbOutputCommand) == true,
                 canSetSleepTimer = (player as? MediaController)?.isSessionCommandAvailable(sleepTimerCommand) == true,
+                sleepTimerNeedsPlayback = player.playbackState == Player.STATE_IDLE || player.playbackState == Player.STATE_ENDED,
                 sleepTimer = sleepTimerState,
                 isPlaying = player.isPlaying,
                 showsPauseAction = playbackToggleAction(player.playWhenReady, player.playbackState) ==

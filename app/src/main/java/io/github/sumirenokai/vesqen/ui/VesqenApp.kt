@@ -13,6 +13,7 @@ import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.net.Uri
 import android.os.Build
+import android.provider.DocumentsContract
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -42,6 +43,7 @@ import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -55,7 +57,6 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.Text
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -75,6 +76,9 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.isSpecified
@@ -91,6 +95,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.core.net.toUri
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
@@ -110,6 +115,7 @@ import io.github.sumirenokai.vesqen.library.ArtistSplitSettings
 import io.github.sumirenokai.vesqen.library.AudioTrack
 import io.github.sumirenokai.vesqen.library.LibrarySourceId
 import io.github.sumirenokai.vesqen.library.LibrarySourceKind
+import io.github.sumirenokai.vesqen.library.LibrarySource
 import io.github.sumirenokai.vesqen.lyrics.LyricsImportResult
 import io.github.sumirenokai.vesqen.lyrics.TrackLyrics
 import io.github.sumirenokai.vesqen.library.LibraryRebuildNotice
@@ -135,6 +141,7 @@ import io.github.sumirenokai.vesqen.ui.chain.InMemoryChainDashboardPreferencesRe
 import io.github.sumirenokai.vesqen.ui.chain.DiagnosticExportFeedback
 import io.github.sumirenokai.vesqen.ui.components.MiniPlayer
 import io.github.sumirenokai.vesqen.ui.components.MiniPlayerHeight
+import io.github.sumirenokai.vesqen.ui.components.PaperDialog
 import io.github.sumirenokai.vesqen.ui.components.QueueClearedSnackbar
 import io.github.sumirenokai.vesqen.ui.navigation.CompactNavigationBarContentHeight
 import io.github.sumirenokai.vesqen.ui.navigation.NavigationRailSideInsets
@@ -145,6 +152,7 @@ import io.github.sumirenokai.vesqen.ui.navigation.detailDepth
 import io.github.sumirenokai.vesqen.ui.navigation.isSecondaryDetail
 import io.github.sumirenokai.vesqen.ui.navigation.navigationOrder
 import io.github.sumirenokai.vesqen.ui.screens.AboutScreen
+import io.github.sumirenokai.vesqen.ui.screens.AdjustLyricsTime
 import io.github.sumirenokai.vesqen.ui.screens.AudioOutputScreen
 import io.github.sumirenokai.vesqen.ui.screens.ChainScreen
 import io.github.sumirenokai.vesqen.ui.screens.CrashPromptDialog
@@ -158,7 +166,10 @@ import io.github.sumirenokai.vesqen.ui.screens.usesDirectUsb
 import io.github.sumirenokai.vesqen.ui.screens.PremiumScreen
 import io.github.sumirenokai.vesqen.ui.screens.PrivacyPolicyScreen
 import io.github.sumirenokai.vesqen.ui.screens.SettingsScreen
+import io.github.sumirenokai.vesqen.ui.screens.SleepTimerActions
 import io.github.sumirenokai.vesqen.ui.screens.StrictOutputIntroductionDialog
+import io.github.sumirenokai.vesqen.ui.screens.folderRenewalFailureText
+import io.github.sumirenokai.vesqen.ui.screens.scanNoticeText
 import io.github.sumirenokai.vesqen.ui.screens.UsageIntroductionScreen
 import io.github.sumirenokai.vesqen.ui.screens.UsageStatisticsScreen
 import io.github.sumirenokai.vesqen.ui.screens.openInBrowser
@@ -217,6 +228,9 @@ fun VesqenApp(viewModel: VesqenViewModel = viewModel(), openPremiumRequest: Int 
     val artistSplitPreferences = remember(application) { ArtistSplitPreferences(application) }
     val artistSplit by artistSplitPreferences.settings.collectAsStateWithLifecycle()
     val nowLyricsPreferences = remember(application) { NowLyricsPreferences(application) }
+    val sleepTimerActions = remember(viewModel) {
+        SleepTimerActions(viewModel::setSleepTimer, viewModel::pauseAfterCurrentTrack, viewModel::cancelSleepTimer)
+    }
     val lyricsShown by nowLyricsPreferences.shown.collectAsStateWithLifecycle()
     val importedLyrics by application.lyricsStore.importedLyrics.collectAsStateWithLifecycle()
     // Saved with the picker open: the result can arrive in a new process (#169).
@@ -272,6 +286,15 @@ fun VesqenApp(viewModel: VesqenViewModel = viewModel(), openPremiumRequest: Int 
         ActivityResultContracts.OpenDocumentTree(),
     ) { treeUri ->
         treeUri?.let(viewModel::addLibraryFolder)
+    }
+    // Saved with the picker open, so its result still belongs to this folder in a new process.
+    var renewedFolderId by rememberSaveable { mutableStateOf<String?>(null) }
+    val renewFolderLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocumentTree(),
+    ) { treeUri ->
+        val sourceId = renewedFolderId
+        renewedFolderId = null
+        if (sourceId != null && treeUri != null) viewModel.renewLibraryFolder(sourceId, treeUri)
     }
     // #416 P-4: adding a folder skips the music permission and the notification request after it.
     val libraryFoldersAdded = viewModel.libraryFoldersAdded
@@ -419,9 +442,15 @@ fun VesqenApp(viewModel: VesqenViewModel = viewModel(), openPremiumRequest: Int 
                 NotificationAccessRoute.OPEN_NOTIFICATION_SETTINGS -> openNotificationSettings(context)
             }
         },
-        onRescan = viewModel::refreshLibrary,
+        onRescan = viewModel::rescanLibrary,
         onAddLibraryFolder = { musicFolderLauncher.launch(null) },
         onRemoveLibraryFolder = viewModel::removeLibraryFolder,
+        onRenewLibraryFolder = { source ->
+            renewedFolderId = source.id
+            renewFolderLauncher.launch(source.treeUri?.toUri()?.let(::folderInPicker))
+        },
+        onScanNoticeShown = viewModel::scanNoticeShown,
+        onFolderRenewalFailureRead = viewModel::folderRenewalFailureRead,
         onRemoveStorageSource = viewModel::removeStorageSource,
         onPauseLibraryScan = viewModel::pauseLibraryScan,
         onResumeLibraryScan = viewModel::resumeLibraryScan,
@@ -458,6 +487,7 @@ fun VesqenApp(viewModel: VesqenViewModel = viewModel(), openPremiumRequest: Int 
         onCyclePlaybackOrder = viewModel::cyclePlaybackOrderMode,
         onSetUsbOutputMode = viewModel::setUsbOutputMode,
         onAnswerUsbOutputConsent = viewModel::answerUsbOutputConsent,
+        sleepTimerActions = sleepTimerActions,
         verificationRegistryState = verificationRegistryState,
         verificationImportResult = verificationImportResult,
         onImportVerificationRegistry = {
@@ -492,6 +522,7 @@ fun VesqenApp(viewModel: VesqenViewModel = viewModel(), openPremiumRequest: Int 
             lyricsImportLauncher.launch(arrayOf("*/*"))
         },
         onRemoveLyrics = viewModel::removeLyrics,
+        adjustLyricsTime = viewModel::adjustLyricsTime,
         onLyricsImportNoticeShown = viewModel::lyricsImportNoticeShown,
     )
 }
@@ -545,8 +576,12 @@ fun VesqenAppContent(
     onCyclePlaybackOrder: () -> Unit,
     onSetUsbOutputMode: (UsbOutputMode) -> Unit = {},
     onAnswerUsbOutputConsent: (UsbOutputStatus, Boolean) -> Unit = { _, _ -> },
+    sleepTimerActions: SleepTimerActions = SleepTimerActions(),
     onAddLibraryFolder: () -> Unit = {},
     onRemoveLibraryFolder: (String) -> Unit = {},
+    onRenewLibraryFolder: (LibrarySource) -> Unit = {},
+    onScanNoticeShown: (Long) -> Unit = {},
+    onFolderRenewalFailureRead: () -> Unit = {},
     onRemoveStorageSource: () -> Unit = {},
     onPauseLibraryScan: () -> Unit = {},
     onResumeLibraryScan: () -> Unit = {},
@@ -585,6 +620,7 @@ fun VesqenAppContent(
     onToggleLyrics: () -> Unit = {},
     onImportLyrics: (AudioTrack) -> Unit = {},
     onRemoveLyrics: (Long) -> Unit = {},
+    adjustLyricsTime: AdjustLyricsTime = { _, _, _, _ -> },
     onLyricsImportNoticeShown: (Long) -> Unit = {},
     libraryProjections: LibraryProjections = remember { LibraryProjections() },
     focusedPlaybackPosition: State<Long>? = null,
@@ -652,7 +688,7 @@ fun VesqenAppContent(
     // a notice there would cover a control. A successful import for the song on Now switches it to
     // the lyrics and is announced once to screen readers; any other result there, or a success for
     // another song, is a dialog (#191 D5). Elsewhere it is a snackbar.
-    val lyricsNoticeScope = rememberCoroutineScope()
+    val noticeScope = rememberCoroutineScope()
     var lyricsNoticeSnackbar by remember { mutableStateOf<Job?>(null) }
     val lyricsNotice = state.lyricsImportNotice
     val lyricsNoticeMessage = lyricsNotice?.let { stringResource(lyricsImportMessage(it.result)) }
@@ -665,7 +701,7 @@ fun VesqenAppContent(
         when {
             !hasFocusedPlayer -> {
                 lyricsNoticeSnackbar?.cancel()
-                lyricsNoticeSnackbar = lyricsNoticeScope.launch { noticeHostState.showSnackbar(lyricsNoticeMessage) }
+                lyricsNoticeSnackbar = noticeScope.launch { noticeHostState.showSnackbar(lyricsNoticeMessage) }
             }
             lyricsNotice.trackId == state.playback.trackId && lyricsNotice.result == LyricsImportResult.IMPORTED -> {
                 if (!lyrics.shown) onToggleLyrics()
@@ -680,9 +716,36 @@ fun VesqenAppContent(
         delay(LYRICS_IMPORTED_ANNOUNCEMENT_MILLIS)
         lyricsImportedAnnouncement = null
     }
+    // How a scan ended matters where the Library is. Over Now it would cover a control, and afterwards it is old news.
+    var scanNoticeSnackbar by remember { mutableStateOf<Job?>(null) }
+    val scanNotice = state.scanNotice
+    val scanNoticeMessage = scanNotice?.let { scanNoticeText(it) }
+    LaunchedEffect(scanNotice?.id) {
+        if (scanNotice == null || scanNoticeMessage == null) return@LaunchedEffect
+        if (!hasFocusedPlayer) {
+            scanNoticeSnackbar?.cancel()
+            scanNoticeSnackbar = noticeScope.launch { noticeHostState.showSnackbar(scanNoticeMessage) }
+        }
+        onScanNoticeShown(scanNotice.id)
+    }
     // A notice from the Library, shown or waiting, would cover Now's transport or liner notes.
     LaunchedEffect(hasFocusedPlayer) {
-        if (hasFocusedPlayer) lyricsNoticeSnackbar?.cancel()
+        if (hasFocusedPlayer) {
+            lyricsNoticeSnackbar?.cancel()
+            scanNoticeSnackbar?.cancel()
+        }
+    }
+    state.folderRenewalFailure?.let(::folderRenewalFailureText)?.let { failure ->
+        PaperDialog(
+            onDismissRequest = onFolderRenewalFailureRead,
+            text = { Text(stringResource(failure)) },
+            confirmButton = {
+                TextButton(onClick = onFolderRenewalFailureRead, modifier = Modifier.heightIn(min = 48.dp)) {
+                    Text(stringResource(R.string.lyrics_import_result_ok))
+                }
+            },
+            modifier = Modifier.testTag("vesqen.library.folder-renewal-failure"),
+        )
     }
     val lyricsHooks = LyricsHooks(
         lyrics,
@@ -690,10 +753,11 @@ fun VesqenAppContent(
         onToggleLyrics,
         onImportLyrics,
         onRemoveLyrics,
+        adjustLyricsTime,
         lyricsImportedAnnouncement,
     )
     lyricsImportResult?.let { result ->
-        AlertDialog(
+        PaperDialog(
             onDismissRequest = { lyricsImportResult = null },
             text = { Text(stringResource(lyricsImportMessage(result))) },
             confirmButton = {
@@ -1009,6 +1073,7 @@ fun VesqenAppContent(
             onRescan = onRescan,
             onAddLibraryFolder = onAddLibraryFolder,
             onRemoveLibraryFolder = onRemoveLibraryFolder,
+            onRenewLibraryFolder = onRenewLibraryFolder,
             onRemoveStorageSource = onRemoveStorageSource,
             onPauseLibraryScan = onPauseLibraryScan,
             onResumeLibraryScan = onResumeLibraryScan,
@@ -1047,6 +1112,7 @@ fun VesqenAppContent(
             artistSplit = artistSplit,
             onArtistSplitChange = onArtistSplitChange,
             lyricsHooks = lyricsHooks,
+            sleepTimerActions = sleepTimerActions,
             verificationRegistryState = verificationRegistryState,
             verificationImportResult = verificationImportResult,
             onImportVerificationRegistry = onImportVerificationRegistry,
@@ -1298,6 +1364,7 @@ private fun VesqenDestinationFrame(
     onRescan: () -> Unit,
     onAddLibraryFolder: () -> Unit,
     onRemoveLibraryFolder: (String) -> Unit,
+    onRenewLibraryFolder: (LibrarySource) -> Unit,
     onRemoveStorageSource: () -> Unit,
     onPauseLibraryScan: () -> Unit,
     onResumeLibraryScan: () -> Unit,
@@ -1336,6 +1403,7 @@ private fun VesqenDestinationFrame(
     artistSplit: ArtistSplitSettings,
     onArtistSplitChange: (ArtistSplitSettings) -> Unit,
     lyricsHooks: LyricsHooks,
+    sleepTimerActions: SleepTimerActions,
     verificationRegistryState: OutputVerificationRegistryState,
     verificationImportResult: OutputVerificationImportResult?,
     onImportVerificationRegistry: () -> Unit,
@@ -1379,14 +1447,15 @@ private fun VesqenDestinationFrame(
     // MediaStore permission is therefore not a valid gate for the MediaSession fallback; the
     // loader itself safely handles a URI whose underlying grant has actually been revoked.
     val artworkTrack = currentTrack ?: state.playback.toArtworkTrackOrNull()
+    // An open album tints the Library edge to edge, behind the status bar too; the bar and the mini
+    // player keep their own paper surfaces.
+    val pageColor = libraryPageBackground.takeIf {
+        destination == VesqenDestination.LIBRARY && it.isSpecified
+    } ?: MaterialTheme.colorScheme.background
     Box(modifier = modifier.fillMaxSize()) {
         Scaffold(
             modifier = Modifier.fillMaxSize(),
-            // An open album tints the Library edge to edge, behind the status bar too; the bar and
-            // the mini player keep their own paper surfaces.
-            containerColor = libraryPageBackground.takeIf {
-                destination == VesqenDestination.LIBRARY && it.isSpecified
-            } ?: MaterialTheme.colorScheme.background,
+            containerColor = pageColor,
             contentColor = MaterialTheme.colorScheme.onBackground,
             contentWindowInsets = if (usesFocusedPlayerInsets) {
                 WindowInsets(0, 0, 0, 0)
@@ -1467,6 +1536,8 @@ private fun VesqenDestinationFrame(
                     Modifier
                         .padding(innerPadding)
                         .padding(bottom = miniPlayerContentClearance)
+                        // Without the bar under the mini player a list would end in a hard cut beside it.
+                        .then(if (showMiniPlayer && !showCompactNavigation) Modifier.fadesInto(pageColor) else Modifier)
                 }
                 when (activeDestination) {
                     VesqenDestination.LIBRARY -> destinationStateHolder.SaveableStateProvider(
@@ -1483,6 +1554,7 @@ private fun VesqenDestinationFrame(
                             onRescan = onRescan,
                             onAddLibraryFolder = onAddLibraryFolder,
                             onRemoveLibraryFolder = onRemoveLibraryFolder,
+                            onRenewLibraryFolder = onRenewLibraryFolder,
                             onRemoveStorageSource = onRemoveStorageSource,
                             onPauseLibraryScan = onPauseLibraryScan,
                             onResumeLibraryScan = onResumeLibraryScan,
@@ -1528,6 +1600,7 @@ private fun VesqenDestinationFrame(
                             currentTrack = currentTrack,
                             artworkTrack = artworkTrack,
                             onBackToLibrary = onNavigateBack,
+                            onBrowseLibrary = { onDestinationSelected(VesqenDestination.LIBRARY) },
                             onOpenChain = onOpenChain,
                             onCyclePlaybackOrder = onCyclePlaybackOrder,
                             onPrevious = onPrevious,
@@ -1547,6 +1620,8 @@ private fun VesqenDestinationFrame(
                             lyrics = lyricsHooks.state,
                             loadLyrics = lyricsHooks.load,
                             onToggleLyrics = lyricsHooks.onToggle,
+                            sleepTimerActions = sleepTimerActions,
+                            adjustLyricsTime = lyricsHooks.adjustTime,
                             onImportLyrics = lyricsHooks.onImport,
                             onRemoveLyrics = lyricsHooks.onRemove,
                             modifier = destinationModifier,
@@ -1578,6 +1653,7 @@ private fun VesqenDestinationFrame(
                             versionName = versionName,
                             modifier = destinationModifier,
                             premiumAccess = premiumAccess,
+                            licenseAccess = licenseAccess,
                             onOpenPremium = onOpenPremium,
                             artistSplit = artistSplit,
                             onArtistSplitChange = onArtistSplitChange,
@@ -1764,7 +1840,7 @@ private fun VesqenDestinationFrame(
         }
         // Just above the mini player while it shows, so a notice never takes its controls (#191 C1),
         // and in its place once Clear queue has removed it: the queue it played is the one Undo puts
-        // back. Now with a track shows no lyrics snackbar (see VesqenAppContent).
+        // back. Now with a track shows no import or scan snackbar (see VesqenAppContent).
         SnackbarHost(
             hostState = noticeHostState,
             modifier = Modifier
@@ -1780,7 +1856,7 @@ private fun VesqenDestinationFrame(
             if (data.visuals.actionLabel != null) {
                 QueueClearedSnackbar(data)
             } else {
-                Snackbar(modifier = Modifier.widthIn(max = 420.dp).testTag("vesqen.lyrics-notice")) {
+                Snackbar(modifier = Modifier.widthIn(max = 420.dp).testTag("vesqen.notice")) {
                     Text(data.visuals.message)
                 }
             }
@@ -1805,6 +1881,18 @@ private fun VesqenDestinationFrame(
     }
 }
 
+/** The page's lower edge runs out into [color]; every list ends with at least 16 dp of its own room there. */
+private fun Modifier.fadesInto(color: Color): Modifier = drawWithCache {
+    val top = size.height - PageEndFade.toPx()
+    val fade = Brush.verticalGradient(listOf(color.copy(alpha = 0f), color), startY = top, endY = size.height)
+    onDrawWithContent {
+        drawContent()
+        drawRect(fade, topLeft = Offset(0f, top))
+    }
+}
+
+private val PageEndFade = VesqenSpacing.lg
+
 /** The lyrics state and actions Now and the Library share (#169). */
 private class LyricsHooks(
     val state: NowLyricsState,
@@ -1812,9 +1900,14 @@ private class LyricsHooks(
     val onToggle: () -> Unit,
     val onImport: (AudioTrack) -> Unit,
     val onRemove: (Long) -> Unit,
+    val adjustTime: AdjustLyricsTime,
     /** The notice ID of an import on Now that succeeded, for a few seconds and one polite announcement. */
     val importedAnnouncement: Long?,
 )
+
+/** Opens the picker at the folder itself, so renewing its access takes one confirmation. */
+private fun folderInPicker(treeUri: Uri): Uri =
+    DocumentsContract.buildDocumentUriUsingTree(treeUri, DocumentsContract.getTreeDocumentId(treeUri))
 
 private const val LYRICS_IMPORTED_ANNOUNCEMENT_MILLIS = 4_000L
 

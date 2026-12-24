@@ -128,11 +128,11 @@ fun TextStyle.pageTitle(): TextStyle = copy(fontFamily = LocalVesqenPageTitle.cu
 
 /**
  * For one-line top-level titles at the display size (displayMedium, 32 sp): steps down to the
- * compact size (headlineSmall, 21 sp) when the word does not fit beside the actions, as Japanese
+ * compact size (headlineSmall, 22 sp) when the word does not fit beside the actions, as Japanese
  * ライブラリ does on a 360 dp phone. Pass it only at the display size; it would enlarge a compact
  * title.
  */
-val TopLevelTitleAutoSize: TextAutoSize = LargestFirstAutoSize(minFontSize = 21.sp, maxFontSize = 32.sp, stepSize = 1.sp)
+val TopLevelTitleAutoSize: TextAutoSize = LargestFirstAutoSize(minFontSize = 22.sp, maxFontSize = 32.sp, stepSize = 1.sp)
 
 /**
  * [TextAutoSize.StepBased] that tries [maxFontSize] first. The step search lays text out five or
@@ -186,12 +186,13 @@ internal fun rememberVesqenTypography(serif: FontFamily): Typography {
             displayLarge = title(34, 38),
             displayMedium = title(32, 38),
             displaySmall = title(28, 31),
-            headlineLarge = sans(26, 30, FontWeight.Medium),
+            // One size for page and sheet titles; Material's dialogs take the small one of the three.
+            headlineLarge = sans(22, 28, FontWeight.Medium),
             headlineMedium = sans(22, 28, FontWeight.Medium),
-            headlineSmall = sans(21, 25, FontWeight.Medium),
+            headlineSmall = sans(22, 28, FontWeight.Medium),
             titleLarge = sans(19, 24, FontWeight.Medium),
             titleMedium = sans(17, 22, FontWeight.Medium),
-            titleSmall = sans(14, 20, FontWeight.SemiBold),
+            titleSmall = sans(15, 20, FontWeight.SemiBold),
             bodyLarge = sans(16, 24),
             bodyMedium = sans(15, 23),
             bodySmall = sans(13, 19),

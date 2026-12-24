@@ -1,5 +1,6 @@
 package io.github.sumirenokai.vesqen.premium
 
+import io.github.sumirenokai.vesqen.service.RequestDeadline
 import io.github.sumirenokai.vesqen.service.jsonNestedWithin
 import java.io.ByteArrayOutputStream
 import java.io.IOException
@@ -19,8 +20,10 @@ internal data class LicenseHttpResponse(val status: Int, val body: String) {
     }
 }
 
+/** The connection and each read get five seconds, and the whole request [deadlineMs] (#505 N4). */
 internal class HttpsLicenseTransport(
     private val baseUrl: String,
+    private val deadlineMs: Long = 20_000,
     private val open: (URL) -> HttpURLConnection = { it.openConnection() as HttpURLConnection },
 ) {
     fun request(path: String, body: JSONObject?, maxResponseBytes: Int): LicenseHttpResponse {
@@ -29,7 +32,10 @@ internal class HttpsLicenseTransport(
             base.query != null || base.ref != null || base.path !in setOf("", "/")
         ) throw IOException("Invalid license endpoint")
         val connection = open(URL(base, path))
+        val deadline = RequestDeadline()
         try {
+            deadline.connection = connection
+            deadline.restart(deadlineMs)
             connection.requestMethod = if (body == null) "GET" else "POST"
             connection.instanceFollowRedirects = false
             connection.useCaches = false
@@ -56,6 +62,7 @@ internal class HttpsLicenseTransport(
                 val buffer = ByteArray(4096)
                 while (true) {
                     val count = it.read(buffer)
+                    deadline.check()
                     if (count < 0) break
                     if (count > maxResponseBytes - output.size()) throw InvalidLicenseResponse()
                     output.write(buffer, 0, count)
@@ -65,6 +72,7 @@ internal class HttpsLicenseTransport(
         } catch (_: SecurityException) {
             throw IOException("License network unavailable")
         } finally {
+            deadline.cancel()
             connection.disconnect()
         }
     }

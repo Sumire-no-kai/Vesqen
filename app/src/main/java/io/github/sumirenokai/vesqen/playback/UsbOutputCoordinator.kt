@@ -707,7 +707,12 @@ internal class UsbOutputCoordinator(
         }
     }
 
-    override fun onPlayerError(error: PlaybackException) = retainStoppedDeviceUntilPauseDeadline()
+    override fun onPlayerError(error: PlaybackException) {
+        retainStoppedDeviceUntilPauseDeadline()
+        // Media3 1.11.0 already exposes IDLE here. If a listener ever calls prepare()
+        // synchronously, the state callback can skip the stale IDLE notification.
+        suspendActiveOfficialOutput()
+    }
 
     private fun retainStoppedDeviceUntilPauseDeadline() {
         if (!closed && !returning && !recovering && !interrupted && !rebuildingDirectPlayer && directRoute?.streaming == true) {
@@ -1455,7 +1460,7 @@ internal class UsbOutputCoordinator(
     }
 
     private fun canPlayOfficialOutput(player: ExoPlayer): Boolean =
-        player.playWhenReady && !focusSuppressed &&
+        player.playWhenReady && !focusSuppressed && player.playerError == null &&
             player.playbackState != Player.STATE_IDLE && player.playbackState != Player.STATE_ENDED
 
     private fun scheduleRouteVerificationTimeout(track: AudioTrack) {

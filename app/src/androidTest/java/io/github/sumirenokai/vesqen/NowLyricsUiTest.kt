@@ -27,6 +27,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -253,6 +254,34 @@ class NowLyricsUiTest {
         compose.onNodeWithTag("vesqen.now.lyrics.lines").performTouchInput { swipeDown() }
         compose.onNodeWithTag("vesqen.now.lyrics.seek").assertIsDisplayed()
         compose.runOnIdle { assertEquals(0, toggles) }
+    }
+
+    @Test
+    fun aRestoredPageGoesOnFollowingInsteadOfOfferingTheSeekLine() {
+        val long = Lyrics.Synced((0 until 40).map { LyricLine(it * 5_000L, "Line $it") })
+        val position = mutableLongStateOf(30 * 5_000L + 100)
+        val restoration = StateRestorationTester(compose)
+        restoration.setContent {
+            VesqenTheme {
+                NowLyricsPane(
+                    lyrics = TrackLyrics.Found(LyricsSource.Embedded, long),
+                    playbackPosition = position,
+                    durationMs = 200_000,
+                    isPlaying = false,
+                    canSeek = true,
+                    motionPolicy = VesqenMotionPolicy(reduceMotion = true),
+                    onSeek = {},
+                    onImportLyrics = null,
+                    onShowCover = {},
+                    modifier = Modifier.size(360.dp, 480.dp),
+                )
+            }
+        }
+        compose.onNodeWithTag("vesqen.now.lyrics.line.30").assertIsDisplayed()
+        // A rotation or a theme change brings the list back where it was, which is nobody's scroll.
+        restoration.emulateSavedInstanceStateRestore()
+        compose.onNodeWithTag("vesqen.now.lyrics.line.30").assertIsDisplayed()
+        compose.onAllNodesWithTag("vesqen.now.lyrics.seek").assertCountEquals(0)
     }
 
     @Test

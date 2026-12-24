@@ -13,6 +13,7 @@ import androidx.compose.ui.test.FontScale
 import androidx.compose.ui.test.Locales
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -21,6 +22,9 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.then
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.intl.LocaleList
+import androidx.compose.ui.unit.DpRect
+import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.width
 import io.github.sumirenokai.vesqen.ui.theme.VesqenTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -53,6 +57,27 @@ class NavigationRailLabelTest {
             assertEquals("$what: text size in sp", 12f, layout.layoutInput.style.fontSize.value, 0f)
         }
     }
+
+    @Test fun the_mark_stands_whole_under_each_label_at_default_text() = assertMarksAreWhole(fontScale = 1f)
+
+    @Test fun the_mark_stands_whole_under_each_label_at_200_percent_text() = assertMarksAreWhole(fontScale = 2f)
+
+    /** The rail shows its selection as the bar does: a 16 × 2 dp mark under the label. */
+    private fun assertMarksAreWhole(fontScale: Float) {
+        render(fontScale)
+        TopLevelDestinations.forEach { destination ->
+            val item = compose.onNodeWithTag(destination.testTag).getUnclippedBoundsInRoot()
+            val label = compose.onNode(labelOf(destination), useUnmergedTree = true).getUnclippedBoundsInRoot()
+            val mark = compose.onNodeWithTag("${destination.testTag}.mark", useUnmergedTree = true).getUnclippedBoundsInRoot()
+            assertEquals("$destination: mark width", 16f, mark.width.value, 0.5f)
+            assertEquals("$destination: mark height", 2f, mark.height.value, 0.5f)
+            assertEquals("$destination: mark centre", label.center().value, mark.center().value, 0.6f)
+            assertTrue("$destination: mark at ${mark.top}, label ends at ${label.bottom}", mark.top >= label.bottom)
+            assertTrue("$destination: mark ends at ${mark.bottom}, item at ${item.bottom}", mark.bottom <= item.bottom)
+        }
+    }
+
+    private fun DpRect.center() = (left + right) / 2
 
     private fun render(fontScale: Float) = compose.setContent {
         key(language) {
@@ -89,13 +114,13 @@ class NavigationRailLabelTest {
 
     private fun label(destination: VesqenDestination): TextLayoutResult {
         val layouts = mutableListOf<TextLayoutResult>()
-        compose.onNode(
-            SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult) and
-                hasAnyAncestor(hasTestTag(destination.testTag)),
-            useUnmergedTree = true,
-        ).performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        compose.onNode(labelOf(destination), useUnmergedTree = true)
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
         return layouts.single()
     }
+
+    private fun labelOf(destination: VesqenDestination) =
+        SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult) and hasAnyAncestor(hasTestTag(destination.testTag))
 
     private fun assertWholeOnOneLine(what: String, layout: TextLayoutResult) {
         val width = layout.multiParagraph.maxIntrinsicWidth / layout.layoutInput.density.density

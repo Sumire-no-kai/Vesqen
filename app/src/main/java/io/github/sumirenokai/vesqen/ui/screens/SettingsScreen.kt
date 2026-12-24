@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -18,9 +19,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -42,7 +40,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -57,14 +54,17 @@ import io.github.sumirenokai.vesqen.playback.UsbOutputFailure
 import io.github.sumirenokai.vesqen.playback.UsbOutputMode
 import io.github.sumirenokai.vesqen.playback.UsbOutputPhase
 import io.github.sumirenokai.vesqen.playback.UsbOutputStatus
+import io.github.sumirenokai.vesqen.premium.LicenseAccess
 import io.github.sumirenokai.vesqen.premium.PremiumAccess
 import io.github.sumirenokai.vesqen.service.ServiceState
 import io.github.sumirenokai.vesqen.ui.StorageScanDialogs
+import io.github.sumirenokai.vesqen.ui.components.PageWidth
 import io.github.sumirenokai.vesqen.ui.components.PaperCard
 import io.github.sumirenokai.vesqen.ui.components.PaperDivider
 import io.github.sumirenokai.vesqen.ui.rememberStorageScanFlow
 import io.github.sumirenokai.vesqen.ui.theme.VesqenSpacing
 import io.github.sumirenokai.vesqen.ui.theme.TopLevelTitleAutoSize
+import io.github.sumirenokai.vesqen.ui.theme.VesqenIcons
 import io.github.sumirenokai.vesqen.ui.theme.pageTitle
 import io.github.sumirenokai.vesqen.updates.AppUpdater
 import io.github.sumirenokai.vesqen.usage.UsageStatistics
@@ -72,6 +72,7 @@ import io.github.sumirenokai.vesqen.verification.OutputVerificationImportFailure
 import io.github.sumirenokai.vesqen.verification.OutputVerificationImportResult
 import io.github.sumirenokai.vesqen.verification.OutputVerificationMatch
 import io.github.sumirenokai.vesqen.verification.OutputVerificationRegistryState
+import kotlin.math.roundToInt
 
 /**
  * B · Paper & Sound settings (#35): sans group titles over paper-raised cards with hairline rows,
@@ -98,6 +99,7 @@ fun SettingsScreen(
     verificationImportResult: OutputVerificationImportResult? = null,
     onOpenAudioOutput: () -> Unit = {},
     premiumAccess: PremiumAccess? = null,
+    licenseAccess: LicenseAccess? = null,
     onOpenPremium: () -> Unit = {},
     artistSplit: ArtistSplitSettings = ArtistSplitSettings(),
     onArtistSplitChange: (ArtistSplitSettings) -> Unit = {},
@@ -112,7 +114,7 @@ fun SettingsScreen(
     Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         LazyColumn(
             modifier = Modifier
-                .widthIn(max = 720.dp)
+                .widthIn(max = PageWidth.cards)
                 .fillMaxWidth()
                 .testTag("vesqen.settings"),
             contentPadding = PaddingValues(bottom = VesqenSpacing.xl),
@@ -127,7 +129,7 @@ fun SettingsScreen(
                     SettingsAudioOutputRow(outputStatus, outputModeSelectionEnabled, onOpenAudioOutput)
                     if (premiumAccess != null) {
                         PaperDivider()
-                        SettingsPremiumRow(premiumAccess, onOpenPremium)
+                        SettingsPremiumRow(premiumAccess, licenseAccess, onOpenPremium)
                     }
                     PaperDivider()
                     // #495: the evidence for this output; a group of its own held only this row.
@@ -396,12 +398,13 @@ private fun SettingsAudioOutputRow(outputStatus: UsbOutputStatus, controlsReady:
 
 /** #119: strict USB output is the paid feature today, so its status sits next to the way into Audio output. */
 @Composable
-private fun SettingsPremiumRow(premiumAccess: PremiumAccess, onOpenPremium: () -> Unit) {
+private fun SettingsPremiumRow(premiumAccess: PremiumAccess, licenseAccess: LicenseAccess?, onOpenPremium: () -> Unit) {
     LaunchedEffect(premiumAccess) { premiumAccess.refresh() }
     val state by premiumAccess.state.collectAsStateWithLifecycle()
+    val license = licenseAccess?.state?.collectAsStateWithLifecycle()?.value
     SettingsRow(
         title = stringResource(R.string.settings_premium),
-        value = premiumSettingsValue(state),
+        value = if (state.awaits(license)) null else premiumSettingsValue(state),
         onClick = onOpenPremium,
         modifier = Modifier.testTag("vesqen.settings.premium"),
     )
@@ -478,16 +481,14 @@ private fun SettingsTitle() {
 }
 
 /**
- * Header for pages opened from Settings: back arrow and a page title. [titleStyle] and
- * [titleMaxLines] change the title only; the privacy policy keeps its larger title, which it never
- * cut short, in the same place as every other page (#416 L-13).
+ * Header for pages opened from Settings: back arrow and a page title. The privacy policy raises
+ * [titleMaxLines], since its title is never cut short (#416 L-13).
  */
 @Composable
 internal fun SettingsDetailHeader(
     title: String,
     backTag: String,
     onBack: () -> Unit,
-    titleStyle: TextStyle = MaterialTheme.typography.headlineSmall.pageTitle(),
     titleMaxLines: Int = 2,
 ) {
     Row(
@@ -498,12 +499,12 @@ internal fun SettingsDetailHeader(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         IconButton(onClick = onBack, modifier = Modifier.size(48.dp).testTag(backTag)) {
-            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.back))
+            Icon(VesqenIcons.Back, contentDescription = stringResource(R.string.back))
         }
         Spacer(Modifier.width(VesqenSpacing.xs))
         Text(
             text = title,
-            style = titleStyle,
+            style = MaterialTheme.typography.headlineSmall.pageTitle(),
             maxLines = titleMaxLines,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.semantics { heading() },
@@ -522,18 +523,29 @@ internal fun SettingsGroup(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(start = VesqenSpacing.lg, end = VesqenSpacing.lg, top = 28.dp),
+            .padding(start = VesqenSpacing.lg, end = VesqenSpacing.lg, top = VesqenSpacing.lg),
     ) {
         Text(
             text = title,
             style = MaterialTheme.typography.titleLarge,
             modifier = Modifier
-                .padding(start = VesqenSpacing.xxs, bottom = 10.dp)
+                .padding(bottom = VesqenSpacing.xs)
                 .semantics { heading() },
         )
         PaperCard(content = content)
         footer()
     }
+}
+
+/**
+ * In a row beside [SettingsRowText]: centres a radio mark or a check box on the title's first line, so it
+ * stays with the title however long the text below grows (#496). The text aligns by its first baseline.
+ */
+@Composable
+internal fun RowScope.firstLineMark(): Modifier {
+    val titleSize = with(LocalDensity.current) { MaterialTheme.typography.bodyLarge.fontSize.roundToPx() }
+    // Letters and ideographs are centred about 0.36 em above the baseline.
+    return Modifier.alignBy { it.measuredHeight / 2 + (titleSize * .36f).roundToInt() }
 }
 
 /** B list row: 56 dp, or 64 dp with a description; a value sits left of the chevron. */
@@ -572,7 +584,7 @@ internal fun SettingsRow(
         }
         if (showChevron) {
             Icon(
-                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                imageVector = VesqenIcons.ChevronRight,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier

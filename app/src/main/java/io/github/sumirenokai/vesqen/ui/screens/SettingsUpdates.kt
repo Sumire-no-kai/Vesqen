@@ -113,7 +113,7 @@ private fun UpdateReleaseCard(state: UpdateState, release: UpdateRelease, appUpd
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, LocalVesqenColors.current.hairline),
     ) {
-        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(VesqenSpacing.sm)) {
+        Column(Modifier.padding(VesqenSpacing.md), verticalArrangement = Arrangement.spacedBy(VesqenSpacing.sm)) {
             Text(
                 text = stringResource(R.string.update_new_version),
                 style = MaterialTheme.typography.labelMedium,

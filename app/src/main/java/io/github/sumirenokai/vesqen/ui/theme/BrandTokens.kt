@@ -35,4 +35,6 @@ object VesqenMotion {
     const val CoverChangeMillis = 700
     const val NotesExpandMillis = 550
     const val NotesContentMillis = 500
+    const val TabChangeMillis = 450
+    const val EvidenceExpandMillis = 400
 }

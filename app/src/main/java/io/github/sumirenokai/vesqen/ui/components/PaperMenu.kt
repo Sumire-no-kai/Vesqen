@@ -4,8 +4,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -19,6 +17,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import io.github.sumirenokai.vesqen.ui.theme.LocalVesqenColors
+import io.github.sumirenokai.vesqen.ui.theme.VesqenIcons
 import io.github.sumirenokai.vesqen.ui.theme.VesqenRadii
 
 /**
@@ -63,7 +62,7 @@ internal fun PaperMenuItem(
         modifier = if (selected == null) modifier else modifier.semantics { this.selected = selected },
         leadingIcon = icon?.let { { Icon(it, contentDescription = null, Modifier.size(MenuIconSize)) } },
         trailingIcon = if (selected == true) {
-            { Icon(Icons.Filled.Check, contentDescription = null, Modifier.size(MenuIconSize)) }
+            { Icon(VesqenIcons.Check, contentDescription = null, Modifier.size(MenuIconSize)) }
         } else {
             null
         },

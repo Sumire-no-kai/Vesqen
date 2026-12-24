@@ -44,6 +44,13 @@ data class VesqenMotionPolicy(
 
     val notesContentMillis: Int
         get() = if (reduceMotion) VesqenMotion.ReducedMotionMillis else VesqenMotion.NotesContentMillis
+
+    /** Reduced motion switches the Library's lists directly. */
+    val tabChangeMillis: Int
+        get() = if (reduceMotion) 0 else VesqenMotion.TabChangeMillis
+
+    val evidenceExpandMillis: Int
+        get() = if (reduceMotion) VesqenMotion.ReducedMotionMillis else VesqenMotion.EvidenceExpandMillis
 }
 
 /**
