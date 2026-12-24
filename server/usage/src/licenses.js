@@ -7,6 +7,7 @@ const REDEEM_PATH = '/v1/licenses/redeem';
 const REVOCATIONS_PATH = '/v1/licenses/revocations';
 const MAX_ACTIVATIONS = 5;
 const WINDOW_MS = 365 * DAY;
+const RESERVATION_MS = 15 * 60 * 1000;
 const SKEW_MS = 10 * 60 * 1000;
 const encoder = new TextEncoder();
 const SERVICE_UNAVAILABLE = {error:'SERVICE_UNAVAILABLE'};
@@ -72,7 +73,11 @@ async function redeem(request, env, now) {
   if (!activation) return reply(404, {error:'INVALID_CODE'});
   if (activation.purchase_revoked_at !== null || activation.license_revoked_at !== null)
     return reply(410, {error:'REVOKED'});
-  if (activation.license_id === null) return reply(429, {error:'ACTIVATION_LIMIT', remaining:0});
+  if (activation.license_id === null) {
+    return activation.used >= MAX_ACTIVATIONS
+      ? reply(429, {error:'ACTIVATION_LIMIT', remaining:0})
+      : reply(503, SERVICE_UNAVAILABLE);
+  }
   if (!activation.signed_license) {
     const license = await signLicense(env, activation, publicKeyFingerprint);
     // Concurrent retries may finish signing in any order. Store the first signature and return it
@@ -85,28 +90,41 @@ async function redeem(request, env, now) {
     if (!activation) return reply(404, {error:'INVALID_CODE'});
     if (activation.purchase_revoked_at !== null || activation.license_revoked_at !== null)
       return reply(410, {error:'REVOKED'});
+    if (activation.license_id === null && activation.used >= MAX_ACTIVATIONS)
+      return reply(429, {error:'ACTIVATION_LIMIT', remaining:0});
     if (!activation.signed_license) return reply(503, SERVICE_UNAVAILABLE);
   }
   return reply(200, {license:activation.signed_license, remaining:Math.max(0, MAX_ACTIVATIONS - activation.used)});
 }
 
+const expiredHolds = `DELETE FROM activations
+  WHERE signed_license IS NULL AND revoked_at IS NULL AND created_at <= ?1`;
+
+export function pruneReservations(db, now) {
+  return db.prepare(expiredHolds).bind(now - RESERVATION_MS);
+}
+
 async function reserveActivation(env, fingerprint, publicKeyFingerprint, now) {
-  // SQLite serializes writes. The rolling-window count, authorization and insert share one
-  // statement so even requests for different installation keys cannot oversubscribe this purchase.
-  await env.DB.prepare(`INSERT INTO activations(id,purchase_id,public_key_fingerprint,created_at)
+  // Reap this purchase's stale holds and reserve in one D1 transaction. A signer still
+  // in flight can only update its old ID, never a new hold for the same installation.
+  const release = env.DB.prepare(`${expiredHolds} AND purchase_id=(
+    SELECT id FROM purchases WHERE code_fingerprint=?2 AND revoked_at IS NULL
+  )`).bind(now - RESERVATION_MS, fingerprint);
+  const reserve = env.DB.prepare(`INSERT INTO activations(id,purchase_id,public_key_fingerprint,created_at)
     SELECT ?1,purchases.id,?2,?3 FROM purchases
     WHERE code_fingerprint=?4 AND revoked_at IS NULL AND (
       SELECT COUNT(*) FROM activations WHERE purchase_id=purchases.id AND revoked_at IS NULL
         AND created_at>=MAX(?5,COALESCE(activation_count_from,?5))
     )<?6
     ON CONFLICT(purchase_id,public_key_fingerprint) DO NOTHING`)
-    .bind(randomLicenseId(), publicKeyFingerprint, now, fingerprint, now - WINDOW_MS, MAX_ACTIVATIONS).run();
+    .bind(randomLicenseId(), publicKeyFingerprint, now, fingerprint, now - WINDOW_MS, MAX_ACTIVATIONS);
+  await env.DB.batch([release, reserve]);
 }
 
 async function readActivation(env, fingerprint, publicKeyFingerprint, now) {
   const {results} = await env.DB.prepare(`SELECT p.id AS purchase_id,p.revoked_at AS purchase_revoked_at,
       a.id AS license_id,a.revoked_at AS license_revoked_at,a.created_at,a.signed_license,
-      (SELECT COUNT(*) FROM activations WHERE purchase_id=p.id AND revoked_at IS NULL
+      (SELECT COUNT(*) FROM activations WHERE purchase_id=p.id AND revoked_at IS NULL AND signed_license IS NOT NULL
         AND created_at>=MAX(?3,COALESCE(p.activation_count_from,?3))) AS used
     FROM purchases p LEFT JOIN activations a ON a.purchase_id=p.id AND a.public_key_fingerprint=?2
     WHERE p.code_fingerprint=?1`).bind(fingerprint, publicKeyFingerprint, now - WINDOW_MS).all();

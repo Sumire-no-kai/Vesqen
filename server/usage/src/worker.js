@@ -3,7 +3,7 @@ import {validateReport} from './report-schema.js';
 import {updateManifests} from './updates.js';
 import {snapshotDownloads} from './downloads.js';
 import {handleActivation, isActivationPath} from './activation.js';
-import {handleLicenses, isLicensePath} from './licenses.js';
+import {handleLicenses, isLicensePath, pruneReservations} from './licenses.js';
 import {handleAppLink, isAppLinkPath} from './app-links.js';
 // The main module may export only handlers, so the limit lives in its own module.
 import {DISTINCT_VALUES_PER_DAY} from './limits.js';
@@ -33,6 +33,8 @@ export async function prune(env, now) {
     env.DB.prepare('DELETE FROM daily_totals WHERE day < ?').bind(cutoff),
     env.DB.prepare('DELETE FROM daily_report_counts WHERE day < ?').bind(cutoff),
   ]);
+  // A delayed license migration must not roll back report or usage deletion.
+  await env.DB.batch([pruneReservations(env.DB, now)]);
 }
 async function incrementUsage(env, ping, day) {
   const capability = ping.bitPerfectMixer === null ? 'unknown' : ping.bitPerfectMixer ? 'supported' : 'not_supported';
@@ -121,7 +123,10 @@ export async function handle(request, env, now = Date.now(), fetcher = fetch) {
 export default {
   fetch(request, env) { return handle(request, env); },
   async scheduled(_event, env) {
-    await prune(env, Date.now());
-    await snapshotDownloads(env, Date.now());
+    const now = Date.now();
+    const results = await Promise.allSettled([prune(env, now), snapshotDownloads(env, now)]);
+    const failures = results.filter(result => result.status === 'rejected').map(result => result.reason);
+    if (failures.length === 1) throw failures[0];
+    if (failures.length > 1) throw new AggregateError(failures, 'Scheduled cleanup and download snapshot failed');
   },
 };

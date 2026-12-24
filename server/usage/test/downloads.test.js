@@ -1,5 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
+import worker from '../src/worker.js';
 import {snapshotDownloads} from '../src/downloads.js';
 import {environment} from './database.js';
 import {querySql} from '../scripts/query.js';
@@ -102,4 +103,35 @@ test('the owner query shows the change since the previous snapshot',async t=>{
   const rows=env.DB.rows(querySql('downloads')).filter(row=>row.release_tag==='v1.0.0-beta.2');
   assert.deepEqual(rows.map(row=>[row.day,row.downloads,row.since_previous_snapshot]),
     [['2026-10-09',20,8],['2026-10-08',12,null]]);
+});
+
+test('scheduled downloads finish even if reservation cleanup fails', async t => {
+  const env = {...environment(), DOWNLOAD_COUNTS_REPO:'owner/repo'};
+  t.after(() => env.DB.close());
+  env.DB.db.exec('DROP TABLE activations');
+  t.mock.method(globalThis, 'fetch', github().fetcher);
+  await assert.rejects(worker.scheduled({}, env), /activations/);
+  assert.equal(env.DB.rows('SELECT * FROM daily_downloads').length, 2);
+});
+
+test('scheduled retention finishes even if the download snapshot fails', async t => {
+  const env = {...environment(), DOWNLOAD_COUNTS_REPO:'owner/repo'};
+  t.after(() => env.DB.close());
+  env.DB.db.exec("INSERT INTO daily_totals VALUES('2000-01-01',1,0,0,0)");
+  t.mock.method(globalThis, 'fetch', github(503).fetcher);
+  await assert.rejects(worker.scheduled({}, env), /download_counts_unavailable/);
+  assert.deepEqual(env.DB.rows('SELECT * FROM daily_totals'), []);
+});
+
+test('the scheduled handler reports both failures when both jobs fail', async t => {
+  const env = {...environment(), DOWNLOAD_COUNTS_REPO:'owner/repo'};
+  t.after(() => env.DB.close());
+  env.DB.db.exec('DROP TABLE activations');
+  t.mock.method(globalThis, 'fetch', github(503).fetcher);
+  await assert.rejects(worker.scheduled({}, env), error => {
+    assert.ok(error instanceof AggregateError);
+    assert.match(error.errors[0].message, /activations/);
+    assert.match(error.errors[1].message, /download_counts_unavailable/);
+    return true;
+  });
 });

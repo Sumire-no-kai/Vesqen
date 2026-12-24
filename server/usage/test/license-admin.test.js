@@ -40,7 +40,8 @@ test('owner selectors show purchase status, activation timestamps and whether si
   const expected = db.rows(purchaseStatusSql('id', purchaseId));
   assert.deepEqual(db.rows(purchaseStatusSql('checkout_session', `cs_test_${purchaseId}`)), expected);
   assert.deepEqual(db.rows(purchaseStatusSql('code_fingerprint', await codeFingerprint(code))), expected);
-  assert.deepEqual(expected.map(row => [row.activated_at, row.license_issued]), [[now, 0], [now + 1, 1]]);
+  assert.deepEqual(expected.map(row => [row.reserved_at, row.activated_at, row.license_issued]),
+    [[now, null, 0], [now + 1, now + 1, 1]]);
   assert.ok(!JSON.stringify(expected).includes('stored-license'));
   assert.throws(() => purchaseStatusSql('id', "' OR '1'='1"));
   assert.throws(() => purchaseStatusSql('other', purchaseId));
@@ -81,7 +82,8 @@ test('owner follow-up lists region blocks that still need a refund review', asyn
   }
   const pending = db.rows(pendingRegionRefundsSql());
   assert.deepEqual(pending.map(row => [row.purchase_id, row.region_blocked_at, row.payment_revocation_reason]),
-    [['11'.repeat(12), now, null], ['44'.repeat(12), now + 3, 'dispute']]);
+    [['11'.repeat(12), now, null], ['22'.repeat(12), now + 1, null],
+      ['33'.repeat(12), now + 2, 'refund'], ['44'.repeat(12), now + 3, 'dispute']]);
 });
 
 test('code rotation skips a collision, checks the old generation and invalidates the old fingerprint', async t => {

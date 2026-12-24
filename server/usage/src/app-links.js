@@ -20,6 +20,24 @@ const ASSET_LINKS = JSON.stringify([{
 }]);
 const WEBSITE = 'https://vesqen.sumirenokai.com';
 
+export const languagePath = lang => ['zh', 'zh-hant', 'ja'].includes(lang) ? '/' + lang : '';
+
+// Match the website's languageFromHeader. Keep the first supported tag on ties.
+function preferredLanguage(header) {
+  let best = 'en', weight = 0;
+  for (const entry of (header ?? '').toLowerCase().split(',')) {
+    const [tag, ...params] = entry.trim().split(';');
+    const q = params.map(p => p.trim()).find(p => p.startsWith('q='));
+    const quality = q ? Number(q.slice(2)) : 1;
+    const [primary, ...parts] = tag.split('-');
+    if (!['en', 'zh', 'ja'].includes(primary) || !(quality > weight && quality <= 1)) continue;
+    weight = quality;
+    const traditional = !parts.includes('hans') && parts.some(p => ['hant', 'tw', 'hk', 'mo'].includes(p));
+    best = primary === 'zh' && traditional ? 'zh-hant' : primary;
+  }
+  return best;
+}
+
 export const isAppLinkPath = path => path === '/.well-known/assetlinks.json' || path === '/activate' || path === '/activate/';
 
 export function handleAppLink(request, url) {
@@ -31,9 +49,7 @@ export function handleAppLink(request, url) {
       'content-type':'application/json', 'cache-control':'public, max-age=3600', 'x-content-type-options':'nosniff',
     }});
   }
-  // The website picks its language only on the home page, so choose the page here: Chinese when the
-  // browser's first language is Chinese. The header is read for this answer only, never stored.
-  const first = (request.headers.get('accept-language') ?? '').split(',')[0].trim().toLowerCase();
-  const page = first.startsWith('zh') ? '/zh/activate/' : '/activate/';
+  // Leave the fragment out of Location so the browser inherits the original #code.
+  const page = languagePath(preferredLanguage(request.headers.get('accept-language'))) + '/activate/';
   return new Response(null, {status:302, headers:{location:`${WEBSITE}${page}`, 'cache-control':'no-store', vary:'accept-language'}});
 }

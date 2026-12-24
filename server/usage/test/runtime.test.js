@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {createTestHarness} from 'wrangler';
 import {ping} from './fixtures.js';
 import {readFileSync} from 'node:fs';
-import {codeKey, installation, paidPurchase, proof, signatureValid, signingEnv} from './license-fixtures.js';
+import {codeKey, installation, paidPurchase, proof, purchaseId, signatureValid, signingEnv} from './license-fixtures.js';
 const sampleText=readFileSync(new URL('../../../contracts/device-report/sample-report.json',import.meta.url),'utf8');
 
 test('real local Worker and D1 apply migrations accept reports and roll back quota failures', {timeout:30000}, async t=>{
@@ -45,13 +45,21 @@ test('local D1 never exceeds five concurrent redemptions through the bound signe
   await worker.applyD1Migrations('DB');
   const env = await worker.getEnv();
   const at = Date.now();
-  const code = await paidPurchase(env.DB, undefined, at);
+  // A failed signing attempt from another installation must not block the fifth buyer slot.
+  const code = await paidPurchase(env.DB, purchaseId, at - 3600000);
+  await env.DB.prepare('INSERT INTO activations(id,purchase_id,public_key_fingerprint,created_at) VALUES(?,?,?,?)')
+    .bind('ab'.repeat(12), purchaseId, installation().fingerprint, at - 15 * 60 * 1000).run();
   const response = await Promise.all(Array.from({length:10}, () =>
     worker.fetch('/v1/licenses/redeem', {method:'POST', headers:{'content-type':'application/json'},
       body:JSON.stringify(proof(code, installation(), at))})));
   assert.equal(response.filter(candidate => candidate.status === 200).length, 5,
     JSON.stringify(response.map(candidate => candidate.status)));
-  assert.equal(response.filter(candidate => candidate.status === 429).length, 5);
+  for (const blocked of response.filter(candidate => !candidate.ok)) {
+    assert.ok([429, 503].includes(blocked.status));
+    assert.deepEqual(await blocked.json(), blocked.status === 429
+      ? {error:'ACTIVATION_LIMIT', remaining:0}
+      : {error:'SERVICE_UNAVAILABLE'});
+  }
   const success = await response.find(candidate => candidate.ok).json();
   const binary = Buffer.from(success.license, 'base64url');
   assert.ok(signatureValid('vesqen.license.v1\n', binary.subarray(0, 61), binary.subarray(61)));
