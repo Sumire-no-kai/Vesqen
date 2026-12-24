@@ -57,6 +57,62 @@ class PremiumPurchaseUiTest {
         compose.onAllNodesWithTag("vesqen.premium.buy").assertCountEquals(0)
     }
 
+    /** The page told a buyer whose license could not be read that the trial had ended, and nothing about why (#505 N9). */
+    @Test fun aLicenseThatCannotBeReadIsExplainedInPlaceOfTheTrial() {
+        val licenses = Licenses(canRedeem = false, state = LicenseState.Unavailable)
+        show(licenses)
+        compose.onNodeWithTag("vesqen.premium.unreadable").assertTextEquals(string(R.string.premium_activation_local_failure))
+        for (tag in listOf("status", "buy", "steps", "terms", "restore")) {
+            compose.onAllNodesWithTag("vesqen.premium.$tag").assertCountEquals(0)
+        }
+        compose.runOnIdle { licenses.offerLinkCode(First) }
+        scrollTo("confirm.unlock").assertIsNotEnabled()
+
+        compose.runOnIdle { licenses.state.value = LicenseState.Active(First, 4) }
+        scrollTo("confirm.already").assertExists()
+        scrollTo("status").assertTextContains(string(R.string.settings_premium_unlocked))
+        compose.onAllNodesWithTag("vesqen.premium.unreadable").assertCountEquals(0)
+    }
+
+    @Test fun onlyTheLatestLinkCanBeRedeemedAndOnlyAfterConfirmation() {
+        val licenses = Licenses(state = LicenseState.Checking)
+        show(licenses)
+        compose.runOnIdle { licenses.offerLinkCode(First) }
+        scrollTo("confirm.unlock").assertIsNotEnabled()
+        compose.runOnIdle {
+            licenses.state.value = LicenseState.Unavailable
+            licenses.offerLinkCode(Second)
+        }
+        scrollTo("confirm.unlock").assertIsNotEnabled()
+        for (state in listOf(LicenseState.Revoked, LicenseState.OtherInstallation)) {
+            compose.runOnIdle { licenses.state.value = state }
+            scrollTo("confirm.unlock").assertIsEnabled()
+            compose.runOnIdle { assertEquals(emptyList<String>(), licenses.requests) }
+        }
+        scrollTo("confirm.unlock").performClick()
+        compose.runOnIdle { assertEquals(listOf(Second), licenses.requests) }
+    }
+
+    @Test fun aFailedLocalRecheckExplainsTheProblemOnceAndKeepsTheLink() {
+        val licenses = Licenses(state = LicenseState.OtherInstallation)
+        show(licenses)
+        compose.runOnIdle { licenses.offerLinkCode(Second) }
+        scrollTo("confirm.unlock").performClick()
+        compose.runOnIdle {
+            licenses.state.value = LicenseState.Unavailable
+            licenses.finish(LicenseResult.LOCAL_FAILURE)
+        }
+        scrollTo("confirm.unlock").assertIsNotEnabled()
+        compose.onNodeWithTag("vesqen.premium.unreadable").assertExists()
+        compose.onAllNodesWithTag("vesqen.premium.activation.error").assertCountEquals(0)
+        compose.runOnIdle {
+            licenses.lastResult.value = null
+            licenses.state.value = LicenseState.Active(First, 4)
+        }
+        scrollTo("confirm.unlock").assertIsEnabled()
+        compose.runOnIdle { assertEquals(listOf(Second), licenses.requests) }
+    }
+
     @Test fun theSettingsRowSaysNothingUntilTheLicenseIsRead() {
         val licenses = Licenses(state = LicenseState.Checking)
         val access = accessWith(licenses)
@@ -73,6 +129,8 @@ class PremiumPurchaseUiTest {
                 )
             }
         }
+        compose.onNodeWithTag("vesqen.settings.premium").assertTextEquals(string(R.string.settings_premium))
+        compose.runOnIdle { licenses.state.value = LicenseState.Unavailable }
         compose.onNodeWithTag("vesqen.settings.premium").assertTextEquals(string(R.string.settings_premium))
         compose.runOnIdle {
             licenses.state.value = LicenseState.Active(First, 4)

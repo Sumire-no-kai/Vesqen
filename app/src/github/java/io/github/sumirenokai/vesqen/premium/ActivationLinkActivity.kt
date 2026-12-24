@@ -14,12 +14,11 @@ class ActivationLinkActivity : Activity() {
         super.onCreate(savedInstanceState)
         val code = licenseCodeFromLink(intent?.dataString)
         val licenseAccess = (application as VesqenApplication).licenseAccess
-        val prefill = code != null && licenseAccess?.canRedeem == true
-        if (prefill) licenseAccess.offerLinkCode(code)
+        if (code != null) licenseAccess?.offerLinkCode(code)
         startActivity(
             Intent(this, MainActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                .putExtra(MainActivity.EXTRA_OPEN_PREMIUM, prefill),
+                .putExtra(MainActivity.EXTRA_OPEN_PREMIUM, code != null && licenseAccess?.linkInput?.value != null),
         )
         finish()
     }

@@ -121,7 +121,8 @@ internal class LicenseBook(
     }
 
     override fun offerLinkCode(text: String) {
-        if (!canRedeem) return
+        // Kept while the license cannot be read too: the page says why and takes the link once it can.
+        if (redemption == null) return
         val normalized = PurchaseCode.normalize(text) ?: return
         mutableLinkInput.value = LicenseLinkInput(PurchaseCode.display(normalized))
     }
@@ -139,6 +140,13 @@ internal class LicenseBook(
                 initialization.join()
                 // A refresh must not revoke the license between saving it and publishing success.
                 mutex.withLock {
+                    // Android 9–11 can report a service outage as a missing key at startup.
+                    // Recheck the saved license before allowing a confirmed restore to replace that key.
+                    if (state.value == LicenseState.OtherInstallation) {
+                        restoreLocalLicense()
+                        // Confirming a restore did not authorize replacing a purchase that just recovered.
+                        if (state.value is LicenseState.Active) return@withLock
+                    }
                     mutableResult.value = if (canRedeem) redeemAndKeep(client, text) else LicenseResult.LOCAL_FAILURE
                 }
             } catch (cancelled: CancellationException) {

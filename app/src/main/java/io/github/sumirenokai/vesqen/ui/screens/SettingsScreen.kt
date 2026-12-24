@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.sumirenokai.vesqen.R
 import io.github.sumirenokai.vesqen.library.LibrarySource
+import io.github.sumirenokai.vesqen.ui.LocalLicenseUnavailable
 import io.github.sumirenokai.vesqen.ui.LocalStorageScan
 import io.github.sumirenokai.vesqen.ui.LocalUnplayableTrackSettings
 import io.github.sumirenokai.vesqen.library.ArtistSplitSettings
@@ -329,6 +330,10 @@ internal fun UsbOutputStatus.playbackQualityDescription(): String? {
         // The official path still uses Media3's DefaultAudioSink, including its brief fade-in.
         return stringResource(R.string.compression_lossy) + " · " + stringResource(R.string.chain_segment_unchanged_lossy)
     }
+    // An unreadable license ends paid output like an expired trial, but only a buyer can have one.
+    if (quality == io.github.sumirenokai.vesqen.playback.StrictUsbQuality.TRIAL_SYSTEM && LocalLicenseUnavailable.current) {
+        return stringResource(R.string.premium_activation_local_failure)
+    }
     return stringResource(quality.labelResource)
 }
 
@@ -364,7 +369,8 @@ internal fun strictUsbFailureLabel(failure: UsbOutputFailure, decisionCode: Stri
         UsbOutputFailure.PROCESSING_NOT_NEUTRAL -> R.string.usb_failure_processing
         UsbOutputFailure.SERVICE_STOPPED -> R.string.usb_failure_service_stopped
         UsbOutputFailure.PLATFORM_ERROR -> R.string.usb_failure_platform
-        UsbOutputFailure.TRIAL_ENDED -> R.string.usb_failure_trial_ended
+        UsbOutputFailure.TRIAL_ENDED ->
+            if (LocalLicenseUnavailable.current) R.string.premium_activation_local_failure else R.string.usb_failure_trial_ended
     },
 )
 

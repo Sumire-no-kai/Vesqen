@@ -118,6 +118,7 @@ fun PremiumScreen(
             contentPadding = PaddingValues(bottom = VesqenSpacing.xl),
         ) {
             item { SettingsDetailHeader(stringResource(R.string.settings_premium), "vesqen.premium.back", onBack) }
+            if (activation == LicenseState.Unavailable) item { UnreadableLicense() }
             val link = pendingLink
             if (activation != null && link != null) item {
                 LinkConfirmation(
@@ -196,8 +197,28 @@ private enum class RedeemOrigin { LINK, ENTRY }
 private val PremiumState.forSale: Boolean
     get() = this == PremiumState.TrialNotStarted || this is PremiumState.Trial || this == PremiumState.TrialEnded
 
-/** The trial says nothing to a buyer, so it is not shown until the phone's license has been read (#505). */
-internal fun PremiumState.awaits(license: LicenseState?): Boolean = forSale && license == LicenseState.Checking
+/**
+ * The trial says nothing to a buyer, so it is not shown until the phone's license has been read, nor
+ * while a kept license cannot be read (#505).
+ */
+internal fun PremiumState.awaits(license: LicenseState?): Boolean =
+    forSale && (license == LicenseState.Checking || license == LicenseState.Unavailable)
+
+/** Why Pro features are locked and nothing can be unlocked now; Vesqen reads the license again whenever it is opened. */
+@Composable
+private fun UnreadableLicense() {
+    PaperCard(Modifier.padding(start = VesqenSpacing.lg, end = VesqenSpacing.lg, top = VesqenSpacing.md)) {
+        Text(
+            text = stringResource(R.string.premium_activation_local_failure),
+            style = MaterialTheme.typography.bodyLarge,
+            modifier = Modifier
+                .fillMaxWidth()
+                .semantics { liveRegion = LiveRegionMode.Polite }
+                .testTag("vesqen.premium.unreadable")
+                .padding(VesqenSpacing.md),
+        )
+    }
+}
 
 /** #503: where the trial stands, in the words of the Settings row, and what that means now. */
 @Composable
@@ -346,7 +367,8 @@ private fun LinkConfirmation(
                     .heightIn(min = 48.dp)
                     .testTag("vesqen.premium.confirm.cancel"),
             ) { Text(stringResource(R.string.cancel)) }
-            RedeemStatus(redeeming, result)
+            // An unreadable license is already explained above the confirmation card.
+            if (activation != LicenseState.Unavailable) RedeemStatus(redeeming, result)
         }
     }
 }

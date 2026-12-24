@@ -17,7 +17,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.sumirenokai.vesqen.playback.PlaybackProblemNotification
+import io.github.sumirenokai.vesqen.premium.LicenseState
+import io.github.sumirenokai.vesqen.ui.LocalLicenseUnavailable
 import io.github.sumirenokai.vesqen.ui.LocalStorageScan
 import io.github.sumirenokai.vesqen.ui.theme.VesqenTheme
 import io.github.sumirenokai.vesqen.ui.VesqenApp
@@ -46,7 +49,9 @@ class MainActivity : ComponentActivity() {
                 // UiAutomator sees test tags as resource IDs; the Baseline Profile generator finds screens by them (#50).
                 val usbVolume = (application as VesqenApplication).directUsbVolume
                 val keepAlive = if (BuildConfig.DIRECT_USB_ENABLED) (application as VesqenApplication).screenOffKeepAlive else null
+                val license = (application as VesqenApplication).licenseAccess?.state?.collectAsStateWithLifecycle()?.value
                 CompositionLocalProvider(
+                    LocalLicenseUnavailable provides (license == LicenseState.Unavailable),
                     LocalDirectUsbVolume provides usbVolume,
                     LocalScreenOffKeepAlive provides keepAlive,
                     LocalPlaybackInterruptions provides (application as VesqenApplication).playbackInterruptions,
