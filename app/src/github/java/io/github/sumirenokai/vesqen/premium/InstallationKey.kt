@@ -13,13 +13,17 @@ internal interface InstallationKey {
     fun sign(message: ByteArray): ByteArray
 }
 
-internal class AndroidInstallationKey(private val alias: String = "vesqen_license_installation_v1") : InstallationKey {
-    private val store: KeyStore by lazy { KeyStore.getInstance("AndroidKeyStore").apply { load(null) } }
+internal class AndroidInstallationKey(
+    private val alias: String = "vesqen_license_installation_v1",
+    openStore: () -> KeyStore = { KeyStore.getInstance("AndroidKeyStore").apply { load(null) } },
+) : InstallationKey {
+    private val store by lazy(openStore)
 
     override fun existingPublicKey(): ByteArray? {
-        val certificate = store.getCertificate(alias)
-        if (certificate == null && !store.containsAlias(alias)) return null
-        return certificate?.publicKey?.encoded
+        // Certificate and alias lookups can hide service failures. getKey propagates them
+        // on Android 12+, but Android 9–11 can report a lost connection as a missing key.
+        if (store.getKey(alias, null) == null) return null
+        return store.getCertificate(alias)?.publicKey?.encoded
             ?: throw java.security.KeyStoreException("Installation certificate unavailable")
     }
 
