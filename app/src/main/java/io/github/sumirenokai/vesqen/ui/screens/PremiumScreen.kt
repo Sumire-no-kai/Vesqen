@@ -367,7 +367,8 @@ private fun LinkConfirmation(
                     .heightIn(min = 48.dp)
                     .testTag("vesqen.premium.confirm.cancel"),
             ) { Text(stringResource(R.string.cancel)) }
-            RedeemStatus(redeeming, result)
+            // An unreadable license is already explained above the confirmation card.
+            if (activation != LicenseState.Unavailable) RedeemStatus(redeeming, result)
         }
     }
 }

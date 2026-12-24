@@ -58,6 +58,57 @@ class InterruptedActivationTest {
         assertEquals(LicenseState.Active(PurchaseCode.display(TestCode), 3), book.state.value)
     }
 
+    @Test @Config(sdk = [30])
+    fun aKeyHiddenAtStartupIsNotReplacedWhenOnlyItsCertificateIsStillUnreadable() = runBlocking {
+        val saved = KeptLicense(TestCode, testLicense(signer, store.pair.public.encoded), 3)
+        val licenses = TestLicenseStore(saved)
+        // Android 9–11 can report a lost service connection as an absent key.
+        store.present = false
+        val book = book(licenses)
+        assertEquals(LicenseState.OtherInstallation, book.state.value)
+        store.present = true
+        book.redeem(TestCode)
+        assertEquals(0, generated)
+        assertEquals(0, requests)
+        assertEquals(saved, licenses.kept)
+        assertEquals(LicenseState.Unavailable, book.state.value)
+        store.hasCertificate = true
+        book.retryLocalRead()
+        assertEquals(LicenseState.Active(PurchaseCode.display(TestCode), 3), book.state.value)
+    }
+
+    @Test @Config(sdk = [30])
+    fun aRecoveredLicenseRequiresConfirmationBeforeReplacingIt() = runBlocking {
+        val saved = KeptLicense(TestCode, testLicense(signer, store.pair.public.encoded), 3)
+        val licenses = TestLicenseStore(saved)
+        store.present = false
+        val book = book(licenses)
+        assertEquals(LicenseState.OtherInstallation, book.state.value)
+        store.present = true
+        store.hasCertificate = true
+        val other = "3XQ1-YYP7-JB3J-86VY"
+        book.redeem(other)
+        assertEquals(0, requests)
+        assertEquals(0, generated)
+        assertEquals(saved, licenses.kept)
+        assertEquals(LicenseState.Active(PurchaseCode.display(TestCode), 3), book.state.value)
+        book.redeem(other)
+        assertEquals(1, requests)
+        assertEquals(LicenseState.Active(other, 4), book.state.value)
+    }
+
+    @Test @Config(sdk = [30])
+    fun aGenuinelyMissingKeyStillAllowsConfirmedRestoration() = runBlocking {
+        val saved = KeptLicense(TestCode, testLicense(signer, store.pair.public.encoded), 3)
+        store.present = false
+        val book = book(TestLicenseStore(saved))
+        assertEquals(LicenseState.OtherInstallation, book.state.value)
+        book.redeem(TestCode)
+        assertEquals(1, generated)
+        assertEquals(1, requests)
+        assertEquals(LicenseResult.ACTIVATED, book.lastResult.value)
+    }
+
     /** From Android 12 on both are stored together: a missing certificate is a failed lookup. */
     @Test @Config(sdk = [32])
     fun android12KeepsAKeyWhoseCertificateCannotBeRead() = runBlocking {
@@ -87,6 +138,7 @@ class InterruptedActivationTest {
                         generated++
                         return testEcKey().also {
                             store.pair = it
+                            store.present = true
                             store.hasCertificate = true
                         }
                     }
