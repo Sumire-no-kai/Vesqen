@@ -1,6 +1,7 @@
 package io.github.sumirenokai.vesqen.ui
 
 import androidx.activity.ComponentActivity
+import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertIsDisplayed
@@ -26,6 +27,7 @@ import io.github.sumirenokai.vesqen.playback.UsbOutputMode
 import io.github.sumirenokai.vesqen.playback.UsbOutputPhase
 import io.github.sumirenokai.vesqen.playback.UsbOutputStatus
 import io.github.sumirenokai.vesqen.ui.screens.SettingsScreen
+import io.github.sumirenokai.vesqen.ui.screens.strictUsbOutputBody
 import io.github.sumirenokai.vesqen.ui.theme.VesqenTheme
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -60,6 +62,39 @@ class PlaybackProblemUiTest {
                 )
             }
         }
+    }
+
+    @Test fun aStrictStopExplainsAnUnreadableLicenseInsteadOfTrialExpiry() {
+        val status = UsbOutputStatus(
+            mode = UsbOutputMode.STRICT_BIT_PERFECT,
+            phase = UsbOutputPhase.FAILED,
+            failure = UsbOutputFailure.TRIAL_ENDED,
+            failureOrigin = UsbOutputFailureOrigin.USER_PLAYBACK,
+        )
+        val unreadable = mutableStateOf(true)
+        compose.setContent {
+            VesqenTheme(darkTheme = false) {
+                CompositionLocalProvider(LocalLicenseUnavailable provides unreadable.value) {
+                    Text(strictUsbOutputBody(status))
+                    StrictUsbFailureDialog(
+                        status, canChangeOutputMode = true, onSetUsbOutputMode = {},
+                        onOpenPremium = { actions += "premium" },
+                    )
+                }
+            }
+        }
+        fun assertReason(id: Int) {
+            val reason = context.getString(id)
+            compose.onNodeWithText(context.getString(R.string.settings_strict_usb_failed, reason)).assertExists()
+            compose.onNodeWithText(context.getString(R.string.player_trial_ended_body, reason)).assertIsDisplayed()
+        }
+        assertReason(R.string.premium_activation_local_failure)
+        compose.runOnIdle { unreadable.value = false }
+        assertReason(R.string.usb_failure_trial_ended)
+        compose.runOnIdle { unreadable.value = true }
+        assertReason(R.string.premium_activation_local_failure)
+        compose.onNodeWithTag("vesqen.output.open-premium").performClick()
+        compose.runOnIdle { assertEquals(listOf("premium"), actions) }
     }
 
     @Test fun aTrialNoticeStaysDismissedAcrossNewOutputSnapshots() {

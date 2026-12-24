@@ -5,6 +5,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -29,6 +30,9 @@ import io.github.sumirenokai.vesqen.ui.screens.strictUsbFailureReason
 import io.github.sumirenokai.vesqen.playback.failureInterruptsUser
 import io.github.sumirenokai.vesqen.playback.isFormatRefusal
 import io.github.sumirenokai.vesqen.playback.userInitiatedAttempt
+
+/** The dialog and output status share the same explanation without putting license details in playback events. */
+internal val LocalLicenseUnavailable = compositionLocalOf { false }
 
 @Composable
 internal fun StrictUsbUnavailableDialog(

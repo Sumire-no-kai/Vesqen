@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.sumirenokai.vesqen.R
 import io.github.sumirenokai.vesqen.library.LibrarySource
+import io.github.sumirenokai.vesqen.ui.LocalLicenseUnavailable
 import io.github.sumirenokai.vesqen.ui.LocalStorageScan
 import io.github.sumirenokai.vesqen.ui.LocalUnplayableTrackSettings
 import io.github.sumirenokai.vesqen.library.ArtistSplitSettings
@@ -364,7 +365,8 @@ internal fun strictUsbFailureLabel(failure: UsbOutputFailure, decisionCode: Stri
         UsbOutputFailure.PROCESSING_NOT_NEUTRAL -> R.string.usb_failure_processing
         UsbOutputFailure.SERVICE_STOPPED -> R.string.usb_failure_service_stopped
         UsbOutputFailure.PLATFORM_ERROR -> R.string.usb_failure_platform
-        UsbOutputFailure.TRIAL_ENDED -> R.string.usb_failure_trial_ended
+        UsbOutputFailure.TRIAL_ENDED ->
+            if (LocalLicenseUnavailable.current) R.string.premium_activation_local_failure else R.string.usb_failure_trial_ended
     },
 )
 
