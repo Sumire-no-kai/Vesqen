@@ -20,6 +20,7 @@ export function purchaseStatusSql(column, value) {
   if (!Object.hasOwn(columns, column)) throw new Error('Invalid purchase selector.');
   return `SELECT p.id AS purchase_id,p.checkout_session,p.payment_intent,p.created_at AS purchased_at,
     p.revoked_at AS purchase_revoked_at,p.revoke_reason,p.code_generation,p.activation_count_from,
+    CASE WHEN p.google_subject_hash IS NULL THEN 'no' ELSE 'yes' END AS google_bound,
     p.region_refund_submitted_at,a.id AS license_id,a.created_at AS activated_at,a.revoked_at AS license_revoked_at,
     a.signed_license IS NOT NULL AS license_issued
     FROM purchases p LEFT JOIN activations a ON p.id=a.purchase_id
@@ -39,6 +40,8 @@ export function pendingRegionRefundsSql() {
 export function mutationSql(command, value) {
   const id = quoted(value, ID);
   switch (command) {
+    case 'unbind-google':
+      return `UPDATE purchases SET google_subject_hash=NULL WHERE id=${id} AND google_subject_hash IS NOT NULL RETURNING id;`;
     case 'reset-activations':
       return `UPDATE purchases SET activation_count_from=${timestamp} WHERE id=${id} AND revoked_at IS NULL RETURNING id,activation_count_from;`;
     case 'revoke':
@@ -91,6 +94,7 @@ function queryD1(sql, {remote, config, database}) {
 
 async function main() {
   const [command, ...args] = process.argv.slice(2);
+  if (command === 'unbind-google' && args.length === 1 && !args[0].startsWith('-')) args.unshift('--purchase');
   const {values} = parseArgs({args, options:{
     out:{type:'string'}, 'code-key-file':{type:'string'}, purchase:{type:'string'}, session:{type:'string'},
     'code-file':{type:'string'}, license:{type:'string'}, remote:{type:'boolean'}, config:{type:'string'}, database:{type:'string'},
@@ -136,6 +140,7 @@ async function main() {
       console.error(`New code (share only after the UPDATE returns the intended purchase): ${code}`);
       break;
     }
+    case 'unbind-google':
     case 'reset-activations':
     case 'revoke':
     case 'revoke-license':
@@ -143,7 +148,7 @@ async function main() {
       console.log(mutationSql(command, command === 'revoke-license' ? values.license : values.purchase));
       break;
     default:
-      throw new Error('Use keygen, secret, show, pending-region-refunds, reset-activations, rotate-code, revoke or revoke-license.');
+      throw new Error('Use keygen, secret, show, pending-region-refunds, unbind-google, reset-activations, rotate-code, revoke or revoke-license.');
   }
 }
 

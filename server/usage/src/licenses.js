@@ -5,8 +5,8 @@ import {base64, base64url, DAY, LICENSE_VERSION, MAX_REVOCATIONS_BYTES, SIGNED_L
 
 const REDEEM_PATH = '/v1/licenses/redeem';
 const REVOCATIONS_PATH = '/v1/licenses/revocations';
-const MAX_ACTIVATIONS = 5;
-const WINDOW_MS = 365 * DAY;
+export const MAX_ACTIVATIONS = 5;
+export const WINDOW_MS = 365 * DAY;
 const SKEW_MS = 10 * 60 * 1000;
 const encoder = new TextEncoder();
 const SERVICE_UNAVAILABLE = {error:'SERVICE_UNAVAILABLE'};
@@ -23,7 +23,7 @@ function canonicalBase64(value, length) {
   return bytes.length === length && base64(bytes) === value ? bytes : null;
 }
 
-async function installationFingerprint(request, publicKey, signature, code) {
+async function installationFingerprint(request, publicKey, signature, prefix) {
   let key;
   try {
     key = await crypto.subtle.importKey('spki', publicKey, {name:'ECDSA', namedCurve:'P-256'}, false, ['verify']);
@@ -31,7 +31,7 @@ async function installationFingerprint(request, publicKey, signature, code) {
     if (error.name === 'DataError') return null;
     throw error;
   }
-  const message = encoder.encode(`vesqen.redeem.v1\n${code}\n${request.publicKey}\n${request.requestedAt}`);
+  const message = encoder.encode(`${prefix}\n${request.publicKey}\n${request.requestedAt}`);
   if (!await crypto.subtle.verify({name:'ECDSA', hash:'SHA-256'}, key, signature, message)) return null;
   return toHex(await sha256(publicKey));
 }
@@ -54,6 +54,10 @@ async function redeem(request, env, now) {
     return reply(429, {error:'RATE_LIMITED'});
   const {value} = await readJsonRequest(request, 4096);
   object(value, ['code', 'publicKey', 'signature', 'requestedAt', 'appVersion']);
+  return redeemLicense(value, env, now);
+}
+
+export async function redeemLicense(value, env, now, google = null) {
   const publicKey = canonicalBase64(value.publicKey, 91);
   const signature = canonicalBase64(value.signature, 64);
   if (!publicKey || !signature || !Number.isSafeInteger(value.requestedAt) ||
@@ -61,13 +65,20 @@ async function redeem(request, env, now) {
     return reply(400, {error:'INVALID_REQUEST'});
   if (Math.abs(now - value.requestedAt) > SKEW_MS)
     return reply(400, {error:'CLOCK_SKEW', serverTime:now});
-  const code = await normalizeCode(value.code);
-  if (!code) return reply(404, {error:'INVALID_CODE'});
-  const publicKeyFingerprint = await installationFingerprint(value, publicKey, signature, code);
+  const code = google ? null : await normalizeCode(value.code);
+  if (!google && !code) return reply(404, {error:'INVALID_CODE'});
+  const prefix = google ? `vesqen.redeem.google.v1\n${value.ticket}\n${value.purchaseId}` : `vesqen.redeem.v1\n${code}`;
+  const publicKeyFingerprint = await installationFingerprint(value, publicKey, signature, prefix);
   if (!publicKeyFingerprint) return reply(400, {error:'INVALID_SIGNATURE'});
 
-  const fingerprint = await codeFingerprint(code);
-  await reserveActivation(env, fingerprint, publicKeyFingerprint, now);
+  const fingerprint = google ? google.fingerprint : await codeFingerprint(code);
+  const reserve = reserveActivation(env, fingerprint, publicKeyFingerprint, now, google);
+  if (google) {
+    if (!await google.consume(reserve)) return reply(401, {error:'INVALID_TICKET'});
+    if (!await google.stillBound()) return reply(404, {error:'NOT_FOUND'});
+  } else {
+    await reserve.run();
+  }
   let activation = await readActivation(env, fingerprint, publicKeyFingerprint, now);
   if (!activation) return reply(404, {error:'INVALID_CODE'});
   if (activation.purchase_revoked_at !== null || activation.license_revoked_at !== null)
@@ -90,17 +101,19 @@ async function redeem(request, env, now) {
   return reply(200, {license:activation.signed_license, remaining:Math.max(0, MAX_ACTIVATIONS - activation.used)});
 }
 
-async function reserveActivation(env, fingerprint, publicKeyFingerprint, now) {
+function reserveActivation(env, fingerprint, publicKeyFingerprint, now, google) {
   // SQLite serializes writes. The rolling-window count, authorization and insert share one
   // statement so even requests for different installation keys cannot oversubscribe this purchase.
-  await env.DB.prepare(`INSERT INTO activations(id,purchase_id,public_key_fingerprint,created_at)
+  return env.DB.prepare(`INSERT INTO activations(id,purchase_id,public_key_fingerprint,created_at)
     SELECT ?1,purchases.id,?2,?3 FROM purchases
-    WHERE code_fingerprint=?4 AND revoked_at IS NULL AND (
+    WHERE code_fingerprint=?4 AND revoked_at IS NULL
+      ${google ? 'AND google_subject_hash=?7 AND id=?8 AND ' + google.guard : ''} AND (
       SELECT COUNT(*) FROM activations WHERE purchase_id=purchases.id AND revoked_at IS NULL
         AND created_at>=MAX(?5,COALESCE(activation_count_from,?5))
     )<?6
     ON CONFLICT(purchase_id,public_key_fingerprint) DO NOTHING`)
-    .bind(randomLicenseId(), publicKeyFingerprint, now, fingerprint, now - WINDOW_MS, MAX_ACTIVATIONS).run();
+    .bind(randomLicenseId(), publicKeyFingerprint, now, fingerprint, now - WINDOW_MS, MAX_ACTIVATIONS,
+      ...(google ? [google.subject, google.id, google.hash] : []));
 }
 
 async function readActivation(env, fingerprint, publicKeyFingerprint, now) {

@@ -1,3 +1,4 @@
+import {handleGoogle, LOGIN_MS, TICKET_MS} from './google.js';
 import {InvalidRequest, readJsonRequest, validatePing} from './validation.js';
 import {validateReport} from './report-schema.js';
 import {updateManifests} from './updates.js';
@@ -27,6 +28,8 @@ export async function prune(env, now) {
   const aggregateDays = retention(env.AGGREGATE_RETENTION_DAYS, 365);
   const cutoff = new Date(now - (aggregateDays - 1) * DAY).toISOString().slice(0,10);
   await env.DB.batch([
+    env.DB.prepare('DELETE FROM google_logins WHERE created_at<=?').bind(now - LOGIN_MS),
+    env.DB.prepare('DELETE FROM google_tickets WHERE created_at<=?').bind(now - TICKET_MS),
     env.DB.prepare('DELETE FROM reports WHERE expires_at <= ? OR received_at <= ?').bind(now, now - reportDays * DAY),
     env.DB.prepare('DELETE FROM daily_dimensions WHERE day < ?').bind(cutoff),
     env.DB.prepare('DELETE FROM daily_dimension_sizes WHERE day < ?').bind(cutoff),
@@ -74,6 +77,7 @@ async function incrementUsage(env, ping, day) {
 export async function handle(request, env, now = Date.now(), fetcher = fetch) {
   try {
     const url = new URL(request.url);
+    if (url.pathname.startsWith('/v1/auth/google/')) return await handleGoogle(request, env, now, url, fetcher);
     if (isAppLinkPath(url.pathname)) return handleAppLink(request, url);
     if (isLicensePath(url.pathname)) return await handleLicenses(request, env, now, url);
     if (isActivationPath(url.pathname)) return await handleActivation(request, env, now, fetcher);
