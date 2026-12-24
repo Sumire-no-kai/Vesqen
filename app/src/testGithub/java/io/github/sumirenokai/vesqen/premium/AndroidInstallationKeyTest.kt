@@ -70,8 +70,8 @@ class AndroidInstallationKeyTest {
 }
 
 // Android can hide a provider failure behind both a missing certificate and a negative alias check.
-private class InstallationStore : KeyStoreSpi() {
-    val pair = testEcKey()
+internal class InstallationStore : KeyStoreSpi() {
+    var pair = testEcKey()
     var unavailable = false
     var present = true
     var hasCertificate = true
@@ -93,6 +93,9 @@ private class InstallationStore : KeyStoreSpi() {
             override fun toString() = "Test installation certificate"
         }
     }
+
+    override fun engineGetEntry(alias: String, protParam: KeyStore.ProtectionParameter?): KeyStore.Entry? =
+        engineGetCertificate(alias)?.let { KeyStore.PrivateKeyEntry(pair.private, arrayOf(it)) }
 
     override fun engineLoad(stream: InputStream?, password: CharArray?) = Unit
     override fun engineGetCertificateChain(alias: String) = null

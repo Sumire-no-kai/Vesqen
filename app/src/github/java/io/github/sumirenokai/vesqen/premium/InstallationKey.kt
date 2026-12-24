@@ -1,5 +1,6 @@
 package io.github.sumirenokai.vesqen.premium
 
+import android.os.Build
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import java.security.KeyPairGenerator
@@ -9,6 +10,7 @@ import java.security.spec.ECGenParameterSpec
 
 internal interface InstallationKey {
     fun existingPublicKey(): ByteArray?
+    /** May replace a key left unusable by an interrupted activation, so only call it when no kept license needs the old one. */
     fun getOrCreatePublicKey(): ByteArray
     fun sign(message: ByteArray): ByteArray
 }
@@ -27,7 +29,13 @@ internal class AndroidInstallationKey(
             ?: throw java.security.KeyStoreException("Installation certificate unavailable")
     }
 
-    override fun getOrCreatePublicKey(): ByteArray = existingPublicKey() ?: KeyPairGenerator
+    // Android 9–11 store the key before its certificate, so an app killed in between leaves a key
+    // that can never be used. Android 12 stores both at once: there a missing certificate is a failure.
+    private fun reusablePublicKey(): ByteArray? =
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) store.getCertificate(alias)?.publicKey?.encoded
+        else existingPublicKey()
+
+    override fun getOrCreatePublicKey(): ByteArray = reusablePublicKey() ?: KeyPairGenerator
         .getInstance(KeyProperties.KEY_ALGORITHM_EC, "AndroidKeyStore")
         .apply {
             initialize(
