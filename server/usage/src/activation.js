@@ -185,13 +185,17 @@ async function insertPurchase(env, checkoutId, paymentIntent, now, blocked, earl
 }
 
 async function finishRegionRefund(env, purchase, now, fetcher) {
-  if (purchase.region_refund_submitted_at === null && !await paymentRevocation(env, purchase.payment_intent)) {
-    // Persist the revocation before contacting Stripe. Retrying a timeout uses the same refund key.
+  if (purchase.region_refund_id !== null) return purchase;
+  const reason = await paymentRevocation(env, purchase.payment_intent);
+  // A full charge notice can race a lost POST response. Replay only with the same
+  // idempotency key. Never initiate a refund for a dispute or an unconfirmed legacy submission.
+  if (reason === 'refund' || (!reason && purchase.region_refund_submitted_at === null)) {
     const refund = await refundBlockedPurchase(env, fetcher, purchase.payment_intent);
     // Only the Stripe response identifies our refund. Consume an early event
     // for that exact ID and discard other events for the payment atomically.
     await env.DB.batch([
-      env.DB.prepare(`UPDATE purchases SET region_refund_submitted_at=?1, region_refund_id=?2,
+      env.DB.prepare(`UPDATE purchases SET region_refund_submitted_at=COALESCE(region_refund_submitted_at,?1),
+        region_refund_id=?2,
         region_refund_status=?3 WHERE id=?4 AND revoke_reason='region' AND region_refund_id IS NULL`)
         .bind(now, refund.id, refund.status, purchase.id),
       env.DB.prepare(`UPDATE purchases AS p SET region_refund_status=e.region_refund_status,
@@ -221,7 +225,7 @@ async function updateRegionRefund(env, refund, eventAt) {
     env.DB.prepare(`INSERT INTO early_region_refunds
         (refund_id,payment_intent,region_refund_status,region_refund_event_at)
       SELECT ?3,?4,?1,?2 FROM purchases WHERE payment_intent=?4 AND revoke_reason='region'
-        AND region_refund_id IS NULL AND region_refund_submitted_at IS NULL
+        AND region_refund_id IS NULL
       ON CONFLICT(refund_id) DO UPDATE SET region_refund_status=?1,region_refund_event_at=?2
         WHERE payment_intent=?4 AND ${refundCanAdvance}`).bind(...values),
   ]);

@@ -475,3 +475,81 @@ test('migration 0006 keeps submitted purchases without a confirmed refund in the
   assert.equal(legacy.region_refund_id, null);
   assert.equal(legacy.region_refund_status, null);
 });
+
+test('opaque refund IDs survive submission, updates and failure notifications', async t => {
+  const refund = {...regionRefund, id:'pyr_1234567890'};
+  const {env, deliver} = setup({refund:() => Response.json(refund)});
+  t.after(() => env.DB.close());
+  assert.equal((await deliver(checkoutEvent())).status, 200);
+  assert.equal(purchases(env)[0].region_refund_id, refund.id);
+  assert.equal(purchases(env)[0].region_refund_status, 'pending');
+  await deliver(event('refund.updated', {...refund,status:'succeeded'}));
+  assert.deepEqual(env.DB.rows(pendingRegionRefundsSql()), []);
+  await deliver(event('refund.failed', {...refund,status:'failed'}));
+  const review = env.DB.rows(pendingRegionRefundsSql());
+  assert.deepEqual(review.map(row => [row.region_refund_id,row.region_refund_status]), [[refund.id,'failed']]);
+});
+
+test('empty, non-string and oversized refund IDs cannot confirm a refund', async t => {
+  for (const id of ['', '  ', null, 123, 're_' + 'x'.repeat(253)]) {
+    const {env, deliver} = setup({refund:() => Response.json({...regionRefund,id,status:'succeeded'})});
+    t.after(() => env.DB.close());
+    assert.equal((await deliver(checkoutEvent())).status, 503);
+    assert.equal(env.DB.rows(pendingRegionRefundsSql())[0].region_refund_id, null);
+  }
+});
+
+test('a full charge notice after a timeout lets checkout recover the same refund and early success', async t => {
+  const stripeRefunds = new Map();
+  const {env, deliver, requests} = setup({refund:init => {
+    const key = init.headers['idempotency-key'];
+    if (!stripeRefunds.has(key)) {
+      stripeRefunds.set(key, regionRefund);
+      throw new DOMException('Timed out after submission', 'TimeoutError');
+    }
+    return Response.json(stripeRefunds.get(key));
+  }});
+  t.after(() => env.DB.close());
+  assert.equal((await deliver(checkoutEvent())).status, 503);
+  assert.equal((await deliver(event('charge.refunded', {payment_intent:restricted.payment_intent,refunded:true}))).status, 200);
+  assert.equal((await deliver(event('refund.updated', {...regionRefund,status:'succeeded'}))).status, 200);
+  assert.equal(env.DB.rows('SELECT * FROM early_region_refunds').length, 1);
+  assert.equal((await deliver(checkoutEvent())).status, 200);
+  assert.deepEqual(env.DB.rows(pendingRegionRefundsSql()), []);
+  assert.deepEqual(env.DB.rows('SELECT * FROM early_region_refunds'), []);
+  assert.equal(purchases(env)[0].region_refund_id, regionRefund.id);
+  assert.equal(purchases(env)[0].region_refund_status, 'succeeded');
+  await deliver(checkoutEvent());
+  assert.equal(requests.length, 2);
+  assert.equal(requests[0].headers['idempotency-key'], requests[1].headers['idempotency-key']);
+  assert.equal(stripeRefunds.size, 1);
+  assert.equal((await deliver(lookup(restricted.id))).status, 410);
+});
+
+test('a dispute after a timeout prevents another refund submission', async t => {
+  const {env, deliver, requests} = setup({refund:() => { throw new DOMException('Timed out', 'TimeoutError'); }});
+  t.after(() => env.DB.close());
+  assert.equal((await deliver(checkoutEvent())).status, 503);
+  await deliver(event('charge.dispute.created', {payment_intent:restricted.payment_intent}));
+  assert.equal((await deliver(checkoutEvent())).status, 200);
+  assert.equal(requests.length, 1);
+  assert.equal(env.DB.rows(pendingRegionRefundsSql())[0].payment_revocation_reason, 'dispute');
+});
+
+test('a legacy submission needs a full charge notice to recover a missing refund ID', async t => {
+  const {env, deliver, requests} = setup({refund:() => Response.json(regionRefund)});
+  t.after(() => env.DB.close());
+  const submitted = now - 60000;
+  env.DB.db.prepare(`INSERT INTO purchases
+    (id,checkout_session,payment_intent,created_at,revoked_at,revoke_reason,region_refund_submitted_at)
+    VALUES(?,?,?,?,?,'region',?)`).run('ab'.repeat(12),restricted.id,restricted.payment_intent,submitted,submitted,submitted);
+  await deliver(checkoutEvent());
+  assert.equal(requests.length, 0);
+  await deliver(event('charge.refunded', {payment_intent:restricted.payment_intent,refunded:true}));
+  await deliver(event('refund.updated', {...regionRefund,status:'succeeded'}));
+  await deliver(checkoutEvent());
+  assert.equal(requests.length, 1);
+  assert.equal(purchases(env)[0].region_refund_submitted_at, submitted);
+  assert.equal(purchases(env)[0].region_refund_id, regionRefund.id);
+  assert.deepEqual(env.DB.rows(pendingRegionRefundsSql()), []);
+});

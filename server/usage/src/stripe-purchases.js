@@ -84,6 +84,6 @@ export async function refundBlockedPurchase(env, fetcher, paymentIntent) {
 }
 
 export function validRefund(refund) {
-  return typeof refund?.id === 'string' && /^re_[A-Za-z0-9_]+$/.test(refund.id) &&
+  return typeof refund?.id === 'string' && refund.id.length <= 255 && refund.id.trim().length > 0 &&
     ['succeeded', 'pending', 'requires_action', 'failed', 'canceled'].includes(refund.status);
 }

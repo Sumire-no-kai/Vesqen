@@ -123,7 +123,10 @@ export async function handle(request, env, now = Date.now(), fetcher = fetch) {
 export default {
   fetch(request, env) { return handle(request, env); },
   async scheduled(_event, env) {
-    await prune(env, Date.now());
-    await snapshotDownloads(env, Date.now());
+    const now = Date.now();
+    const results = await Promise.allSettled([prune(env, now), snapshotDownloads(env, now)]);
+    const failures = results.filter(result => result.status === 'rejected').map(result => result.reason);
+    if (failures.length === 1) throw failures[0];
+    if (failures.length > 1) throw new AggregateError(failures, 'Scheduled cleanup and download snapshot failed');
   },
 };
