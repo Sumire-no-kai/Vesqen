@@ -330,6 +330,10 @@ internal fun UsbOutputStatus.playbackQualityDescription(): String? {
         // The official path still uses Media3's DefaultAudioSink, including its brief fade-in.
         return stringResource(R.string.compression_lossy) + " · " + stringResource(R.string.chain_segment_unchanged_lossy)
     }
+    // An unreadable license ends paid output like an expired trial, but only a buyer can have one.
+    if (quality == io.github.sumirenokai.vesqen.playback.StrictUsbQuality.TRIAL_SYSTEM && LocalLicenseUnavailable.current) {
+        return stringResource(R.string.premium_activation_local_failure)
+    }
     return stringResource(quality.labelResource)
 }
 

@@ -3,12 +3,15 @@ package io.github.sumirenokai.vesqen.ui
 import androidx.activity.ComponentActivity
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -19,6 +22,7 @@ import io.github.sumirenokai.vesqen.playback.PlaybackInterruption
 import io.github.sumirenokai.vesqen.playback.PlaybackInterruptions
 import io.github.sumirenokai.vesqen.playback.PlaybackProblem
 import io.github.sumirenokai.vesqen.playback.PlaybackSnapshot
+import io.github.sumirenokai.vesqen.playback.StrictUsbQuality
 import io.github.sumirenokai.vesqen.playback.TRIAL_SYSTEM_OUTPUT
 import io.github.sumirenokai.vesqen.playback.UnplayableTrackSettings
 import io.github.sumirenokai.vesqen.playback.UsbOutputFailure
@@ -116,6 +120,54 @@ class PlaybackProblemUiTest {
         compose.onNodeWithText(body).assertDoesNotExist()
         compose.runOnIdle { status.value = status.value.copy(generation = 2) }
         compose.onNodeWithText(body).assertDoesNotExist()
+    }
+
+    /** #505 R8: by default an ended trial moves playback to System output, and so does an unreadable license. */
+    @Test fun aFallbackToSystemOutputExplainsAnUnreadableLicenseAndKeepsTheTrialNotice() {
+        val status = mutableStateOf(systemFallback)
+        val unreadable = mutableStateOf(true)
+        showFallback(status, unreadable)
+        val license = context.getString(R.string.premium_activation_local_failure)
+        val trial = context.getString(R.string.usb_quality_trial)
+        // Once in the output status and once in the dialog.
+        compose.onAllNodesWithText(license).assertCountEquals(2)
+        compose.onAllNodesWithText(trial).assertCountEquals(0)
+        compose.onNodeWithText(context.getString(R.string.usb_system_volume_not_restored_title)).assertIsDisplayed()
+        compose.onNodeWithText(context.getString(R.string.close)).performClick()
+        compose.runOnIdle { status.value = status.value.copy(generation = 2) }
+        compose.onAllNodesWithText(license).assertCountEquals(1)
+        // Closing it is no answer to the trial notice, which is remembered for good.
+        compose.runOnIdle { unreadable.value = false }
+        compose.onAllNodesWithText(trial).assertCountEquals(2)
+    }
+
+    @Test fun aBuyerWhoClosedTheTrialNoticeStillLearnsThatTheLicenseIsUnreadable() {
+        context.getSharedPreferences("strict_output_notices", 0).edit().putBoolean("trial_system_output", true).commit()
+        showFallback(mutableStateOf(systemFallback), mutableStateOf(true))
+        compose.onAllNodesWithText(context.getString(R.string.premium_activation_local_failure)).assertCountEquals(2)
+        compose.onNodeWithText(context.getString(R.string.premium_open)).performClick()
+        compose.runOnIdle { assertEquals(listOf("premium"), actions) }
+        compose.onAllNodesWithText(context.getString(R.string.premium_activation_local_failure)).assertCountEquals(1)
+    }
+
+    private val systemFallback = UsbOutputStatus(
+        mode = UsbOutputMode.STRICT_BIT_PERFECT,
+        phase = UsbOutputPhase.SYSTEM,
+        decisionCode = TRIAL_SYSTEM_OUTPUT,
+        generation = 1,
+        playbackQuality = StrictUsbQuality.TRIAL_SYSTEM,
+    )
+
+    private fun showFallback(status: State<UsbOutputStatus>, unreadable: State<Boolean>) = compose.setContent {
+        VesqenTheme(darkTheme = false) {
+            CompositionLocalProvider(LocalLicenseUnavailable provides unreadable.value) {
+                Text(strictUsbOutputBody(status.value))
+                StrictUsbFailureDialog(
+                    status.value, canChangeOutputMode = true, onSetUsbOutputMode = {},
+                    onOpenPremium = { actions += "premium" },
+                )
+            }
+        }
     }
 
     private fun tagCount(tag: String) = compose.onAllNodes(hasTestTag(tag)).fetchSemanticsNodes().size

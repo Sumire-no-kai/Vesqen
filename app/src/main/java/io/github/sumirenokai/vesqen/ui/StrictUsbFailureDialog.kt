@@ -102,6 +102,7 @@ internal fun StrictUsbFailureDialog(
     onAnswerUsbOutputConsent: (UsbOutputStatus, Boolean) -> Unit = { _, _ -> },
 ) {
     var dismissedFailure by rememberSaveable { mutableStateOf<String?>(null) }
+    var licenseNoticeDismissed by rememberSaveable { mutableStateOf(false) }
     // A fresh failed attempt has a new coordinator generation. Telemetry refreshes do not.
     val failureKey = "${status.generation}:${status.observedAtEpochMs}:${status.decisionCode}"
     if (dismissedFailure == failureKey) return
@@ -154,15 +155,25 @@ internal fun StrictUsbFailureDialog(
     if (status.decisionCode == io.github.sumirenokai.vesqen.playback.TRIAL_SYSTEM_OUTPUT) {
         val context = androidx.compose.ui.platform.LocalContext.current
         val preferences = context.getSharedPreferences("strict_output_notices", android.content.Context.MODE_PRIVATE)
-        if (!preferences.getBoolean("trial_system_output", false)) {
+        // Most buyers closed the trial notice for good before buying, so the license notice has its own state.
+        val licenseUnavailable = LocalLicenseUnavailable.current
+        val dismissed = if (licenseUnavailable) licenseNoticeDismissed else preferences.getBoolean("trial_system_output", false)
+        if (!dismissed) {
             val acknowledge = {
-                preferences.edit().putBoolean("trial_system_output", true).apply()
+                if (licenseUnavailable) licenseNoticeDismissed = true
+                else preferences.edit().putBoolean("trial_system_output", true).apply()
                 dismissedFailure = failureKey
             }
             PaperDialog(
                 onDismissRequest = acknowledge,
-                title = { Text(stringResource(R.string.settings_strict_usb_output)) },
-                text = { Text(stringResource(R.string.usb_quality_trial)) },
+                title = {
+                    Text(stringResource(if (licenseUnavailable) R.string.usb_system_volume_not_restored_title else R.string.settings_strict_usb_output))
+                },
+                text = {
+                    ScrollableDialogBody {
+                        Text(stringResource(if (licenseUnavailable) R.string.premium_activation_local_failure else R.string.usb_quality_trial))
+                    }
+                },
                 confirmButton = {
                     TextButton(onClick = { acknowledge(); onOpenPremium?.invoke() }) {
                         Text(stringResource(if (onOpenPremium == null) R.string.close else R.string.premium_open))
