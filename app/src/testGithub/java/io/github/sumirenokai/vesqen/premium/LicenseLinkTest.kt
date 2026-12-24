@@ -37,4 +37,33 @@ class LicenseLinkTest {
         assertEquals(LicenseState.Active(PurchaseCode.display(TestCode), 4), runtime.state.value)
         assertEquals(old, store.kept)
     }
+
+    /** A buyer whose license cannot be read opens the email's link again; the page keeps it for when it can. */
+    @Test fun aLinkOpenedWhileTheLicenseCannotBeReadWaitsForIt() = runBlocking {
+        val signing = testEcKey()
+        val install = SoftwareInstallation(testEcKey())
+        val kept = KeptLicense(TestCode, testLicense(signing, install.getOrCreatePublicKey()), 4)
+        var readable = false
+        val store = object : LicenseStore {
+            override fun read() = if (readable) kept else throw java.io.IOException("fixture")
+            override fun write(license: KeptLicense) = error("Prefilling must not write")
+        }
+        val runtime = LicenseBook(this, store, install, LicenseVerifier(mapOf(TestKeyId to signing.public)), { _, _, _, _ ->
+            error("Prefilling must stay offline")
+        }, LicenseRevocations(), {}, io = Dispatchers.Unconfined)
+        assertEquals(LicenseState.Unavailable, runtime.state.value)
+        runtime.offerLinkCode(TestCode)
+        assertEquals(PurchaseCode.display(TestCode), runtime.linkInput.value?.code)
+        readable = true
+        runtime.retryLocalRead()
+        assertEquals(LicenseState.Active(PurchaseCode.display(TestCode), 4), runtime.state.value)
+        assertEquals(PurchaseCode.display(TestCode), runtime.linkInput.value?.code)
+    }
+
+    @Test fun aBuildThatCannotRedeemKeepsNoLink() = runBlocking {
+        val runtime = LicenseBook(this, TestLicenseStore(), SoftwareInstallation(), LicenseVerifier(emptyMap()), null,
+            LicenseRevocations(), {}, io = Dispatchers.Unconfined)
+        runtime.offerLinkCode(TestCode)
+        assertNull(runtime.linkInput.value)
+    }
 }

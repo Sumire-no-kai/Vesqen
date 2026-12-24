@@ -121,7 +121,8 @@ internal class LicenseBook(
     }
 
     override fun offerLinkCode(text: String) {
-        if (!canRedeem) return
+        // Kept while the license cannot be read too: the page says why and takes the link once it can.
+        if (redemption == null) return
         val normalized = PurchaseCode.normalize(text) ?: return
         mutableLinkInput.value = LicenseLinkInput(PurchaseCode.display(normalized))
     }
