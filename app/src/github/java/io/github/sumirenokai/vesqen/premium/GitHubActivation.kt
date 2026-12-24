@@ -7,6 +7,7 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileNotFoundException
 import java.io.IOException
+import java.nio.file.Files
 import java.security.PublicKey
 import kotlinx.coroutines.CoroutineScope
 import org.json.JSONObject
@@ -78,7 +79,11 @@ private class AndroidLicenseStore(context: Context) : LicenseStore {
 internal fun AtomicFile.readPrivateBytes(maxBytes: Int): ByteArray? {
     val input = try {
         openRead()
-    } catch (_: FileNotFoundException) {
+    } catch (failure: FileNotFoundException) {
+        // FileInputStream also throws this for denied access. AtomicFile may have a legacy backup.
+        if (!Files.notExists(baseFile.toPath()) || !Files.notExists(File(baseFile.path + ".bak").toPath())) {
+            throw failure
+        }
         return null
     }
     return input.use {

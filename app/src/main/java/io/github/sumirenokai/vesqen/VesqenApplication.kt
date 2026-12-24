@@ -238,7 +238,10 @@ class VesqenApplication : Application() {
     internal val mainActivityVisible: Boolean get() = foreground.visible
     private val foregroundHook = object : ActivityLifecycleCallbacks {
         override fun onActivityStarted(activity: Activity) {
-            if (activity is MainActivity) foreground.activityStarted()
+            if (activity is MainActivity) {
+                foreground.activityStarted()
+                licenseAccess?.retryLocalRead()
+            }
         }
         override fun onActivityStopped(activity: Activity) {
             if (activity is MainActivity) foreground.activityStopped()

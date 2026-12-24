@@ -38,7 +38,7 @@ internal class LicenseBook(
     override val linkInput = mutableLinkInput.asStateFlow()
     override val state = mutableState.asStateFlow()
     override val lastResult = mutableResult.asStateFlow()
-    override val canRedeem = redemption != null
+    override val canRedeem get() = redemption != null && state.value != LicenseState.Unavailable
     override val redeeming = mutableRedeeming.asStateFlow()
 
     private val initialization = scope.launch(io) {
@@ -52,31 +52,48 @@ internal class LicenseBook(
             // A damaged saved list is ignored; the next update check downloads a fresh one.
             null
         }
+        restoreLocalLicense()
+    }
+
+    private fun restoreLocalLicense() {
         val restored = try {
             stateOf(store.read())
         } catch (_: IOException) {
-            LicenseState.None
+            LicenseState.Unavailable
         } catch (_: GeneralSecurityException) {
-            LicenseState.OtherInstallation
-        } catch (_: ProviderException) {
-            LicenseState.OtherInstallation
+            LicenseState.Unavailable
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: RuntimeException) {
-            // Keystore and storage implementations can throw undeclared runtime exceptions.
-            // Settling here keeps startup from crashing and the state from staying Checking (#505 N2).
-            LicenseState.None
+            // Provider and storage implementations may throw undeclared runtime exceptions.
+            LicenseState.Unavailable
         }
+        if (restored == LicenseState.Unavailable) mutableResult.value = LicenseResult.LOCAL_FAILURE
+        else mutableResult.compareAndSet(LicenseResult.LOCAL_FAILURE, null)
         setState(restored)
     }
 
+    override fun retryLocalRead() {
+        if (state.value != LicenseState.Unavailable) return
+        scope.launch(io) {
+            initialization.join()
+            mutex.withLock {
+                if (state.value == LicenseState.Unavailable) restoreLocalLicense()
+            }
+        }
+    }
+
     override fun refreshRevocations() {
-        val fetch = fetchRevocations ?: return
-        val destination = revocationStore ?: return
         if (!revocationsInFlight.compareAndSet(false, true)) return
         scope.launch(io) {
             try {
                 initialization.join()
+                mutex.withLock {
+                    if (state.value == LicenseState.Unavailable) restoreLocalLicense()
+                    if (state.value == LicenseState.Unavailable) return@launch
+                }
+                val fetch = fetchRevocations ?: return@launch
+                val destination = revocationStore ?: return@launch
                 if (!mutex.withLock { store.read() != null }) return@launch
                 val response = fetch() ?: return@launch
                 val signed = verifier.verifyRevocations(response) ?: return@launch
@@ -121,7 +138,9 @@ internal class LicenseBook(
             try {
                 initialization.join()
                 // A refresh must not revoke the license between saving it and publishing success.
-                mutex.withLock { mutableResult.value = redeemAndKeep(client, text) }
+                mutex.withLock {
+                    mutableResult.value = if (canRedeem) redeemAndKeep(client, text) else LicenseResult.LOCAL_FAILURE
+                }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: RuntimeException) {
@@ -136,7 +155,11 @@ internal class LicenseBook(
     private fun redeemAndKeep(client: LicenseRedemption, text: String): LicenseResult {
         val code = PurchaseCode.normalize(text) ?: return LicenseResult.MALFORMED
         val reply = try {
-            val spki = key.getOrCreatePublicKey()
+            val spki = if (state.value is LicenseState.Active) {
+                key.existingPublicKey() ?: return LicenseResult.LOCAL_FAILURE
+            } else {
+                key.getOrCreatePublicKey()
+            }
             if (LicenseCrypto.publicKey(spki) == null) return LicenseResult.LOCAL_FAILURE
             val publicKey = Base64.getEncoder().encodeToString(spki)
             val first = send(client, code, publicKey, clock())
