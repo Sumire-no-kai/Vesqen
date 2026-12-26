@@ -1134,7 +1134,7 @@
     <string name="premium_step_confirm">Vesqen が開いたら、「確認してロック解除」をタップします。ロック解除にはインターネット接続が必要です。</string>
     <string name="premium_steps_note">支払い完了ページが表示されなかった場合は、購入確認メールのリンクまたは予備のアクティベーションコードでロック解除できます。下の「購入を復元」をご覧ください。</string>
     <string name="premium_help_title">購入と有効化のヘルプ</string>
-    <string name="premium_help_body">コードの紛失や他人による使用、有効化回数の上限、返金については、Vesqen ウェブサイトのフォームからお問い合わせください</string>
+    <string name="premium_help_body">コードの紛失や他人による使用、有効化回数の上限、返金は Vesqen ウェブサイトで受け付けます</string>
     <string name="premium_restore_title">購入を復元</string>
     <string name="premium_restore_body">このスマートフォンで購入確認メールを開き、「Vesqen でロック解除」をタップしてください。リンクを開けない場合は、メールに記載の予備のアクティベーションコードを入力してください。</string>
     <string name="premium_restore_enter">アクティベーションコードを入力</string>
