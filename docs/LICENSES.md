@@ -69,7 +69,7 @@ Worker 以 Stripe 的每笔付款为准，在 D1 里记一条购买记录。激�
 
 ## 激活次数
 
-- 每笔购买在任意 365 天内最多激活 5 次。2026-12-18 曾改为 3 次，同日第二轮复查后所有者改回 5 次：重装、清除数据、刷机和换手机都要算一次（Vesqen 不读硬件标识，认不出同一台手机），3 次太容易用完。已激活的安装再次兑换不算，已经激活的安装也不受次数影响。
+- 每笔购买在任意 365 天内最多激活 3 次（所有者 2026-12-26 从 5 次收紧，取舍见 MONETIZATION.md 的“2026-12-26 激活上限改为 3 次”）。重装、清除数据、刷机和换手机都要算一次，因为 Vesqen 不读硬件标识，认不出同一台手机。已激活的安装再次兑换不算，已经激活的安装也不受次数影响。
 - 只有签发成功的许可证计数。未签发的预留占用名额 15 分钟，防止并发超额。同一安装在有效期内重试沿用原编号和预留日期。满 15 分钟后，下一次兑换在一个 D1 事务中清除这笔购买的过期预留，再用一条条件插入语句复查名额并分配新编号。迟到的签名只能写回原编号。每小时也清理一次，避免无人重试的记录积累。保留已签发和已作废的记录，供退款核对和阻止已作废的安装再次兑换。单张许可证作废后释放名额。
 - 购买前在购买页和条款里说明这个限制。平时不显示剩余次数：激活成功时先说明已经解锁，剩余 1 次或 0 次时再补一句提示。次数用完时说明不需要重新购买，发邮件到 vesqen@sumirenokai.com 即可免费恢复，由所有者用管理脚本重置。管理脚本也要能按购买列出激活记录，退款前据此确认是否已经签发过许可证。
 - 不提供“移除设备”。旧安装上的许可证离线后仍然有效，移除也收不回次数。
@@ -98,7 +98,7 @@ Worker 以 Stripe 的每笔付款为准，在 D1 里记一条购买记录。激�
   - 临时故障在每小时的定时任务里有限次重试（例如最多 3 次）。之后保持 `failed`，由所有者人工补发。
 - `GET /v1/activation` 同时返回 `emailStatus`，付款完成页按它显示。
 - 邮件语言按付款页的语言（Checkout Session 的 `locale`，或 `/v1/buy` 带上的页面语言），取不到时用英文。
-- 内容层级：主题是“Vesqen 高级功能购买凭证”。正文先放“在 Vesqen 中解锁”按钮，再请用户保留这封邮件、说明换手机时用同一个按钮恢复；之后是“备用激活码”和手动输入的位置、每 365 天 5 次的说明、请勿分享，最后是“如需帮助，请直接回复此邮件”。
+- 内容层级：主题是“Vesqen 高级功能购买凭证”。正文先放“在 Vesqen 中解锁”按钮，再请用户保留这封邮件、说明换手机时用同一个按钮恢复；之后是“备用激活码”和手动输入的位置、每 365 天 3 次的说明、请勿分享，最后是“如需帮助，请直接回复此邮件”。
 - 发件人显示为 Vesqen（`no-reply@vesqen.sumirenokai.com`），回复地址 vesqen@sumirenokai.com。不开打开追踪和链接点击追踪，激活链接不经任何改写或跳转。
 - Resend 免费额度每天 100 封、每月 3,000 封，与 SkyLink 共用；Vesqen 每天最多 50 封、每月最多 1,500 封。到上限时记为 `skipped`，履约不受影响，付款完成页直接展开激活码。
 - 如果测试环境里 Managed Payments 不给买家邮箱，退路是：官网购买页先请用户填邮箱，Worker 临时保存并生成随机编号，作为 `client_reference_id` 带到 Payment Link，同时用 `prefilled_email` 预填付款页；付款通知按编号找到邮箱发信，发完即删，最晚 24 小时后删除。走这条退路要另改隐私政策，确认需要之前不开发。
@@ -146,7 +146,7 @@ Worker 以 Stripe 的每笔付款为准，在 D1 里记一条购买记录。激�
 | `GET /v1/buy?lang=<lang>` | `302`。任一开关关闭均按停售处理，再按 `CF-IPCountry` 判断地区限制。两者分别跳到 `ACTIVATION_ORIGIN` 下对应语言的 `/pro/?sales=closed` 和 `/pro/?region=unavailable`。其余情况跳到 `STRIPE_PAYMENT_LINK_URL` 并设置 `locale`。 |
 | `POST /v1/stripe/webhook` | 校验 `Stripe-Signature`。接受已付款的 `checkout.session.completed`、`checkout.session.async_payment_succeeded`，以及 `charge.refunded`（全额）、`charge.dispute.created`、`refund.updated` 和 `refund.failed`。处理成功或忽略不适用事件时返回 `200 {"received":true}`。地区退款请求不带金额，使用按 PaymentIntent 固定的幂等键。 |
 | `GET /v1/activation?session=<id>` | 返回 `200 {"code":"XXXX-XXXX-XXXX-XXXX","emailStatus":"skipped"}`。没有记录时从 Stripe 核实订单，走与 Webhook 相同的履约路径。禁止缓存，仅允许 `ACTIVATION_ORIGIN` 跨域读取。 |
-| `POST /v1/licenses/redeem` | 请求为 JSON，包含 `code`、`publicKey`、`requestedAt`、`appVersion` 和 `signature`。成功返回 `200 {"license":"…","remaining":4}`。成功时 `remaining` 按已签发且仍计数的许可证计算。同一安装再次兑换返回原许可证。 |
+| `POST /v1/licenses/redeem` | 请求为 JSON，包含 `code`、`publicKey`、`requestedAt`、`appVersion` 和 `signature`。成功返回 `200 {"license":"…","remaining":2}`。成功时 `remaining` 按已签发且仍计数的许可证计算。同一安装再次兑换返回原许可证。 |
 | `GET /v1/licenses/revocations` | 返回 `200 {"payload":"…","signature":"…","keyId":1}`，每个 Cloudflare 数据中心缓存已签好的响应，最长一小时。 |
 
 购买页语言 `en`、`zh`、`zh-hant` 和 `ja` 的路径前缀依次为空、`/zh`、`/zh-hant` 和 `/ja`，付款页 [locale](https://support.stripe.com/questions/supported-languages-for-stripe-checkout) 依次为 `en`、`zh`、`zh-TW` 和 `ja`。缺失或未知语言使用英语。浏览器打开 `/activate` 时按 `Accept-Language` 选择官网对应语言的 `/activate/`，由浏览器保留原片段。
@@ -177,7 +177,7 @@ Worker 以 Stripe 的每笔付款为准，在 D1 里记一条购买记录。激�
 | 405 / 408 / 413 / 415 | `METHOD_NOT_ALLOWED`，或因请求流超时、超出大小或媒体类型而返回 `INVALID_REQUEST`。 |
 | 409 | `NOT_PAID`。 |
 | 410 | `REVOKED` 购买或许可证已作废，成功页对地区作废返回 `REGION_UNAVAILABLE`。 |
-| 429 | `RATE_LIMITED` 路由限速，或 `ACTIVATION_LIMIT` 过去 365 天已签发的有效许可证达到 5 张，附 `remaining:0`。 |
+| 429 | `RATE_LIMITED` 路由限速，或 `ACTIVATION_LIMIT` 过去 365 天已签发的有效许可证达到 3 张，附 `remaining:0`。 |
 | 503 | `SERVICE_PAUSED` 或 `SERVICE_UNAVAILABLE`。名额因未签发的预留暂时占满时返回 `SERVICE_UNAVAILABLE`。签名失败后可在原预留的 15 分钟有效期内重试，过期后重新检查名额。 |
 
 ### Worker 配置

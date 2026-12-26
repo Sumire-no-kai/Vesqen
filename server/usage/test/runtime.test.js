@@ -33,7 +33,7 @@ test('real local Worker and D1 apply migrations accept reports and roll back quo
   assert.equal((await env.DB.prepare('SELECT COUNT(*) AS n FROM reports').first()).n,0);
 });
 
-test('local D1 never exceeds five concurrent redemptions through the bound signer', {timeout:30000}, async t => {
+test('local D1 never exceeds three concurrent redemptions through the bound signer', {timeout:30000}, async t => {
   const server = createTestHarness({workers:[
     {configPath:'wrangler.jsonc', vars:{ACTIVATION_INGEST:'open'}, secrets:{CODE_KEY:codeKey}},
     {configPath:'../signer/wrangler.jsonc', vars:{LICENSE_KEY_ID:signingEnv.LICENSE_KEY_ID},
@@ -45,14 +45,14 @@ test('local D1 never exceeds five concurrent redemptions through the bound signe
   await worker.applyD1Migrations('DB');
   const env = await worker.getEnv();
   const at = Date.now();
-  // A failed signing attempt from another installation must not block the fifth buyer slot.
+  // A failed signing attempt from another installation must not block the third buyer slot.
   const code = await paidPurchase(env.DB, purchaseId, at - 3600000);
   await env.DB.prepare('INSERT INTO activations(id,purchase_id,public_key_fingerprint,created_at) VALUES(?,?,?,?)')
     .bind('ab'.repeat(12), purchaseId, installation().fingerprint, at - 15 * 60 * 1000).run();
   const response = await Promise.all(Array.from({length:10}, () =>
     worker.fetch('/v1/licenses/redeem', {method:'POST', headers:{'content-type':'application/json'},
       body:JSON.stringify(proof(code, installation(), at))})));
-  assert.equal(response.filter(candidate => candidate.status === 200).length, 5,
+  assert.equal(response.filter(candidate => candidate.status === 200).length, 3,
     JSON.stringify(response.map(candidate => candidate.status)));
   for (const blocked of response.filter(candidate => !candidate.ok)) {
     assert.ok([429, 503].includes(blocked.status));
@@ -63,13 +63,13 @@ test('local D1 never exceeds five concurrent redemptions through the bound signe
   const success = await response.find(candidate => candidate.ok).json();
   const binary = Buffer.from(success.license, 'base64url');
   assert.ok(signatureValid('vesqen.license.v1\n', binary.subarray(0, 61), binary.subarray(61)));
-  assert.equal((await env.DB.prepare('SELECT count(*) AS n FROM activations').first()).n, 5);
+  assert.equal((await env.DB.prepare('SELECT count(*) AS n FROM activations').first()).n, 3);
   await env.DB.prepare('UPDATE activations SET revoked_at=?').bind(at).run();
   const list = await worker.fetch('/v1/licenses/revocations');
   assert.equal(list.status, 200);
   const {payload, signature} = await list.json();
   const raw = Buffer.from(payload, 'base64');
-  assert.equal(JSON.parse(raw).licenses.length, 5);
+  assert.equal(JSON.parse(raw).licenses.length, 3);
   assert.ok(signatureValid('vesqen.revocations.v1\n', raw, Buffer.from(signature, 'base64')));
 
   // A cache hit serves the original signed bytes even after a new revocation in D1.

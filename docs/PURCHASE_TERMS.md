@@ -31,7 +31,7 @@ You can try Pro features free for 7 days before buying. The trial starts when pl
 - The email may be delayed, go to spam or fail to arrive. You can also view and save the activation code on the payment confirmation page. If you cannot open that page and have not received the email, contact vesqen@sumirenokai.com.
 - Activation requires Vesqen to connect to the internet once to exchange the code for a license valid only for this installation. You can then use Pro features offline without periodic internet access.
 - To restore your purchase, tap the activation link in the purchase email on your phone, or select “Restore purchase” under “Pro features” in Vesqen, enter your backup activation code and confirm.
-- Each purchase allows up to 5 activations in any 365-day period. Reactivating after reinstalling the app, clearing app data, flashing the phone or changing phones counts as one activation each time. Only successfully issued licenses count. Retrieving the same license again for the same installation does not count again.
+- Each purchase allows up to 3 activations in any 365-day period. Reactivating after reinstalling the app, clearing app data, flashing the phone or changing phones counts as one activation each time. Only successfully issued licenses count. Retrieving the same license again for the same installation does not count again.
 - Reaching the limit does not affect installations already activated. If you need another activation, email vesqen@sumirenokai.com. We will restore your allowance free of charge. You do not need to buy again.
 
 ## 5. License scope

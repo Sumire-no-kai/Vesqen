@@ -27,7 +27,7 @@ test('redeem signs the specified wire format and returns a stable installation-b
   const response = await redeem(request);
   assert.equal(response.status, 200);
   const first = await response.json();
-  assert.equal(first.remaining, 4);
+  assert.equal(first.remaining, 2);
   assert.match(first.license, /^[A-Za-z0-9_-]+$/);
   assert.equal(response.headers.get('cache-control'), 'no-store');
   const [saved] = licenseRows(env);
@@ -106,7 +106,7 @@ async function assertCapacityResponses(responses, expected) {
   }
 }
 
-test('five concurrent slots are atomic and simultaneous same-install retries use one license', async t => {
+test('three concurrent slots are atomic and simultaneous same-install retries use one license', async t => {
   const {env, code, redeem} = await setup(t);
   const firstProof = proof(code, installation());
   const retries = await Promise.all(Array.from({length:5}, () => redeem(firstProof)));
@@ -114,9 +114,9 @@ test('five concurrent slots are atomic and simultaneous same-install retries use
   const repeated = await Promise.all(retries.map(response => response.json()));
   assert.equal(new Set(repeated.map(value => value.license)).size, 1);
   const competing = await Promise.all(Array.from({length:12}, () => redeem(proof(code, installation()))));
-  assert.equal(competing.filter(response => response.status === 200).length, 4);
-  await assertCapacityResponses(competing, 8);
-  assert.equal(licenseRows(env).length, 5);
+  assert.equal(competing.filter(response => response.status === 200).length, 2);
+  await assertCapacityResponses(competing, 10);
+  assert.equal(licenseRows(env).length, 3);
   const original = await (await redeem(firstProof)).json();
   assert.equal(original.remaining, 0);
 
@@ -124,19 +124,19 @@ test('five concurrent slots are atomic and simultaneous same-install retries use
   await env.DB.prepare('UPDATE activations SET revoked_at=? WHERE id=?').bind(now, retiredId).run();
   assert.equal((await redeem(firstProof)).status, 410);
   const active = licenseRows(env).filter(row => row.revoked_at === null);
-  assert.equal(active.length, 4);
+  assert.equal(active.length, 2);
   const replacements = await Promise.all(Array.from({length:6}, () => redeem(proof(code, installation()))));
   assert.equal(replacements.filter(response => response.status === 200).length, 1);
   await assertCapacityResponses(replacements, 5);
   assert.equal((await replacements.find(response => response.ok).json()).remaining, 0);
-  assert.equal(licenseRows(env).length, 6);
+  assert.equal(licenseRows(env).length, 4);
 });
 
 test('the rolling window includes its boundary and honors administrative resets', async t => {
   const {env, code, redeem} = await setup(t);
   const at = now - 365 * DAY;
   let index = 0;
-  for (const date of [at - 1, at, now - DAY, now - DAY, now - DAY, now - DAY]) {
+  for (const date of [at - 1, at, now - DAY, now - DAY]) {
     const hex = (++index).toString(16);
     await env.DB.prepare("INSERT INTO activations(id,purchase_id,public_key_fingerprint,created_at,signed_license) VALUES(?,?,?,?,'issued')")
       .bind(hex.repeat(24), purchaseId, hex.repeat(64), date).run();
@@ -145,8 +145,8 @@ test('the rolling window includes its boundary and honors administrative resets'
   await env.DB.prepare('UPDATE purchases SET activation_count_from=? WHERE id=?').bind(now - 1, purchaseId).run();
   const accepted = await redeem(proof(code, installation()));
   assert.equal(accepted.status, 200);
-  assert.equal((await accepted.json()).remaining, 4);
-  assert.equal(licenseRows(env).length, 7);
+  assert.equal((await accepted.json()).remaining, 2);
+  assert.equal(licenseRows(env).length, 5);
 });
 
 const hold = 15 * 60 * 1000;
@@ -165,7 +165,7 @@ test('a failed signature keeps its reservation for a retry within fifteen minute
   const at = now + hold - 1;
   const retry = await redeem(proof(code, install, at), at);
   assert.equal(retry.status, 200);
-  assert.equal((await retry.json()).remaining, 4);
+  assert.equal((await retry.json()).remaining, 2);
   assert.equal(licenseRows(env).length, 1);
   assert.equal(licenseRows(env)[0].id, pending.id);
   assert.equal(licenseRows(env)[0].created_at, now);
@@ -177,8 +177,8 @@ test('unsigned holds constrain concurrent installs but do not reduce the issued 
   const original = installation();
   assert.equal((await redeem(proof(code, original))).status, 503);
   env.SIGNER.fetch = signInternally;
-  for (let i = 1; i <= 4; i++)
-    assert.equal((await (await redeem(proof(code, installation()))).json()).remaining, 5 - i);
+  for (let i = 1; i <= 2; i++)
+    assert.equal((await (await redeem(proof(code, installation()))).json()).remaining, 3 - i);
 
   const before = now + hold - 1;
   const temporary = await redeem(proof(code, installation(), before), before);
@@ -191,12 +191,12 @@ test('unsigned holds constrain concurrent installs but do not reduce the issued 
   const denied = await redeem(proof(code, original, at), at);
   assert.equal(denied.status, 429);
   assert.deepEqual(await denied.json(), {error:'ACTIVATION_LIMIT', remaining:0});
-  assert.equal(licenseRows(env).filter(row => row.signed_license).length, 5);
+  assert.equal(licenseRows(env).filter(row => row.signed_license).length, 3);
 });
 
 test('concurrent retries reclaim one expired reservation and a late signature cannot overwrite it', async t => {
   const {env, code, redeem} = await setup(t);
-  for (let i = 0; i < 4; i++) assert.equal((await redeem(proof(code, installation()))).status, 200);
+  for (let i = 0; i < 2; i++) assert.equal((await redeem(proof(code, installation()))).status, 200);
   const install = installation();
   const at = now + hold + 1;
   let fresh;
@@ -212,13 +212,13 @@ test('concurrent retries reclaim one expired reservation and a late signature ca
   const late = await redeem(proof(code, install));
   assert.equal(late.status, 200);
   assert.deepEqual(await late.json(), fresh);
-  assert.equal(licenseRows(env).length, 5);
+  assert.equal(licenseRows(env).length, 3);
   assert.equal(licenseRows(env).find(row => row.public_key_fingerprint === install.fingerprint).created_at, at);
 });
 
-test('a delayed signer cannot issue a sixth license after another install claims the expired slot', async t => {
+test('a delayed signer cannot issue a fourth license after another install claims the expired slot', async t => {
   const {env, code, redeem} = await setup(t);
-  for (let i = 0; i < 4; i++) assert.equal((await redeem(proof(code, installation()))).status, 200);
+  for (let i = 0; i < 2; i++) assert.equal((await redeem(proof(code, installation()))).status, 200);
   const at = now + hold;
   let replacement;
   env.SIGNER.fetch = async (...args) => {
@@ -229,7 +229,7 @@ test('a delayed signer cannot issue a sixth license after another install claims
   const late = await redeem(proof(code, installation()));
   assert.equal(replacement.status, 200);
   assert.equal(late.status, 429);
-  assert.equal(licenseRows(env).filter(row => row.signed_license).length, 5);
+  assert.equal(licenseRows(env).filter(row => row.signed_license).length, 3);
 });
 
 test('scheduled cleanup only deletes expired unsigned unrevoked reservations', async t => {

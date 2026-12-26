@@ -137,7 +137,7 @@ are closed.
 ### Redemption and revocations
 
 `POST /v1/licenses/redeem` verifies an installation's P-256 proof before reserving
-one of five activations per purchase in a rolling 365-day window. An installation
+one of three activations per purchase in a rolling 365-day window. An installation
 retry recovers its stored license or completes an interrupted signature within
 15 minutes. Expired unsigned reservations are reclaimed atomically on redemption
 and pruned hourly. Only signed licenses count toward the reported usage. Revoking
