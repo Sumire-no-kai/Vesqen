@@ -848,10 +848,14 @@ class UsbOutputCoordinatorTest {
     fun `entering strict mode resets processing to neutral`() {
         connectDacWithMixer()
         start()
-        loadTrack()
+        // The capability check needs a source, but no running renderer. A prepared sink can
+        // report the old skip-silence setting asynchronously after the coordinator resets it.
+        player.setMediaItem(mediaItem())
+        idle()
         player.volume = 0.5f
         player.playbackParameters = PlaybackParameters(1.5f)
         player.skipSilenceEnabled = true
+        assertTrue(player.skipSilenceEnabled)
 
         requestStrict()
 
