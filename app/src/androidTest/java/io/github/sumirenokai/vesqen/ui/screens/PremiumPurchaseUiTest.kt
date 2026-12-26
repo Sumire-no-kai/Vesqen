@@ -1,11 +1,14 @@
 package io.github.sumirenokai.vesqen.ui.screens
 
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHasClickAction
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
@@ -196,6 +199,107 @@ class PremiumPurchaseUiTest {
         compose.runOnIdle { assertEquals(listOf(First, Second), licenses.requests) }
     }
 
+    @Test fun linkSuccessAfterRecreation() = recreateDuringReplacement(fromLink = true, success = true)
+
+    @Test fun linkFailureAfterRecreation() = recreateDuringReplacement(fromLink = true, success = false)
+
+    @Test fun manualSuccessAfterRecreation() = recreateDuringReplacement(fromLink = false, success = true)
+
+    @Test fun manualFailureAfterRecreation() = recreateDuringReplacement(fromLink = false, success = false)
+
+    @Test fun linkArrivesDuringManualSuccess() =
+        recreateDuringReplacement(fromLink = false, success = true, lateLink = true)
+
+    @Test fun linkArrivesDuringManualFailure() =
+        recreateDuringReplacement(fromLink = false, success = false, lateLink = true)
+
+    /** Restore purchase sends the listener to the email; its link returns to a page still scrolled down here. */
+    @Test fun aLinkIsInViewOnAPageScrolledDown() {
+        val licenses = Licenses()
+        show(licenses)
+        scrollTo("restore.enter").performClick()
+        scrollTo("activation.input").performTextInput("CDEF")
+        compose.runOnIdle { licenses.offerLinkCode(First) }
+        compose.onNodeWithTag("vesqen.premium.confirm.unlock").assertIsDisplayed()
+        // What was typed is still there below the card.
+        scrollTo("activation.input").assertTextContains("CDEF")
+    }
+
+    private fun recreateDuringReplacement(fromLink: Boolean, success: Boolean, lateLink: Boolean = false) {
+        val original = LicenseState.Active("CDEFG-HJKLM", 2)
+        val licenses = Licenses(state = original)
+        val content = purchaseContent(licenses)
+        compose.setContent(content)
+        if (!lateLink) compose.runOnIdle { licenses.offerLinkCode(if (fromLink) First else Second) }
+        val group = if (fromLink) "confirm" else "manage"
+        if (fromLink) {
+            scrollTo("confirm.unlock").performClick()
+        } else {
+            scrollTo("manage.replace").performClick()
+            scrollTo("activation.input").performTextInput(First)
+            scrollTo("activation.activate").performClick()
+        }
+        assertFeedback(group, "status", R.string.premium_activation_in_progress)
+        if (lateLink) compose.runOnIdle { licenses.offerLinkCode(Second) }
+        recreate(content)
+        assertFeedback(group, "status", R.string.premium_activation_in_progress)
+        scrollTo(if (fromLink) "confirm.unlock" else "activation.activate").assertIsNotEnabled()
+        compose.runOnIdle {
+            assertEquals(listOf(First), licenses.requests)
+            if (success) licenses.state.value = LicenseState.Active(First, 1)
+            licenses.finish(if (success) LicenseResult.ACTIVATED else LicenseResult.NETWORK)
+        }
+        if (success) {
+            scrollTo("unlocked").assertTextContains(string(R.string.premium_unlocked_one_left))
+            val inManage = hasAnyAncestor(hasTestTag("vesqen.premium.manage"))
+            compose.onNode(hasTestTag("vesqen.premium.unlocked") and (if (fromLink) !inManage else inManage))
+                .assertExists()
+        } else {
+            assertFeedback(group, "error", R.string.premium_activation_network)
+            scrollTo("manage.code").performClick()
+            scrollTo("activation.code").assertTextEquals(original.code)
+        }
+        if (!fromLink) scrollTo("confirm.unlock").assertIsEnabled()
+        compose.runOnIdle {
+            assertEquals(if (success) LicenseState.Active(First, 1) else original, licenses.state.value)
+            assertEquals(listOf(First), licenses.requests)
+            assertEquals(1, licenses.attempts)
+        }
+    }
+
+    @Test fun aSecondLinkDuringRecreationStillNeedsConfirmation() {
+        val licenses = Licenses()
+        val content = purchaseContent(licenses)
+        compose.setContent(content)
+        compose.runOnIdle { licenses.offerLinkCode(First) }
+        scrollTo("confirm.unlock").performClick()
+        compose.runOnIdle { licenses.offerLinkCode(Second) }
+        recreate(content)
+        assertFeedback("confirm", "status", R.string.premium_activation_in_progress)
+        compose.runOnIdle {
+            licenses.state.value = LicenseState.Active(First, 1)
+            licenses.finish(LicenseResult.ACTIVATED)
+        }
+        val next = scrollTo("confirm.unlock").assertIsEnabled()
+        compose.runOnIdle {
+            assertEquals(listOf(First), licenses.requests)
+            assertEquals(1, licenses.attempts)
+        }
+        next.performClick()
+        compose.runOnIdle { assertEquals(listOf(First, Second), licenses.requests) }
+    }
+
+    private fun assertFeedback(group: String, tag: String, message: Int) {
+        scrollTo("activation.$tag")
+        compose.onNode(hasTestTag("vesqen.premium.activation.$tag") and hasAnyAncestor(hasTestTag("vesqen.premium.$group")))
+            .assertTextEquals(string(message))
+    }
+
+    private fun recreate(content: @Composable () -> Unit) {
+        compose.activityRule.scenario.recreate()
+        compose.activityRule.scenario.onActivity { it.setContent(content = content) }
+    }
+
     private fun enter(code: String) {
         scrollTo("restore.enter").performClick()
         scrollTo("activation.input").performTextInput(code)
@@ -207,9 +311,11 @@ class PremiumPurchaseUiTest {
         compose.onNodeWithTag(it)
     }
 
-    private fun show(licenses: Licenses) {
+    private fun show(licenses: Licenses) = compose.setContent(purchaseContent(licenses))
+
+    private fun purchaseContent(licenses: Licenses): @Composable () -> Unit {
         val access = accessWith(licenses)
-        compose.setContent {
+        return {
             VesqenTheme(darkTheme = false) {
                 Box(Modifier.size(360.dp, 640.dp)) { PremiumScreen(access, onBack = {}, licenseAccess = licenses) }
             }
@@ -228,10 +334,13 @@ class PremiumPurchaseUiTest {
         override val linkInput = MutableStateFlow<LicenseLinkInput?>(null)
         override val redeeming = MutableStateFlow(false)
         val requests = mutableListOf<String>()
+        var attempts = 0
+            private set
 
         override fun offerLinkCode(text: String) { linkInput.value = LicenseLinkInput(text) }
         override fun clearLinkInput(input: LicenseLinkInput) { linkInput.compareAndSet(input, null) }
         override fun redeem(text: String) {
+            attempts++
             if (!redeeming.compareAndSet(expect = false, update = true)) return
             requests += text
             lastResult.value = null
