@@ -46,6 +46,7 @@ import io.github.sumirenokai.vesqen.library.AudioTrack as LibraryTrack
 import io.github.sumirenokai.vesqen.playback.DirectUsbReleaseResult.CLEANUP_FAILED
 import io.github.sumirenokai.vesqen.playback.DirectUsbReleaseResult.RELEASED
 import io.github.sumirenokai.vesqen.playback.DirectUsbReleaseResult.VOLUME_RESTORE_FAILED
+import io.github.sumirenokai.vesqen.premium.LicenseState
 import io.github.sumirenokai.vesqen.telemetry.TelemetryMediaItemExtras
 import io.github.sumirenokai.vesqen.usb.plan.StreamingPlan
 import io.github.sumirenokai.vesqen.usb.session.CleanupRecord
@@ -57,6 +58,10 @@ import io.github.sumirenokai.vesqen.usb.engine.UsbStream
 import io.github.sumirenokai.vesqen.usb.engine.UsbStreamEngine
 import io.github.sumirenokai.vesqen.usb.session.UsbStreamFactory
 import io.github.sumirenokai.vesqen.usb.plan.UsbBusSpeed
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import java.io.File
 import java.io.IOException
 import java.lang.reflect.InvocationTargetException
@@ -954,6 +959,223 @@ class UsbOutputCoordinatorTest {
 
         assertFailed(UsbOutputFailure.SOURCE_FORMAT_UNSUPPORTED, "strict_usb.source_format_unsupported")
         assertTrue(mixer.calls.isEmpty())
+    }
+
+    private fun playOnExpiredTrial(rendererBoundary: Boolean = false, withDac: Boolean = true) {
+        if (withDac) connect(dac)
+        strictAllowed = false
+        start(direct = if (withDac) direct else null, rendererChecksDirectBoundaries = rendererBoundary)
+        player.setMediaItems(listOf(mediaItem(mediaId = "first"), mediaItem(mediaId = "second")))
+        player.prepare()
+        player.play()
+        idle()
+        requestStrict()
+        assertStatus(UsbOutputPhase.SYSTEM, TRIAL_SYSTEM_OUTPUT)
+        assertTrue(player.playWhenReady)
+        playerCalls.clear()
+        direct.calls.clear()
+    }
+
+    private fun unlock() {
+        strictAllowed = true
+        coordinator.onLicenseRestored()
+        idle()
+    }
+
+    private fun assertFinishingOnSystem() {
+        assertStatus(UsbOutputPhase.SYSTEM, SYSTEM_AUDIO_ROUTE)
+        assertEquals(UsbOutputMode.STRICT_BIT_PERFECT, status().mode)
+        assertNull(status().playbackQuality)
+        assertTrue(realPlayer.playWhenReady)
+        assertEquals(emptyList<String>(), playerCalls)
+        assertEquals(emptyList<String>(), direct.calls)
+    }
+
+    @Test
+    fun `unlock keeps this track on system and takes the DAC on the next track`() {
+        playOnExpiredTrial()
+        unlock()
+        assertFinishingOnSystem()
+        player.seekToNextMediaItem()
+        idle()
+        notifyDeliveredOutput()
+        idle()
+        assertStatus(UsbOutputPhase.ACTIVE, "direct_usb.active")
+
+        strictAllowed = false
+        idle()
+        assertEquals(UsbOutputPhase.ACTIVE, status().phase)
+        player.seekToPreviousMediaItem()
+        idle()
+        assertStatus(UsbOutputPhase.SYSTEM, TRIAL_SYSTEM_OUTPUT)
+        assertTrue(player.playWhenReady)
+    }
+
+    @Test
+    fun `unlock uses the natural transition when the renderer has no direct session`() {
+        playOnExpiredTrial(rendererBoundary = true)
+        unlock()
+        assertFinishingOnSystem()
+        naturalChangeToNext()
+        idle()
+        notifyDeliveredOutput()
+        idle()
+        assertStatus(UsbOutputPhase.ACTIVE, "direct_usb.active")
+    }
+
+    @Test
+    fun `unlock during a call waits until the listener plays again`() {
+        playOnExpiredTrial(rendererBoundary = true)
+        coordinator.onCommunicationChanged(true)
+        unlock()
+        assertFinishingOnSystem()
+        player.pause()
+        coordinator.onCommunicationChanged(false)
+        idle()
+        assertFalse(player.playWhenReady)
+        assertTrue(direct.calls.isEmpty())
+        player.play()
+        idle()
+        notifyDeliveredOutput()
+        idle()
+        assertStatus(UsbOutputPhase.ACTIVE, "direct_usb.active")
+    }
+
+    @Test
+    fun `unlock without a DAC leaves playback alone until the next attempt`() {
+        playOnExpiredTrial(withDac = false)
+        val before = published.size
+        unlock()
+        assertFinishingOnSystem()
+        assertFalse(published.drop(before).any { it.failure != null })
+        player.seekToNextMediaItem()
+        idle()
+        assertFailed(UsbOutputFailure.NO_USB_AUDIO_DEVICE, "strict_usb.no_usb_audio_device",
+            UsbOutputFailureOrigin.TRACK_TRANSITION)
+        assertFalse(player.playWhenReady)
+    }
+
+    @Test
+    fun `unlock respects an explicit switch to system output`() {
+        playOnExpiredTrial()
+        coordinator.requestMode(UsbOutputMode.SYSTEM)
+        idle()
+        direct.calls.clear()
+        unlock()
+        player.seekToNextMediaItem()
+        idle()
+        assertStatus(UsbOutputPhase.SYSTEM, SYSTEM_AUDIO_ROUTE)
+        assertEquals(UsbOutputMode.SYSTEM, status().mode)
+        assertTrue(direct.calls.isEmpty())
+    }
+
+    @Test
+    fun `unlock clears a trial stop without resuming until Play configures the official mixer`() {
+        startWaitingForLicense(pauseOnMismatch = true)
+        player.play()
+        coordinator.onLicenseRestored()
+        idle()
+        assertFailed(UsbOutputFailure.TRIAL_ENDED, "strict_usb.trial_ended")
+        unlock()
+        assertStatus(UsbOutputPhase.SYSTEM, SYSTEM_AUDIO_ROUTE)
+        assertFalse(realPlayer.playWhenReady)
+        assertTrue(mixer.calls.isEmpty())
+        player.play()
+        idle()
+        strictOutput()
+        idle()
+        assertTrue(realPlayer.playWhenReady)
+    }
+
+    @Test
+    fun `unlock during DAC return lets the switch finish without taking it back immediately`() {
+        reachDirectActive(listOf(mediaItem(mediaId = "first"), mediaItem(mediaId = "second")))
+        direct.deferTakeover = true
+        strictAllowed = false
+        player.seekToNextMediaItem()
+        idle()
+        val released = checkNotNull(direct.pendingRelease)
+        unlock()
+        assertStatus(UsbOutputPhase.APPLYING, "direct_usb.returning_to_system")
+        assertEquals(listOf("release"), direct.calls)
+        direct.deferTakeover = false
+        released(RELEASED)
+        idle()
+        assertStatus(UsbOutputPhase.SYSTEM, SYSTEM_AUDIO_ROUTE)
+        assertTrue(player.playWhenReady)
+        assertEquals(listOf("release"), direct.calls)
+        player.pause()
+        player.play()
+        idle()
+        notifyDeliveredOutput()
+        idle()
+        assertStatus(UsbOutputPhase.ACTIVE, "direct_usb.active")
+    }
+
+    @Test
+    fun `unlock after an unavailable startup license restores the official mixer on Play`() {
+        startWaitingForLicense()
+        val license = MutableStateFlow<LicenseState>(LicenseState.Checking)
+        val observer = CoroutineScope(Dispatchers.Main.immediate).launch {
+            observePlaybackLicense(license, coordinator, PlaybackInterruptions())
+        }
+        try {
+            player.play()
+            license.value = LicenseState.Unavailable
+            idle()
+            assertStatus(UsbOutputPhase.SYSTEM, TRIAL_SYSTEM_OUTPUT)
+            playerCalls.clear()
+            strictAllowed = true
+            license.value = LicenseState.Active("saved", 1)
+            idle()
+            assertFinishingOnSystem()
+            assertTrue(mixer.calls.isEmpty())
+            player.pause()
+            player.play()
+            idle()
+            strictOutput()
+            idle()
+            assertTrue(realPlayer.playWhenReady)
+        } finally {
+            observer.cancel()
+        }
+    }
+
+    @Test
+    fun `redemption unlock clears only a pending trial interruption`() {
+        startWaitingForLicense(pauseOnMismatch = true)
+        val interruptions = PlaybackInterruptions()
+        repository.addListener { interruptions.strictPaused(it, player.currentMediaItem) }
+        val license = MutableStateFlow<LicenseState>(LicenseState.Checking)
+        val observer = CoroutineScope(Dispatchers.Main.immediate).launch {
+            observePlaybackLicense(license, coordinator, interruptions)
+        }
+        try {
+            player.play()
+            license.value = LicenseState.None
+            idle()
+            assertEquals(UsbOutputFailure.TRIAL_ENDED, interruptions.current.value?.strictOutput?.failure)
+            strictAllowed = true
+            license.value = LicenseState.Active("redeemed", 2)
+            idle()
+            assertNull(interruptions.current.value)
+            assertStatus(UsbOutputPhase.SYSTEM, SYSTEM_AUDIO_ROUTE)
+            assertFalse(player.playWhenReady)
+
+            player.play()
+            idle()
+            strictOutput()
+            idle()
+            assertTrue(realPlayer.playWhenReady)
+            val failure = status().copy(phase = UsbOutputPhase.FAILED, failure = UsbOutputFailure.PLATFORM_ERROR,
+                failureOrigin = UsbOutputFailureOrigin.USER_PLAYBACK)
+            interruptions.strictPaused(failure, player.currentMediaItem)
+            license.value = LicenseState.Active("replacement", 1)
+            idle()
+            assertEquals(failure, interruptions.current.value?.strictOutput)
+        } finally {
+            observer.cancel()
+        }
     }
 
     @Test
