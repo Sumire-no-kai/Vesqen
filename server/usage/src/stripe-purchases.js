@@ -2,7 +2,7 @@ import {readBoundedText} from './validation.js';
 import {salesUnavailable} from './sales-regions.js';
 
 export const SESSION_ID = /^cs_(?:test|live)_[A-Za-z0-9]{10,200}$/;
-const PAYMENT_INTENT = /^pi_[A-Za-z0-9]{10,200}$/;
+export const PAYMENT_INTENT = /^pi_[A-Za-z0-9]{10,200}$/;
 const PAYMENT_LINK = /^plink_[A-Za-z0-9_]+$/;
 
 export function stripeId(value) {

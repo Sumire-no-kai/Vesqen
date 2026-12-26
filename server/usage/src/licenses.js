@@ -5,9 +5,9 @@ import {base64, base64url, DAY, LICENSE_VERSION, MAX_REVOCATIONS_BYTES, SIGNED_L
 
 const REDEEM_PATH = '/v1/licenses/redeem';
 const REVOCATIONS_PATH = '/v1/licenses/revocations';
-const MAX_ACTIVATIONS = 3;
-const WINDOW_MS = 365 * DAY;
-const RESERVATION_MS = 15 * 60 * 1000;
+export const MAX_ACTIVATIONS = 3;
+export const WINDOW_MS = 365 * DAY;
+export const RESERVATION_MS = 15 * 60 * 1000;
 const SKEW_MS = 10 * 60 * 1000;
 const encoder = new TextEncoder();
 const SERVICE_UNAVAILABLE = {error:'SERVICE_UNAVAILABLE'};

@@ -38,6 +38,9 @@
     // Pause new checkouts independently of fulfillment and existing installations.
     "SALES_OPEN": "closed",
     "ACTIVATION_INGEST": "closed",
+    // RESEND_API_KEY is a Worker secret. Leave it unset until the sender domain is ready.
+    "CODE_MAIL_FROM": "Vesqen <no-reply@vesqen.sumirenokai.com>",
+    "CODE_MAIL_REPLY_TO": "vesqen@sumirenokai.com",
     "ACTIVATION_ORIGIN": "https://vesqen.sumirenokai.com",
     "STRIPE_MODE": "live",
     "STRIPE_PAYMENT_LINK": "",

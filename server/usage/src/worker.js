@@ -2,6 +2,7 @@ import {InvalidRequest, readJsonRequest, validatePing} from './validation.js';
 import {validateReport} from './report-schema.js';
 import {updateManifests} from './updates.js';
 import {snapshotDownloads} from './downloads.js';
+import {retryEmails} from './purchase-email.js';
 import {handleActivation, isActivationPath} from './activation.js';
 import {handleLicenses, isLicensePath, pruneReservations} from './licenses.js';
 import {handleAppLink, isAppLinkPath} from './app-links.js';
@@ -73,12 +74,12 @@ async function incrementUsage(env, ping, day) {
   ]);
 }
 
-export async function handle(request, env, now = Date.now(), fetcher = fetch) {
+export async function handle(request, env, now = Date.now(), fetcher = fetch, ctx) {
   try {
     const url = new URL(request.url);
     if (isAppLinkPath(url.pathname)) return handleAppLink(request, url);
     if (isLicensePath(url.pathname)) return await handleLicenses(request, env, now, url);
-    if (isActivationPath(url.pathname)) return await handleActivation(request, env, now, fetcher);
+    if (isActivationPath(url.pathname)) return await handleActivation(request, env, now, fetcher, ctx);
     if (!['/v1/usage','/v1/reports'].includes(url.pathname)) return response(404,{error:'NOT_FOUND'});
     if (request.method !== 'POST') return response(405,{error:'METHOD_NOT_ALLOWED'});
     if (url.search || url.hash) return response(400,{error:'INVALID_REQUEST'});
@@ -121,12 +122,12 @@ export async function handle(request, env, now = Date.now(), fetcher = fetch) {
 }
 
 export default {
-  fetch(request, env) { return handle(request, env); },
+  fetch(request, env, ctx) { return handle(request, env, Date.now(), fetch, ctx); },
   async scheduled(_event, env) {
     const now = Date.now();
-    const results = await Promise.allSettled([prune(env, now), snapshotDownloads(env, now)]);
+    const results = await Promise.allSettled([prune(env, now), snapshotDownloads(env, now), retryEmails(env)]);
     const failures = results.filter(result => result.status === 'rejected').map(result => result.reason);
     if (failures.length === 1) throw failures[0];
-    if (failures.length > 1) throw new AggregateError(failures, 'Scheduled cleanup and download snapshot failed');
+    if (failures.length > 1) throw new AggregateError(failures, 'Multiple scheduled jobs failed');
   },
 };
