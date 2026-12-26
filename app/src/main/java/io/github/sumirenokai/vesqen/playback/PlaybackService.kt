@@ -46,8 +46,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.drop
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -61,6 +61,23 @@ import kotlinx.coroutines.withContext
  * the current track and its commands.
  */
 internal const val PLATFORM_QUEUE_LIMIT = 100
+
+@androidx.annotation.OptIn(UnstableApi::class)
+internal suspend fun observePlaybackLicense(
+    license: StateFlow<LicenseState>,
+    output: UsbOutputCoordinator,
+    interruptions: PlaybackInterruptions,
+) {
+    license.collect { state ->
+        if (state == LicenseState.Checking) return@collect
+        output.onLicenseRestored()
+        // A paused trial can still have a separate dialog or notification after the route updates.
+        if (state is LicenseState.Active) {
+            val pending = interruptions.current.value
+            if (pending?.strictOutput?.failure == UsbOutputFailure.TRIAL_ENDED) interruptions.acknowledge(pending.id)
+        }
+    }
+}
 
 @androidx.annotation.OptIn(UnstableApi::class)
 class PlaybackService : MediaSessionService() {
@@ -449,13 +466,10 @@ class PlaybackService : MediaSessionService() {
             }
         }
         telemetry.attachPlayer(player)
-        val pendingLicense = (application as VesqenApplication).licenseAccess?.state?.takeIf {
-            BuildConfig.PREMIUM_ENFORCED && it.value == LicenseState.Checking
-        }
-        outputCoordinator.attachPlayer(player, awaitingLicense = pendingLicense != null)
-        if (pendingLicense != null) serviceScope.launch {
-            pendingLicense.first { it != LicenseState.Checking }
-            outputCoordinator.onLicenseRestored()
+        val license = (application as VesqenApplication).licenseAccess?.state?.takeIf { BuildConfig.PREMIUM_ENFORCED }
+        outputCoordinator.attachPlayer(player, awaitingLicense = license?.value == LicenseState.Checking)
+        if (license != null) serviceScope.launch {
+            observePlaybackLicense(license, outputCoordinator, interruptions)
         }
         playbackStateKeeper = PlaybackStateKeeper(
             player = player,

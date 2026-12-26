@@ -94,7 +94,7 @@ internal class UsbOutputCoordinator(
     private var rebuildingDirectPlayer = false
     private var player: ExoPlayer? = null
     private var awaitingLicense = false
-    private var trialUsingSystemOutput = false
+    private var trialFallback: TrialFallback? = null
     private var reportedQuality: StrictUsbQuality? = null
     private var mode = preferences.getString(MODE_KEY, null)?.let { stored ->
         UsbOutputMode.entries.firstOrNull { it.name == stored }
@@ -142,6 +142,8 @@ internal class UsbOutputCoordinator(
     private val directSources = mutableListOf<DirectSource>()
     private var inspectingGeneration = NO_GENERATION
     private var directAttemptGeneration = NO_GENERATION
+    private enum class TrialFallback { EXPIRED, FINISHING_TRACK }
+
     /** Main decides when Android may play; the renderer reads this together with the selected mode under lock. */
     private enum class Handoff { NONE, RETURNING, RECOVERING, BLOCKED }
     private var handoff = Handoff.NONE
@@ -336,13 +338,42 @@ internal class UsbOutputCoordinator(
         }
     }
 
-    /** The local license read has settled. Recheck access with the player's latest Play or Pause. */
+    /** A saved license settled, or access changed later while this service was still alive. */
     fun onLicenseRestored() {
-        if (!awaitingLicense) return
-        awaitingLicense = false
-        if (closed || recovering || returning || currentMode() != UsbOutputMode.STRICT_BIT_PERFECT) return
-        if (currentStatus().phase != UsbOutputPhase.APPLYING) return
-        scheduleReconfigure(resume = player?.playWhenReady == true, origin = configurationOrigin)
+        if (closed) return
+        if (awaitingLicense) {
+            awaitingLicense = false
+            if (recovering || returning || currentMode() != UsbOutputMode.STRICT_BIT_PERFECT) return
+            if (currentStatus().phase != UsbOutputPhase.APPLYING) return
+            scheduleReconfigure(resume = player?.playWhenReady == true, origin = configurationOrigin)
+            return
+        }
+        val status = currentStatus()
+        val expired = synchronized(lock) { trialFallback == TrialFallback.EXPIRED }
+        if (!expired && status.failure != UsbOutputFailure.TRIAL_ENDED) return
+        if (!strictOutputAllowed()) return
+        // Keep the renderer on Android for the current track, including a pending DAC return.
+        // Only retire the trial explanation here. A new Play or item will run the ordinary checks.
+        if (expired) synchronized(lock) { trialFallback = TrialFallback.FINISHING_TRACK }
+        pauseEndedTrialTrack()
+        if (status.decisionCode == TRIAL_SYSTEM_OUTPUT || status.failure == UsbOutputFailure.TRIAL_ENDED) {
+            publishSystem()
+        }
+    }
+
+    /**
+     * An ended track has nothing left to finish, but Media3 keeps playWhenReady and a replay would
+     * report no new Play. Paused, the listener's next Play runs the strict checks.
+     */
+    private fun pauseEndedTrialTrack() {
+        val finishing = synchronized(lock) { trialFallback == TrialFallback.FINISHING_TRACK }
+        if (finishing && player?.playbackState == Player.STATE_ENDED) player?.pause()
+    }
+
+    private fun finishTrialFallback() {
+        synchronized(lock) {
+            if (trialFallback == TrialFallback.FINISHING_TRACK) trialFallback = null
+        }
     }
 
     private fun saveMode(selected: UsbOutputMode) {
@@ -358,7 +389,7 @@ internal class UsbOutputCoordinator(
         if (closed) return
         val previous = synchronized(lock) {
             val previous = effectiveModeLocked()
-            trialUsingSystemOutput = false
+            trialFallback = null
             // Close the renderer gate before publishing SYSTEM, even for a synchronous mixer return.
             if (requestedMode == UsbOutputMode.SYSTEM && previous != requestedMode && handoff == Handoff.NONE) {
                 handoff = Handoff.BLOCKED
@@ -457,6 +488,7 @@ internal class UsbOutputCoordinator(
             resumeAfterRecovery = false
         }
         if (recovering || returning) return
+        if (mediaItem != null) finishTrialFallback()
         if (returnedAfterPause && player?.playWhenReady != true) {
             publishDirect(UsbOutputPhase.AVAILABLE, "direct_usb.available")
             return
@@ -533,6 +565,8 @@ internal class UsbOutputCoordinator(
             }
             return
         }
+        if (playWhenReady && !returning && !internalResumeInProgress &&
+            reason == Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST) finishTrialFallback()
         if (playWhenReady && !returning && (currentMode() == UsbOutputMode.STRICT_BIT_PERFECT || currentStatus().phase == UsbOutputPhase.FAILED) &&
             recoverBeforePlayback(UsbOutputFailureOrigin.USER_PLAYBACK)) return
         if (playWhenReady && currentMode() == UsbOutputMode.SYSTEM && handoff == Handoff.BLOCKED) {
@@ -697,6 +731,7 @@ internal class UsbOutputCoordinator(
             if (player?.playWhenReady == true) pauseReleaseMonitor?.setPaused(false)
             return
         }
+        pauseEndedTrialTrack()
         retainStoppedDeviceUntilPauseDeadline()
         if (interrupted) cancelInterruptedPlayback()
         suspendActiveOfficialOutput()
@@ -1724,8 +1759,8 @@ internal class UsbOutputCoordinator(
             return
         }
         synchronized(lock) {
-            if (trialUsingSystemOutput) return
-            trialUsingSystemOutput = true
+            if (trialFallback != null) return
+            trialFallback = TrialFallback.EXPIRED
             handoff = Handoff.BLOCKED
             ++configurationGeneration
             queuedReconfigureGeneration = null
@@ -1794,7 +1829,11 @@ internal class UsbOutputCoordinator(
         if (rebuildPlayer != null) {
             rebuildPlayer.stop()
             rebuildPlayer.prepare()
-            if (resume) rebuildPlayer.play()
+            if (resume) {
+                // Resuming the returned track is not a new Play from the listener.
+                internalResumeInProgress = true
+                rebuildPlayer.play()
+            }
         }
     }
 
@@ -2148,7 +2187,7 @@ internal class UsbOutputCoordinator(
             phase = UsbOutputPhase.SYSTEM,
             decisionCode = when {
                 volumeRestoreFailed -> SYSTEM_USB_VOLUME_NOT_RESTORED
-                synchronized(lock) { trialUsingSystemOutput } -> TRIAL_SYSTEM_OUTPUT
+                synchronized(lock) { trialFallback == TrialFallback.EXPIRED } -> TRIAL_SYSTEM_OUTPUT
                 else -> SYSTEM_AUDIO_ROUTE
             },
             deviceName = if (volumeRestoreFailed) synchronized(lock) { directDeviceName } else null,
@@ -2202,7 +2241,7 @@ internal class UsbOutputCoordinator(
     }
 
     private fun effectiveModeLocked(): UsbOutputMode =
-        if (trialUsingSystemOutput) UsbOutputMode.SYSTEM else mode
+        if (trialFallback != null) UsbOutputMode.SYSTEM else mode
 
     private fun currentMode(): UsbOutputMode = synchronized(lock) { effectiveModeLocked() }
 
