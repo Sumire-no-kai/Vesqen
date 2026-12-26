@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="premium_buy_url">https://vesqen.sumirenokai.com/zh/pro/</string>
+    <string name="premium_help_url">https://vesqen.sumirenokai.com/zh/feedback/#purchase</string>
 </resources>

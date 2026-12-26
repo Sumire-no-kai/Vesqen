@@ -51,6 +51,7 @@ import io.github.sumirenokai.vesqen.premium.LicenseResult
 import io.github.sumirenokai.vesqen.premium.LicenseState
 import io.github.sumirenokai.vesqen.premium.PremiumAccess
 import io.github.sumirenokai.vesqen.premium.PremiumState
+import io.github.sumirenokai.vesqen.premium.purchaseHelpUrl
 import io.github.sumirenokai.vesqen.premium.purchasePageUrl
 import io.github.sumirenokai.vesqen.ui.components.PageWidth
 import io.github.sumirenokai.vesqen.ui.components.PaperCard
@@ -186,6 +187,9 @@ fun PremiumScreen(
                 ) item {
                     RestorePurchase(activation, licenseAccess.canRedeem, redeeming, entryRedeeming, entryResult, onEntry)
                 }
+                // Without a way to redeem and without a purchase on this phone there is nothing to help with.
+                val holdsPurchase = activation != LicenseState.None && activation != LicenseState.Checking
+                if (licenseAccess.canRedeem || holdsPurchase) item { PurchaseHelp() }
             }
         }
     }
@@ -501,6 +505,26 @@ private fun RestorePurchase(
             }
             if (entering) CodeEntry(busy, redeeming, result, onRedeem)
         }
+    }
+}
+
+/**
+ * What Vesqen cannot settle itself: a lost or shared code, used-up activations, a refund. The website's
+ * form asks for the payment address, and a code goes only to the address on the order.
+ */
+@Composable
+private fun PurchaseHelp() {
+    val context = LocalContext.current
+    val url = purchaseHelpUrl(context) ?: return
+    var browserUnavailable by rememberSaveable { mutableStateOf(false) }
+    PaperCard(Modifier.padding(start = VesqenSpacing.lg, end = VesqenSpacing.lg, top = VesqenSpacing.lg)) {
+        SettingsRow(
+            title = stringResource(R.string.premium_help_title),
+            description = stringResource(R.string.premium_help_body),
+            onClick = { browserUnavailable = !openInBrowser(context, url) },
+            modifier = Modifier.testTag("vesqen.premium.help"),
+        )
+        if (browserUnavailable) BrowserUnavailableNote()
     }
 }
 

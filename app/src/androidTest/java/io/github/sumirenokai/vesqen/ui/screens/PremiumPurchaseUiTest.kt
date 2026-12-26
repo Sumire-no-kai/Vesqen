@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
@@ -27,6 +28,7 @@ import io.github.sumirenokai.vesqen.premium.LicenseState
 import io.github.sumirenokai.vesqen.premium.PremiumAccess
 import io.github.sumirenokai.vesqen.premium.PremiumStore
 import io.github.sumirenokai.vesqen.premium.TrialRecord
+import io.github.sumirenokai.vesqen.premium.purchaseHelpUrl
 import io.github.sumirenokai.vesqen.ui.theme.VesqenTheme
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
@@ -43,6 +45,23 @@ class PremiumPurchaseUiTest {
         compose.onNodeWithTag("vesqen.premium.status").assertTextContains(string(R.string.settings_premium_trial_ended))
         compose.onAllNodesWithTag("vesqen.premium.buy").assertCountEquals(0)
         compose.onAllNodesWithTag("vesqen.premium.steps").assertCountEquals(0)
+        compose.onAllNodesWithTag("vesqen.premium.help").assertCountEquals(0)
+    }
+
+    /** A lost code or used-up activations had only an email address (2026-12-26). */
+    @Test fun helpWithAPurchaseStaysInReachBeforeAndAfterUnlocking() {
+        val licenses = Licenses()
+        show(licenses)
+        if (purchaseHelpUrl(compose.activity) == null) { // Google Play answers for its own purchases.
+            compose.onAllNodesWithTag("vesqen.premium.help").assertCountEquals(0)
+            return
+        }
+        val help = string(R.string.premium_help_title)
+        scrollTo("help").assertTextContains(help).assertHasClickAction()
+        for (state in listOf(LicenseState.Active(First, 0), LicenseState.Revoked, LicenseState.Unavailable)) {
+            compose.runOnIdle { licenses.state.value = state }
+            scrollTo("help").assertTextContains(help)
+        }
     }
 
     /** After a cold start a buyer saw the trial end and the Buy button until the license was read (#505 N8). */

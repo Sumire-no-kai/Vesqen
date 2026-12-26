@@ -1133,6 +1133,8 @@
     <string name="premium_step_done">付款後請停留在頁面上，直到顯示付款完成頁面。在這支手機上付款時，輕觸完成頁面上的「在 Vesqen 中解鎖」；在電腦上付款時，用這支手機的相機掃描完成頁面上的 QR 碼。</string>
     <string name="premium_step_confirm">Vesqen 開啟後，輕觸「確認解鎖」。解鎖時需要連線。</string>
     <string name="premium_steps_note">沒有顯示付款完成頁面時，可以使用購買憑證郵件中的連結或備用啟用碼解鎖，請見下方的「恢復購買」。</string>
+    <string name="premium_help_title">購買和啟用協助</string>
+    <string name="premium_help_body">在 Vesqen 官網處理啟用碼遺失、被他人使用、啟用次數用完和退款</string>
     <string name="premium_restore_title">恢復購買</string>
     <string name="premium_restore_body">在這支手機上開啟購買憑證郵件，輕觸「在 Vesqen 中解鎖」。如連結無法開啟，請輸入郵件中的備用啟用碼。</string>
     <string name="premium_restore_enter">輸入啟用碼</string>

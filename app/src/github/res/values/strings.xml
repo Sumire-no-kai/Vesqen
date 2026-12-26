@@ -3,4 +3,6 @@
     <!-- The website's purchase page in this language (Pro features → Buy, #277). Only the GitHub build
          sells on the website, so the Play build has no such link. -->
     <string name="premium_buy_url">https://vesqen.sumirenokai.com/pro/</string>
+    <!-- The website's feedback form with its purchase fields open (Pro features → Purchase and activation help). -->
+    <string name="premium_help_url">https://vesqen.sumirenokai.com/feedback/#purchase</string>
 </resources>

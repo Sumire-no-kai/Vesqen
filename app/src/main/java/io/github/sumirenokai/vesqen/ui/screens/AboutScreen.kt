@@ -146,7 +146,7 @@ private const val FEEDBACK_ROW = "feedback"
 private const val SUPPORT_ROW = "support"
 
 @Composable
-private fun BrowserUnavailableNote() {
+internal fun BrowserUnavailableNote() {
     Text(
         text = stringResource(R.string.privacy_policy_no_browser),
         style = MaterialTheme.typography.bodySmall,

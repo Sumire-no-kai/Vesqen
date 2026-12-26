@@ -1133,6 +1133,8 @@
     <string name="premium_step_done">付款后请停留在页面上，直到显示付款完成页。在这台手机上付款时，轻触完成页上的“在 Vesqen 中解锁”；在电脑上付款时，用这台手机的相机扫描完成页上的二维码。</string>
     <string name="premium_step_confirm">Vesqen 打开后，轻触“确认解锁”。解锁时需要联网。</string>
     <string name="premium_steps_note">没有显示付款完成页时，可以用购买凭证邮件中的链接或备用激活码解锁，见下方“恢复购买”。</string>
+    <string name="premium_help_title">购买和激活帮助</string>
+    <string name="premium_help_body">在 Vesqen 官网处理激活码丢失、被他人使用、激活次数用完和退款</string>
     <string name="premium_restore_title">恢复购买</string>
     <string name="premium_restore_body">在这台手机上打开购买凭证邮件，轻触“在 Vesqen 中解锁”。如链接无法打开，请输入邮件中的备用激活码。</string>
     <string name="premium_restore_enter">输入激活码</string>

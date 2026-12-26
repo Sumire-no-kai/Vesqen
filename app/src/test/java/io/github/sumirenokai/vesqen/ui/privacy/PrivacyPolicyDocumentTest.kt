@@ -147,6 +147,10 @@ class PrivacyPolicyDocumentTest {
             // Settings → About → Feedback opens the website's form in the same language (2026-12-18).
             val feedback = Regex("""<string name="feedback_url">([^<]+)</string>""").find(strings)?.groupValues?.get(1)
             assertEquals(resourceDirectory, "https://vesqen.sumirenokai.com/${route}feedback/", feedback)
+            // Pro features → Purchase and activation help opens the same form with its purchase fields (GitHub build only).
+            val githubStrings = File("src/github/res/$resourceDirectory/strings.xml").readText()
+            val help = Regex("""<string name="premium_help_url">([^<]+)</string>""").find(githubStrings)?.groupValues?.get(1)
+            assertEquals(resourceDirectory, "$feedback#purchase", help)
             val policy = if (language == "en") "PRIVACY_POLICY.md" else "PRIVACY_POLICY.$language.md"
             assertTrue("$resourceDirectory policy is missing", File("../docs/$policy").isFile)
         }
