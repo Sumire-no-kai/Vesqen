@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Button
@@ -90,12 +91,16 @@ fun PremiumScreen(
     // The state and result flows can reach this screen in different frames.
     val result = licenseAccess?.lastResult?.collectAsStateWithLifecycle()?.value
         ?.takeUnless { it == LicenseResult.ACTIVATED && activation !is LicenseState.Active }
+    val listState = rememberLazyListState()
     LaunchedEffect(incoming, redeeming) {
         // A link opened during a redemption waits for it to end: it would take the place of the code
         // being redeemed, and that redemption's success would then remove the new link (#536).
         if (incoming == null || redeeming) return@LaunchedEffect
         pendingLink = incoming.code
-        origin = null
+        // The card now holds another code. What was typed below keeps its own outcome.
+        if (origin == RedeemOrigin.LINK) origin = null
+        // The page may still be down at Restore purchase, which sent the user to the email; the card is at the top.
+        listState.requestScrollToItem(0)
         licenseAccess.clearLinkInput(incoming)
     }
     LaunchedEffect(result, origin) {
@@ -116,6 +121,7 @@ fun PremiumScreen(
                 .widthIn(max = PageWidth.cards)
                 .fillMaxWidth()
                 .testTag("vesqen.premium"),
+            state = listState,
             contentPadding = PaddingValues(bottom = VesqenSpacing.xl),
         ) {
             item { SettingsDetailHeader(stringResource(R.string.settings_premium), "vesqen.premium.back", onBack) }
@@ -180,11 +186,12 @@ fun PremiumScreen(
             if (licenseAccess != null && activation != null) {
                 val onEntry: (String) -> Unit = { redeem(RedeemOrigin.ENTRY, it) }
                 val entryRedeeming = redeeming && origin == RedeemOrigin.ENTRY
-                if (activation is LicenseState.Active) item {
+                // Keyed: cards come and go above, and an unkeyed item would lose the open field and its text.
+                if (activation is LicenseState.Active) item(key = "manage") {
                     ManagePurchase(activation, licenseAccess.canRedeem, redeeming, entryRedeeming, entryResult, onEntry)
                 } else if (licenseAccess.canRedeem || activation == LicenseState.Revoked ||
                     activation == LicenseState.OtherInstallation
-                ) item {
+                ) item(key = "restore") {
                     RestorePurchase(activation, licenseAccess.canRedeem, redeeming, entryRedeeming, entryResult, onEntry)
                 }
                 // Without a way to redeem and without a purchase on this phone there is nothing to help with.

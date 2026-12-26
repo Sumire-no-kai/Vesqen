@@ -8,6 +8,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHasClickAction
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
@@ -206,13 +207,30 @@ class PremiumPurchaseUiTest {
 
     @Test fun manualFailureAfterRecreation() = recreateDuringReplacement(fromLink = false, success = false)
 
-    private fun recreateDuringReplacement(fromLink: Boolean, success: Boolean) {
+    @Test fun linkArrivesDuringManualSuccess() =
+        recreateDuringReplacement(fromLink = false, success = true, lateLink = true)
+
+    @Test fun linkArrivesDuringManualFailure() =
+        recreateDuringReplacement(fromLink = false, success = false, lateLink = true)
+
+    /** Restore purchase sends the listener to the email; its link returns to a page still scrolled down here. */
+    @Test fun aLinkIsInViewOnAPageScrolledDown() {
+        val licenses = Licenses()
+        show(licenses)
+        scrollTo("restore.enter").performClick()
+        scrollTo("activation.input").performTextInput("CDEF")
+        compose.runOnIdle { licenses.offerLinkCode(First) }
+        compose.onNodeWithTag("vesqen.premium.confirm.unlock").assertIsDisplayed()
+        // What was typed is still there below the card.
+        scrollTo("activation.input").assertTextContains("CDEF")
+    }
+
+    private fun recreateDuringReplacement(fromLink: Boolean, success: Boolean, lateLink: Boolean = false) {
         val original = LicenseState.Active("CDEFG-HJKLM", 2)
         val licenses = Licenses(state = original)
         val content = purchaseContent(licenses)
         compose.setContent(content)
-        // With manual entry a different link is already waiting for confirmation.
-        compose.runOnIdle { licenses.offerLinkCode(if (fromLink) First else Second) }
+        if (!lateLink) compose.runOnIdle { licenses.offerLinkCode(if (fromLink) First else Second) }
         val group = if (fromLink) "confirm" else "manage"
         if (fromLink) {
             scrollTo("confirm.unlock").performClick()
@@ -222,6 +240,7 @@ class PremiumPurchaseUiTest {
             scrollTo("activation.activate").performClick()
         }
         assertFeedback(group, "status", R.string.premium_activation_in_progress)
+        if (lateLink) compose.runOnIdle { licenses.offerLinkCode(Second) }
         recreate(content)
         assertFeedback(group, "status", R.string.premium_activation_in_progress)
         scrollTo(if (fromLink) "confirm.unlock" else "activation.activate").assertIsNotEnabled()
