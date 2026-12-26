@@ -92,8 +92,8 @@ Worker 以 Stripe 的每笔付款为准，在 D1 里记一条购买记录。激�
 
 - 履约时（付款通知或成功页查询，以先到者为准）Worker 从 Checkout Session 读取买家邮箱（`customer_details.email`），用 Resend 发一封购买凭证邮件。每笔购买只自动发一次。邮箱只在发信时使用，不保存。
 - 付款通知和完成页共用履约流程。写入购买和占用发信名额在同一条 SQL 中完成，只有插入成功的一方通过 `ctx.waitUntil()` 发送。已有记录的查询只读当前状态。发信前重新检查购买、激活码代数和指纹，遇到作废或换码就停止。
-- 先应用迁移 `0007_purchase_email.sql`。`purchases` 记录 `email_status`、`email_attempts`、`email_last_attempt_at`、`email_next_at`，时间为 Unix 毫秒。`email_generation` 和 `email_locale` 固定初次认领的激活码代数及模板语言。没有收件邮箱、配置不全或额度用尽时记为 `skipped`。作废订单和迁移前的旧订单不自动补发。
-- 发送中的记录在 10 分钟后仍未完成，按中断处理。网络错误、超时、5xx、请求限速和幂等请求冲突等待一小时。其他客户端错误停止重试，共用账号达到日或月配额时跳过。`email_next_at` 为空表示没有后续任务。
+- 先应用迁移 `0007_purchase_email.sql`。`purchases` 记录 `email_status`、`email_attempts`、`email_last_attempt_at`、`email_next_at`，时间为 Unix 毫秒。`email_generation` 固定初次认领的激活码代数。邮件语言不保存，重试时与邮箱一起从 Stripe 重新读取。没有收件邮箱、配置不全或额度用尽时记为 `skipped`。作废订单和迁移前的旧订单不自动补发。
+- 发送中的记录在 10 分钟后仍未完成，按中断处理。网络错误、超时、5xx、请求限速和幂等请求冲突在 10 分钟后到期，由下一次整点任务重试。其他客户端错误停止重试，共用账号达到日或月配额时跳过。`email_next_at` 为空表示没有后续任务。
 - 每小时最多逐封处理 20 条到期记录，重试时从 Stripe 重新读取邮箱并核对订单，重新检查额度。每笔购买从首次履约起只在 23 小时内尝试，含第一次最多 3 次。`ACTIVATION_INGEST` 关闭时暂停。幂等键为 `purchase-email/<购买编号>/<代数>`，保留期内不要更换发件配置或模板。见 [Resend 幂等规则](https://resend.com/docs/dashboard/emails/idempotency-keys)。
 - Checkout Session 的 `locale` 为 `zh-TW`、`zh-HK` 时用繁体中文，其他 `zh` 前缀用简体中文，`ja` 前缀用日语，其余用英语。HTML 与纯文本使用同一激活链接。
 - 内容层级：主题是“Vesqen 高级功能购买凭证”。正文先放“在 Vesqen 中解锁”按钮，再请用户保留这封邮件、说明换手机时用同一个按钮恢复；之后是“备用激活码”和手动输入的位置、每 365 天 3 次的说明、请勿分享，最后是“如需帮助，请直接回复此邮件”。

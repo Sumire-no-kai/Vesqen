@@ -1,11 +1,12 @@
 import {readBoundedText} from './validation.js';
 import {deriveCode, codeFingerprint} from './purchase-code.js';
-import {purchaseMessage} from './purchase-message.js';
+import {emailLocale, purchaseMessage} from './purchase-message.js';
 import {eligibleCheckout, retrieveCheckout, stripeId} from './stripe-purchases.js';
 
-const HOUR = 3600000;
-const MAX_AGE = 23 * HOUR;
+const MAX_AGE = 23 * 3600000;
 const MAX_ATTEMPTS = 3;
+// A claim or failure this old is due again. The hourly job starts at slightly different moments,
+// so a full hour here would often miss the next run.
 export const CLAIM_MS = 10 * 60000;
 
 // Both writes bind ?1 to the purchase and ?2 to the claim time. Exclude this purchase
@@ -23,9 +24,8 @@ export function recipient(env, checkout) {
   return typeof address === 'string' && /^[^\s@,<>;]+@[^\s@,<>;]+$/.test(address) ? address : null;
 }
 
-async function send(env, fetcher, purchase, to, code) {
-  const body = JSON.stringify({from:env.CODE_MAIL_FROM,to,reply_to:env.CODE_MAIL_REPLY_TO,
-    ...purchaseMessage(purchase.email_locale,code)});
+async function send(env, fetcher, purchase, to, message) {
+  const body = JSON.stringify({from:env.CODE_MAIL_FROM,to,reply_to:env.CODE_MAIL_REPLY_TO,...message});
   try {
     const response = await fetcher('https://api.resend.com/emails', {
       method:'POST', redirect:'manual', signal:AbortSignal.timeout(10000), body,
@@ -49,7 +49,7 @@ async function send(env, fetcher, purchase, to, code) {
 }
 
 async function finish(env, purchase, outcome) {
-  const next = purchase.email_last_attempt_at + HOUR;
+  const next = purchase.email_last_attempt_at + CLAIM_MS;
   const retry = outcome==='retry' && purchase.email_attempts<MAX_ATTEMPTS && next<purchase.created_at+MAX_AGE;
   // A late response cannot overwrite a newer attempt.
   await env.DB.prepare(`UPDATE purchases SET email_status=?,email_next_at=?
@@ -57,16 +57,16 @@ async function finish(env, purchase, outcome) {
     .bind(outcome==='retry' ? 'failed' : outcome, retry ? next : null, purchase.id, purchase.email_attempts).run();
 }
 
-export async function sendFirstEmail(env, fetcher, purchase, to, code) {
+export async function sendFirstEmail(env, fetcher, purchase, to, message) {
   const {results} = await env.DB.prepare(`SELECT id FROM purchases WHERE id=? AND revoked_at IS NULL
     AND code_generation=email_generation AND code_fingerprint=? AND email_status='sending' AND email_attempts=1`)
     .bind(purchase.id,purchase.code_fingerprint).all();
-  const outcome = results.length ? await send(env,fetcher,purchase,to,code) : 'skipped';
+  const outcome = results.length ? await send(env,fetcher,purchase,to,message) : 'skipped';
   await finish(env,purchase,outcome);
 }
 
 async function retryOne(env, fetcher, purchase) {
-  let to, code, outcome;
+  let to, locale, message, outcome;
   if (Date.now() >= purchase.created_at+MAX_AGE || purchase.email_attempts>=MAX_ATTEMPTS) outcome = 'failed';
   else if (purchase.code_generation !== purchase.email_generation) outcome = 'skipped';
   else {
@@ -77,11 +77,13 @@ async function retryOne(env, fetcher, purchase) {
       else {
         to = recipient(env,checkout);
         if (!to) outcome = 'skipped';
+        locale = emailLocale(checkout.locale);
       }
     } catch { outcome = 'retry'; }
     if (to) {
-      code = await deriveCode(env.CODE_KEY,purchase.id,purchase.email_generation);
+      const code = await deriveCode(env.CODE_KEY,purchase.id,purchase.email_generation);
       if (await codeFingerprint(code)!==purchase.code_fingerprint) outcome = 'failed';
+      message = purchaseMessage(locale,code);
     }
   }
   // Read Stripe first, then recheck the record and claim in the same write immediately before sending.
@@ -95,12 +97,12 @@ async function retryOne(env, fetcher, purchase) {
     email_attempts=email_attempts+(status IN ('sending','retry')),
     email_last_attempt_at=CASE WHEN status IN ('sending','retry') THEN ?2 ELSE email_last_attempt_at END,
     email_next_at=CASE WHEN status='sending' THEN ?2+?6
-      WHEN status='retry' AND email_attempts+1<?7 AND ?2+?8<created_at+?9 THEN ?2+?8 END
+      WHEN status='retry' AND email_attempts+1<?7 AND ?2+?6<created_at+?8 THEN ?2+?6 END
     FROM claim WHERE id=?1 RETURNING *`)
     .bind(purchase.id,now,purchase.code_fingerprint,outcome ?? null,purchase.email_attempts,
-      CLAIM_MS,MAX_ATTEMPTS,HOUR,MAX_AGE).all();
+      CLAIM_MS,MAX_ATTEMPTS,MAX_AGE).all();
   const claimed = results[0];
-  if (claimed?.email_status==='sending') await finish(env,claimed,await send(env,fetcher,claimed,to,code));
+  if (claimed?.email_status==='sending') await finish(env,claimed,await send(env,fetcher,claimed,to,message));
 }
 
 export async function retryEmails(env, fetcher = fetch) {

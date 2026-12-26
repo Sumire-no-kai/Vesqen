@@ -1,5 +1,5 @@
 import {CLAIM_MS, mailQuotaSql, recipient, sendFirstEmail} from './purchase-email.js';
-import {emailLocale} from './purchase-message.js';
+import {emailLocale, purchaseMessage} from './purchase-message.js';
 import {InvalidRequest, readBoundedText} from './validation.js';
 import {codeFingerprint, deriveCode, displayCode, randomLicenseId} from './purchase-code.js';
 import {salesUnavailable} from './sales-regions.js';
@@ -169,18 +169,21 @@ async function insertPurchase(env, checkout, paymentIntent, now, blocked, earlie
         FROM (SELECT 1) LEFT JOIN activation_payment_revocations ON payment_intent=?4
       ) INSERT INTO purchases
       (id,checkout_session,payment_intent,created_at,revoked_at,revoke_reason,code_fingerprint,code_generation,
-       email_status,email_attempts,email_last_attempt_at,email_next_at,email_generation,email_locale)
+       email_status,email_attempts,email_last_attempt_at,email_next_at,email_generation)
       SELECT ?1,?3,?4,?2,COALESCE(revoked_at,CASE WHEN ?5 THEN ?2 END),
         COALESCE(revoke_reason,CASE WHEN ?5 THEN 'region' END),
         CASE WHEN revoked_at IS NULL THEN ?6 END,?7,status,status IS 'sending',
         CASE WHEN status='sending' THEN ?2 END,CASE WHEN status='sending' THEN ?2+?9 END,
-        CASE WHEN status='sending' THEN ?7 END,CASE WHEN status='sending' THEN ?10 END
+        CASE WHEN status='sending' THEN ?7 END
       FROM claim WHERE true ON CONFLICT DO NOTHING RETURNING *`)
       .bind(id, now, checkoutId, paymentIntent, Number(blocked), fingerprint, generation, Number(!!to),
-        CLAIM_MS, emailLocale(checkout.locale)).all();
+        CLAIM_MS).all();
     if (results.length) {
       const purchase = results[0];
-      if (purchase.email_status === 'sending') ctx.waitUntil(sendFirstEmail(env, fetcher, purchase, to, code));
+      if (purchase.email_status === 'sending') {
+        const message = purchaseMessage(emailLocale(checkout.locale), code);
+        ctx.waitUntil(sendFirstEmail(env, fetcher, purchase, to, message));
+      }
       return purchase;
     }
     const existing = await purchaseFor(env, checkoutId);

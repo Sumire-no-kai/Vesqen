@@ -125,7 +125,10 @@ for (const [status, name, result, retry] of [
 test('at most three identical attempts, including overlapping hourly triggers', async t => {
   const f = fixture(t, () => failure(503,'server_error'));
   await f.pay({...order,locale:'ja'}); await f.finish();
-  f.sessions.set(order.id,order);
+  assert.match(JSON.parse(f.mail[0].body).subject,/購入確認/);
+  // The privacy policy lists what the record keeps about the email; its language is not in it.
+  assert.deepEqual(Object.keys(f.rows()[0]).filter(name => name.startsWith('email_')),
+    ['email_status','email_attempts','email_last_attempt_at','email_next_at','email_generation']);
   const clock = t.mock.method(Date, 'now', () => now+hour);
   await Promise.all([retryEmails(f.env, f.fetcher),retryEmails(f.env, f.fetcher)]);
   clock.mock.restore();
@@ -136,6 +139,15 @@ test('at most three identical attempts, including overlapping hourly triggers', 
   assert.equal(f.rows()[0].email_attempts,3);
   assert.equal(f.rows()[0].email_next_at,null);
   assert.equal((await f.page()).emailStatus,'failed');
+});
+
+test('a failure just before the hour is retried by the next hourly run', async t => {
+  const f = fixture(t, (_, n) => n < 3 ? failure(429,'rate_limit_exceeded') : accepted());
+  await f.pay(order, now-10*minute); await f.finish();
+  await f.tick(now); assert.equal(f.mail.length,2);
+  // The scheduler does not start on the same millisecond every hour.
+  await f.tick(now+hour-1); assert.equal(f.mail.length,3);
+  assert.equal((await f.page()).emailStatus,'sent');
 });
 
 test('abandoned claims recover at ten minutes and a late result cannot undo success', async t => {
@@ -308,7 +320,7 @@ test('a checkout retrieval outage consumes an attempt and never sends to a missi
   await f.pay(); await f.finish();
   t.mock.method(Date,'now',()=>now+hour);
   await retryEmails(f.env, async () => { throw new TypeError('offline'); });
-  assert.equal(f.rows()[0].email_next_at,now+2*hour);
+  assert.equal(f.rows()[0].email_next_at,now+hour+10*minute);
   assert.equal(f.rows()[0].email_attempts,2);
   assert.equal(f.mail.length,1);
 });
