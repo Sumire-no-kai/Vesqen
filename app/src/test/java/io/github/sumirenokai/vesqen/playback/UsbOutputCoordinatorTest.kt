@@ -1041,6 +1041,49 @@ class UsbOutputCoordinatorTest {
         assertStatus(UsbOutputPhase.ACTIVE, "direct_usb.active")
     }
 
+    private fun endQueue() {
+        reportedPlaybackState = androidx.media3.common.Player.STATE_ENDED
+        coordinator.onPlaybackStateChanged(androidx.media3.common.Player.STATE_ENDED)
+        idle()
+    }
+
+    /** The play button after the last track. Media3 kept playWhenReady, so Play alone reports no change. */
+    private fun replay() {
+        reportedPlaybackState = null
+        player.seekToDefaultPosition(player.currentMediaItemIndex)
+        player.prepare()
+        player.play()
+        idle()
+        notifyDeliveredOutput()
+        idle()
+    }
+
+    @Test
+    fun `replaying a track that ended after the unlock takes the DAC`() {
+        playOnExpiredTrial()
+        unlock()
+        assertFinishingOnSystem()
+        endQueue()
+        assertStatus(UsbOutputPhase.SYSTEM, SYSTEM_AUDIO_ROUTE)
+        assertTrue(direct.calls.isEmpty())
+        replay()
+        assertStatus(UsbOutputPhase.ACTIVE, "direct_usb.active")
+        assertTrue(player.playWhenReady)
+    }
+
+    @Test
+    fun `replaying after an unlock at the end of the queue takes the DAC`() {
+        playOnExpiredTrial()
+        endQueue()
+        assertStatus(UsbOutputPhase.SYSTEM, TRIAL_SYSTEM_OUTPUT)
+        unlock()
+        assertStatus(UsbOutputPhase.SYSTEM, SYSTEM_AUDIO_ROUTE)
+        assertTrue(direct.calls.isEmpty())
+        replay()
+        assertStatus(UsbOutputPhase.ACTIVE, "direct_usb.active")
+        assertTrue(player.playWhenReady)
+    }
+
     @Test
     fun `unlock without a DAC leaves playback alone until the next attempt`() {
         playOnExpiredTrial(withDac = false)

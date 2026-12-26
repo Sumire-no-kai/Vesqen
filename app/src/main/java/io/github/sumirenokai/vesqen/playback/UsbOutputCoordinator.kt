@@ -355,9 +355,19 @@ internal class UsbOutputCoordinator(
         // Keep the renderer on Android for the current track, including a pending DAC return.
         // Only retire the trial explanation here. A new Play or item will run the ordinary checks.
         if (expired) synchronized(lock) { trialFallback = TrialFallback.FINISHING_TRACK }
+        pauseEndedTrialTrack()
         if (status.decisionCode == TRIAL_SYSTEM_OUTPUT || status.failure == UsbOutputFailure.TRIAL_ENDED) {
             publishSystem()
         }
+    }
+
+    /**
+     * An ended track has nothing left to finish, but Media3 keeps playWhenReady and a replay would
+     * report no new Play. Paused, the listener's next Play runs the strict checks.
+     */
+    private fun pauseEndedTrialTrack() {
+        val finishing = synchronized(lock) { trialFallback == TrialFallback.FINISHING_TRACK }
+        if (finishing && player?.playbackState == Player.STATE_ENDED) player?.pause()
     }
 
     private fun finishTrialFallback() {
@@ -721,6 +731,7 @@ internal class UsbOutputCoordinator(
             if (player?.playWhenReady == true) pauseReleaseMonitor?.setPaused(false)
             return
         }
+        pauseEndedTrialTrack()
         retainStoppedDeviceUntilPauseDeadline()
         if (interrupted) cancelInterruptedPlayback()
         suspendActiveOfficialOutput()
