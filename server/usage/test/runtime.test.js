@@ -78,3 +78,37 @@ test('local D1 never exceeds three concurrent redemptions through the bound sign
   assert.equal(cached.status, 200);
   assert.deepEqual(await cached.json(), {payload, signature, keyId:42});
 });
+
+test('local D1 claims only one purchase email, even on concurrent recovery', {timeout:30000}, async t => {
+  const {handle} = await import('../src/worker.js');
+  const {retryEmails} = await import('../src/purchase-email.js');
+  const {event, lookup, secret, session} = await import('./checkout-fixtures.js');
+  const server = createTestHarness({workers:[{configPath:'wrangler.jsonc'}, {configPath:'../signer/wrangler.jsonc'}]});
+  t.after(() => server.close());
+  await server.listen();
+  const worker = server.getWorker();
+  await worker.applyD1Migrations('DB');
+  const {DB} = await worker.getEnv();
+  const order = session('cs_test_realdbfixture');
+  const env = {DB, CODE_KEY:codeKey, STRIPE_MODE:'test', STRIPE_PAYMENT_LINK:order.payment_link,
+    STRIPE_WEBHOOK_SECRET:secret, STRIPE_SECRET_KEY:'fixture', ACTIVATION_INGEST:'open',
+    CODE_MAIL_FROM:'test@example.org',CODE_MAIL_REPLY_TO:'reply@example.org',RESEND_API_KEY:'fixture',
+    ACTIVATION_LIMITER:{limit:async()=>({success:true})}};
+  const jobs=[], mail=[];
+  const fetcher = async (url,init) => {
+    if (url.includes('/checkout/sessions/')) return Response.json(order);
+    if (url.includes('/payment_intents/')) return Response.json({id:order.payment_intent,livemode:false});
+    mail.push(init.body);
+    return Response.json({}, {status:mail.length===1 ? 503 : 200});
+  };
+  const at = Date.now()-3600001;
+  const responses=await Promise.all([event('checkout.session.completed',order,{at}),lookup(order.id)]
+    .map(request=>handle(request,env,at,fetcher,{waitUntil:job=>jobs.push(job)})));
+  assert.deepEqual(responses.map(r=>r.status),[200,200]);
+  await Promise.all(jobs);
+  assert.equal(mail.length,1);
+  await Promise.all([retryEmails(env,fetcher),retryEmails(env,fetcher)]);
+  assert.equal(mail.length,2);
+  assert.equal(mail[0],mail[1]);
+  assert.equal((await DB.prepare('SELECT email_status FROM purchases').first()).email_status,'sent');
+});

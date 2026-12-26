@@ -127,12 +127,38 @@ records without importing the historical pre-signed codes.
 Enable `ACTIVATION_INGEST=open` for fulfillment and redemption before opening
 checkout with `SALES_OPEN=open`. Both default to closed. To pause sales, close
 only the latter and deactivate the Payment Link in Stripe. Existing buyers can
-still redeem. Activation lookup returns `emailStatus: "skipped"` pending the mail implementation.
+still redeem. Activation lookup returns the current `emailStatus` without resending.
 Keep the link's Checkout quantity fixed at one. See the
 [license design](../../docs/LICENSES.md) and the isolated
 [test configuration template](wrangler.test.example.jsonc).
 The API host also serves `/.well-known/assetlinks.json` and `/activate` while sales
 are closed.
+
+### Purchase email
+
+Apply migration 0007 in each database before deploying this version. Verify the sender
+domain, leave open and click tracking off, and set `CODE_MAIL_FROM` and
+`CODE_MAIL_REPLY_TO` in each configuration. Store the domain-scoped, send-only
+`RESEND_API_KEY` as a separate Worker secret in each environment. Missing settings,
+an absent address or a full quota skip mail without blocking activation. Keep request
+and response logging disabled. Never include a recipient, message or code in diagnostics.
+
+The first writer claims mail in the purchase insert. `waitUntil` keeps sending off
+the payment response path. `sent` means provider acceptance only. A `sending` claim
+expires after ten minutes. The hourly job handles up to 20 due rows sequentially
+while ingestion is open. It retrieves the Checkout Session again, checks the payment,
+generation and quota, then uses the same [idempotency key](https://resend.com/docs/dashboard/emails/idempotency-keys).
+Keep sender settings and copy stable during the 23-hour recovery window.
+The initial attempt and at most two retries share a limit of 50 active or accepted
+purchases per UTC day and 1,500 per UTC month. Permanent failures need manual review.
+
+Use `node scripts/licenses.js pending-emails` for skipped purchases (including
+pre-migration rows), terminal failures and claims older than 24 hours. Verify delivery
+and the buyer in the provider dashboards before manually resending. The following
+commands default to local D1. Remote reads require `--remote --config <path> --database <name>`.
+
+- `node scripts/licenses.js show --payment-intent <pi_…>` includes email attempts, the last attempt time and activation counts including valid reservations.
+- `node scripts/licenses.js code --purchase <id> --code-key-file <path>` accepts `--session <id>` in place of the purchase ID. It verifies the fingerprint and prints the current code locally. Do not capture this output in logs. It never sends mail or rotates a code.
 
 ### Redemption and revocations
 
@@ -165,7 +191,7 @@ after the matching `UPDATE ... RETURNING` confirms the change.
 
 Before enabling sales, repeat these steps in each environment, starting in test mode.
 
-1. Apply D1 migrations through 0005 and then 0006 **before** deploying the updated API.
+1. Apply D1 migrations through 0007 **before** deploying the updated API.
 2. Grant the restricted key refund read/list access alongside refund creation and the existing Checkout, PaymentIntent and payment method reads. Keep the existing webhook subscriptions and add `refund.updated` and `refund.failed` to the signed endpoint.
 3. Set the Payment Link redirect to `https://vesqen.sumirenokai.com/buy/return/?session_id={CHECKOUT_SESSION_ID}`. Use the test site origin in test mode. Verify the language redirect, fulfillment and refund events before opening sales. Either closed switch sends buyers to the sales pause page.
 

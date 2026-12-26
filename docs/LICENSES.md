@@ -91,16 +91,14 @@ Worker 以 Stripe 的每笔付款为准，在 D1 里记一条购买记录。激�
 2026-12-18 取代原来的“邮箱找回”页面：不再按邮箱向 Stripe 查询购买，不做找回页面，也不需要 Turnstile。
 
 - 履约时（付款通知或成功页查询，以先到者为准）Worker 从 Checkout Session 读取买家邮箱（`customer_details.email`），用 Resend 发一封购买凭证邮件。每笔购买只自动发一次。邮箱只在发信时使用，不保存。
-- 发送状态记在购买记录上：`sending`、`sent`、`failed`、`skipped`（读不到邮箱或到了额度上限），附时间和尝试次数。`sent` 只表示 Resend 已经接受，不代表已经送达，页面和文案都不能说“已收到”。
-- 防止丢信和重复：
-  - 用购买编号生成 Resend 的幂等键，网络超时后重试不会重复发信。
-  - 停在 `sending` 超过一定时间（例如 10 分钟）的视为中断，可以重新处理。
-  - 临时故障在每小时的定时任务里有限次重试（例如最多 3 次）。之后保持 `failed`，由所有者人工补发。
-- `GET /v1/activation` 同时返回 `emailStatus`，付款完成页按它显示。
-- 邮件语言按付款页的语言（Checkout Session 的 `locale`，或 `/v1/buy` 带上的页面语言），取不到时用英文。
+- 付款通知和完成页共用履约流程。写入购买和占用发信名额在同一条 SQL 中完成，只有插入成功的一方通过 `ctx.waitUntil()` 发送。已有记录的查询只读当前状态。发信前重新检查购买、激活码代数和指纹，遇到作废或换码就停止。
+- 先应用迁移 `0007_purchase_email.sql`。`purchases` 记录 `email_status`、`email_attempts`、`email_last_attempt_at`、`email_next_at`，时间为 Unix 毫秒。`email_generation` 固定初次认领的激活码代数。邮件语言不保存，重试时与邮箱一起从 Stripe 重新读取。没有收件邮箱、配置不全或额度用尽时记为 `skipped`。作废订单和迁移前的旧订单不自动补发。
+- 发送中的记录在 10 分钟后仍未完成，按中断处理。网络错误、超时、5xx、请求限速和幂等请求冲突在 10 分钟后到期，由下一次整点任务重试。其他客户端错误停止重试，共用账号达到日或月配额时跳过。`email_next_at` 为空表示没有后续任务。
+- 每小时最多逐封处理 20 条到期记录，重试时从 Stripe 重新读取邮箱并核对订单，重新检查额度。每笔购买从首次履约起只在 23 小时内尝试，含第一次最多 3 次。`ACTIVATION_INGEST` 关闭时暂停。幂等键为 `purchase-email/<购买编号>/<代数>`，保留期内不要更换发件配置或模板。见 [Resend 幂等规则](https://resend.com/docs/dashboard/emails/idempotency-keys)。
+- Checkout Session 的 `locale` 为 `zh-TW`、`zh-HK` 时用繁体中文，其他 `zh` 前缀用简体中文，`ja` 前缀用日语，其余用英语。HTML 与纯文本使用同一激活链接。
 - 内容层级：主题是“Vesqen 高级功能购买凭证”。正文先放“在 Vesqen 中解锁”按钮，再请用户保留这封邮件、说明换手机时用同一个按钮恢复；之后是“备用激活码”和手动输入的位置、每 365 天 3 次的说明、请勿分享，最后是“如需帮助，请直接回复此邮件”。
 - 发件人显示为 Vesqen（`no-reply@vesqen.sumirenokai.com`），回复地址 vesqen@sumirenokai.com。不开打开追踪和链接点击追踪，激活链接不经任何改写或跳转。
-- Resend 免费额度每天 100 封、每月 3,000 封，与 SkyLink 共用；Vesqen 每天最多 50 封、每月最多 1,500 封。到上限时记为 `skipped`，履约不受影响，付款完成页直接展开激活码。
+- Resend 免费额度每天 100 封、每月 3,000 封，与 SkyLink 共用；Vesqen 每天最多 50 封、每月最多 1,500 封。按 UTC 统计当期正在发送和已接受的购买，失败时释放名额。到上限时记为 `skipped`，履约不受影响，付款完成页直接展开激活码。
 - 如果测试环境里 Managed Payments 不给买家邮箱，退路是：官网购买页先请用户填邮箱，Worker 临时保存并生成随机编号，作为 `client_reference_id` 带到 Payment Link，同时用 `prefilled_email` 预填付款页；付款通知按编号找到邮箱发信，发完即删，最晚 24 小时后删除。走这条退路要另改隐私政策，确认需要之前不开发。
 
 ## 作废
@@ -151,7 +149,7 @@ Worker 以 Stripe 的每笔付款为准，在 D1 里记一条购买记录。激�
 
 购买页语言 `en`、`zh`、`zh-hant` 和 `ja` 的路径前缀依次为空、`/zh`、`/zh-hant` 和 `/ja`，付款页 [locale](https://support.stripe.com/questions/supported-languages-for-stripe-checkout) 依次为 `en`、`zh`、`zh-TW` 和 `ja`。缺失或未知语言使用英语。浏览器打开 `/activate` 时按 `Accept-Language` 选择官网对应语言的 `/activate/`，由浏览器保留原片段。
 
-`emailStatus` 的约定为 `sent`（服务商已接受，送达情况未知）、`sending`（发送中）、`failed`（失败）或 `skipped`（未发送）。第 0 步确认前不发信，当前固定返回 `skipped`，官网直接展示备用激活码。
+`emailStatus` 的约定为 `sent`（服务商已接受，送达情况未知）、`sending`（发送中）、`failed`（失败）或 `skipped`（未发送）。旧记录按 `skipped` 返回。官网收到 `sending` 后 6 秒再查一次，失败或跳过时直接展示备用激活码。
 
 兑换请求用标准带填充的 Base64 发送未压缩的 P-256 SPKI DER 公钥和 64 字节的 ECDSA 签名 `r ‖ s`。客户端用安装私钥和 SHA-256 签 UTF-8 文本 `"vesqen.redeem.v1\n" + 规范化激活码 + "\n" + publicKey + "\n" + requestedAt`。时间为 Unix 毫秒，允许前后各 10 分钟。服务端从 SPKI DER 计算 SHA-256 指纹。`appVersion` 最多 80 个 ASCII 字符，允许字母、数字、点、加号和连字符。共享激活码测试向量在 [purchase-codes-v1.json](../contracts/licenses/purchase-codes-v1.json)。
 
@@ -182,6 +180,8 @@ Worker 以 Stripe 的每笔付款为准，在 D1 里记一条购买记录。激�
 
 ### Worker 配置
 
+- 购买凭证邮件使用 `CODE_MAIL_FROM`、`CODE_MAIL_REPLY_TO` 和密钥 `RESEND_API_KEY`。在两个环境分别设置。任一缺失时，履约照常，邮件记为 `skipped`。
+
 - API 变量为 `SALES_OPEN`、`ACTIVATION_INGEST`、`ACTIVATION_ORIGIN`（官网 HTTPS 源，不含路径或尾斜线）、`STRIPE_MODE`（`live` / `test`）、`STRIPE_PAYMENT_LINK`（Payment Link ID）、`STRIPE_PAYMENT_LINK_URL`（HTTPS）。Stripe Payment Link 固定数量为 1。API 绑定 `DB`、`ACTIVATION_LIMITER`、`REDEEM_LIMITER`、`REVOCATIONS_LIMITER` 和 `SIGNER`。兑换和作废名单各用固定路由键，在每个 Cloudflare 数据中心分别限制约每分钟 100 次和 120 次。WAF 规则也要覆盖作废名单路径，限制进入 Worker 的流量。
 - API 密钥为 `CODE_KEY`（32 个随机字节，标准 Base64）、`STRIPE_WEBHOOK_SECRET` 和 `STRIPE_SECRET_KEY`（读取 Checkout Session、PaymentIntent 和付款方式，读取和创建退款）。密钥按环境分开。
 - 签名 Worker 只通过 service binding 访问。变量 `LICENSE_KEY_ID` 是十进制密钥编号，密钥 `LICENSE_SIGNING_KEY` 是 P-256 PKCS#8 PEM 私钥。API Worker 只持有绑定。正式和测试环境都先部署各自的签名 Worker，再部署 API。签名密钥可以后设，设置完成前签名接口返回 503。
@@ -196,7 +196,11 @@ GitHub 版用 Gradle 属性 `vesqen.licenseApiBaseUrl` 设置 HTTPS 源站（不
 
 在 `server/usage` 运行 `node scripts/licenses.js <命令>`。`keygen --out <文件>` 只在屏幕输出验签公钥，`secret --out <文件>` 写入随机 Base64 密钥。两者都创建 0600 文件，拒绝覆盖。
 
-`show` 接受 `--session <id>`、`--purchase <id>` 或 `--code-file <文件>`。它列出购买状态、作废原因、预留时间 `reserved_at` 和签发状态 `license_issued`。未签发时 `activated_at` 为空，签发成功后沿用预留时间。核对 14 天内未激活的退款资格时，以 Stripe 付款时间和这里的签发状态为准。`show` 默认查本地 D1，远端读取必须明确给出 `--remote --config <路径> --database <名称>`。
+`show` 接受 `--payment-intent <pi_…>`、`--session <id>`、`--purchase <id>` 或 `--code-file <文件>`。它列出邮件状态、尝试次数、最近尝试时间、购买状态、作废原因、预留时间 `reserved_at` 和签发状态 `license_issued`。未签发时 `activated_at` 为空，签发成功后沿用预留时间。核对 14 天内未激活的退款资格时，以 Stripe 付款时间和这里的签发状态为准。`show` 默认查本地 D1，远端读取必须明确给出 `--remote --config <路径> --database <名称>`。
+
+`show` 还列出最近 365 天已用和剩余的激活次数，计入未过期的预留，排除作废、过期和重置前的记录。
+
+每日用 `pending-emails` 查看有效购买中跳过、停止重试和发送超过 24 小时的记录。先在 Stripe 和邮件服务中核实付款、收件人及是否已发出。用 `code --purchase <id> --code-key-file <文件>` 或将购买编号换为 `--session <id>`，在本机按当前代数重新计算并核对指纹。只有核对通过才显示激活码，不发信。不要将输出写入日志。
 
 `reset-activations --purchase <id>`、`revoke --purchase <id>` 和 `revoke-license --license <id>` 只打印 SQL。`rotate-code --purchase <id> --code-key-file <文件>` 只查询当前代数与冲突，再打印带有并发条件的 SQL 和新码。执行更新后，确认 `RETURNING` 返回了预期购买的新代数，再把码发给买家。重置后保留原有激活记录。
 
@@ -222,7 +226,7 @@ GitHub 版用 Gradle 属性 `vesqen.licenseApiBaseUrl` 设置 HTTPS 源站（不
 - Stripe 测试环境：Payment Link（数量固定为 1，价格设成含税）、指向测试 Worker 的 webhook、受限密钥（读取 Checkout Session、PaymentIntent 和付款方式，读取和创建退款）。
 - 按 [Stripe 付款后跳转设置](https://docs.stripe.com/payment-links/post-payment)配置正式链接 `https://vesqen.sumirenokai.com/buy/return/?session_id={CHECKOUT_SESSION_ID}`，测试链接换成测试官网源。保留花括号，完成页的语言由官网处理。
 - 生成许可证签名密钥（测试和正式）以及 `CODE_KEY`，并备份。`SUBJECT_KEY` 和 Google Cloud 设置等 Google 登录重新启用时再做。
-- Resend：添加发信域名，在 Cloudflare DNS 加三条记录，建一把只能发信的 key。关闭域名的[打开和点击追踪](https://resend.com/docs/dashboard/domains/tracking)。现有账号能否再加域名，开通时确认。
+- Resend：添加发信域名，在 Cloudflare DNS 加三条记录，建一把仅能从该域名发信的密钥，按环境写入 `RESEND_API_KEY`。保持关闭域名的[打开和点击追踪](https://resend.com/docs/dashboard/domains/tracking)。现有账号能否再加域名，开通时确认。
 - Managed Payments 的退款设置选“Email me for approval”（2026-12-10）。
 - vesqen@sumirenokai.com 要在 48 小时内有人回复。
 

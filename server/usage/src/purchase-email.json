@@ -1,0 +1,58 @@
+{
+  "zh": {
+    "name": "简体中文", "subjectLabel": "主题", "lang": "zh-CN",
+    "subject": "Vesqen 高级功能购买凭证",
+    "thanks": "感谢购买 Vesqen 高级功能。",
+    "unlock": "请在安装了 Vesqen 的手机上打开这封邮件，点击下面的按钮。Vesqen 打开后，轻触“确认解锁”。解锁时需要联网。",
+    "button": "在 Vesqen 中解锁",
+    "done": "如已在付款完成页解锁，目前无需再次操作。",
+    "keep": "请保留这封邮件。重新安装 Vesqen 或更换手机后，可以用同一个按钮恢复购买。",
+    "codeLabel": "备用激活码",
+    "manual": "如按钮无法打开 Vesqen，请在 Vesqen 的“设置 → 高级功能 → 恢复购买”中输入此码。",
+    "limit": "每笔购买在任意 365 天内可以激活 3 次。重新安装、清除应用数据、刷机或更换手机后再次激活，均计为一次；已经激活的安装不受影响。次数用完时请回复这封邮件，我们会免费恢复，无需重新购买。",
+    "share": "请勿转发这封邮件或分享激活码。付款收据由 Link 另行发送。",
+    "help": "如需帮助，请直接回复这封邮件。"
+  },
+  "en": {
+    "name": "English", "subjectLabel": "Subject", "lang": "en",
+    "subject": "Your purchase of Vesqen Pro features",
+    "thanks": "Thank you for buying Vesqen’s Pro features.",
+    "unlock": "Open this email on the phone where Vesqen is installed and tap the button below. When Vesqen opens, tap “Confirm and unlock”. Unlocking requires an internet connection.",
+    "button": "Unlock in Vesqen",
+    "done": "If you have already unlocked Pro features from the payment confirmation page, there is nothing more to do now.",
+    "keep": "Keep this email. After reinstalling Vesqen or moving to a new phone, use the same button to restore your purchase.",
+    "codeLabel": "Backup activation code",
+    "manual": "If the button does not open Vesqen, enter this code in Vesqen under Settings → Pro features → Restore purchase.",
+    "limit": "Each purchase can be activated 3 times in any 365 days. Activating again after reinstalling, clearing app data, flashing a new system or moving to a new phone counts as one activation. Installations already activated are not affected. If you run out, reply to this email and we will restore your activations free of charge; you don’t need to buy again.",
+    "share": "Do not forward this email or share the code. Link sends the payment receipt separately.",
+    "help": "If you need help, reply to this email."
+  },
+  "zh-hant": {
+    "name": "繁體中文", "subjectLabel": "主旨", "lang": "zh-Hant",
+    "subject": "Vesqen 進階功能購買憑證",
+    "thanks": "感謝購買 Vesqen 進階功能。",
+    "unlock": "請在裝有 Vesqen 的手機上開啟這封郵件，點選下方的按鈕。Vesqen 開啟後，輕觸「確認解鎖」。解鎖時需要連線。",
+    "button": "在 Vesqen 中解鎖",
+    "done": "如已在付款完成頁面解鎖，目前無需再次操作。",
+    "keep": "請保留這封郵件。重新安裝 Vesqen 或更換手機後，可以用同一個按鈕恢復購買。",
+    "codeLabel": "備用啟用碼",
+    "manual": "如按鈕無法開啟 Vesqen，請在 Vesqen 的「設定 → 進階功能 → 恢復購買」中輸入此碼。",
+    "limit": "每筆購買在任意 365 天內可以啟用 3 次。重新安裝、清除應用程式資料、刷機或更換手機後再次啟用，均計為一次；已經啟用的安裝不受影響。次數用完時請回覆這封郵件，我們會免費恢復，無需重新購買。",
+    "share": "請勿轉寄這封郵件或分享啟用碼。付款收據由 Link 另行傳送。",
+    "help": "如需協助，請直接回覆這封郵件。"
+  },
+  "ja": {
+    "name": "日本語", "subjectLabel": "件名", "lang": "ja",
+    "subject": "Vesqen Pro 機能の購入確認",
+    "thanks": "Vesqen の Pro 機能をご購入いただき、ありがとうございます。",
+    "unlock": "Vesqen をインストールしたスマートフォンでこのメールを開き、下のボタンをタップしてください。Vesqen が開いたら、「確認してロック解除」をタップします。ロック解除にはインターネット接続が必要です。",
+    "button": "Vesqen でロック解除",
+    "done": "支払い完了ページですでにロックを解除した場合、現時点で必要な操作はありません。",
+    "keep": "このメールは保管してください。Vesqen の再インストール後や機種変更後は、同じボタンで購入を復元できます。",
+    "codeLabel": "予備のアクティベーションコード",
+    "manual": "ボタンで Vesqen が開かない場合は、Vesqen の「設定 → Pro 機能 → 購入を復元」でこのコードを入力してください。",
+    "limit": "1 件の購入につき、任意の 365 日間に 3 回まで有効化できます。再インストール、アプリデータの消去、システムの書き換え、機種変更の後に再び有効化すると、それぞれ 1 回と数えます。有効化済みのインストールには影響しません。上限に達した場合は、このメールにご返信ください。無料で回数を回復します。再購入は不要です。",
+    "share": "このメールを転送したり、コードを共有したりしないでください。領収書は Link から別途送信されます。",
+    "help": "お困りの場合は、このメールにご返信ください。"
+  }
+}

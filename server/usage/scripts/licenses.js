@@ -6,7 +6,8 @@ import {fileURLToPath} from 'node:url';
 import {parseArgs} from 'node:util';
 import {FINGERPRINT, ID} from '../../signer/src/license-format.js';
 import {codeFingerprint, deriveCode, displayCode, normalizeCode} from '../src/purchase-code.js';
-import {SESSION_ID} from '../src/stripe-purchases.js';
+import {MAX_ACTIVATIONS, RESERVATION_MS, WINDOW_MS} from '../src/licenses.js';
+import {PAYMENT_INTENT, SESSION_ID} from '../src/stripe-purchases.js';
 
 const timestamp = "CAST(unixepoch('subsec') * 1000 AS INTEGER)";
 const quoted = (value, pattern) => {
@@ -16,15 +17,33 @@ const quoted = (value, pattern) => {
 };
 
 export function purchaseStatusSql(column, value) {
-  const columns = {id:ID, checkout_session:SESSION_ID, code_fingerprint:FINGERPRINT};
+  const columns = {id:ID, checkout_session:SESSION_ID, payment_intent:PAYMENT_INTENT, code_fingerprint:FINGERPRINT};
   if (!Object.hasOwn(columns, column)) throw new Error('Invalid purchase selector.');
   return `SELECT p.id AS purchase_id,p.checkout_session,p.payment_intent,p.created_at AS purchased_at,
     p.revoked_at AS purchase_revoked_at,p.revoke_reason,p.code_generation,p.activation_count_from,
+    COALESCE(p.email_status,'skipped') AS email_status,p.email_attempts,p.email_last_attempt_at,p.email_next_at,
     p.region_refund_submitted_at,p.region_refund_id,p.region_refund_status,a.id AS license_id,a.created_at AS reserved_at,
     CASE WHEN a.signed_license IS NOT NULL THEN a.created_at END AS activated_at,a.revoked_at AS license_revoked_at,
     a.signed_license IS NOT NULL AS license_issued
     FROM purchases p LEFT JOIN activations a ON p.id=a.purchase_id
     WHERE p.${column}=${quoted(value, columns[column])} ORDER BY a.created_at,a.id;`;
+}
+
+export function activationSummary(rows, now = Date.now()) {
+  const used = rows.filter(row => row.license_id && row.license_revoked_at === null &&
+    row.reserved_at >= Math.max(now - WINDOW_MS, row.activation_count_from ?? 0) &&
+    (row.license_issued || row.reserved_at > now - RESERVATION_MS)).length;
+  return {used, remaining:Math.max(0, MAX_ACTIVATIONS - used)};
+}
+
+export function pendingEmailsSql(now = Date.now()) {
+  if (!Number.isSafeInteger(now)) throw new Error('Invalid time.');
+  return `SELECT id AS purchase_id, checkout_session, payment_intent, created_at,
+    COALESCE(email_status,'skipped') AS email_status, email_attempts, email_last_attempt_at
+    FROM purchases WHERE revoked_at IS NULL AND (email_status IS NULL OR email_status='skipped'
+      OR (email_status='failed' AND email_next_at IS NULL)
+      OR (email_status='sending' AND email_last_attempt_at<${now - 86400000}))
+    ORDER BY created_at,id;`;
 }
 
 export function pendingRegionRefundsSql() {
@@ -50,16 +69,29 @@ export function mutationSql(command, value) {
   }
 }
 
+async function checkedCode({purchase, session}, key, query) {
+  if ((purchase === undefined) === (session === undefined)) throw new Error('Choose --purchase or --session.');
+  const where = purchase === undefined ? `checkout_session=${quoted(session, SESSION_ID)}` : `id=${quoted(purchase, ID)}`;
+  const [row] = query(`SELECT id,code_generation,code_fingerprint FROM purchases WHERE ${where} AND revoked_at IS NULL;`);
+  if (!row) throw new Error('No active purchase matches that ID.');
+  const generation = row.code_generation;
+  if (!Number.isSafeInteger(generation) || generation < 0 || generation > Number.MAX_SAFE_INTEGER - 32)
+    throw new Error('Invalid stored code generation.');
+  const code = await deriveCode(key, row.id, generation);
+  if (await codeFingerprint(code) !== row.code_fingerprint)
+    throw new Error('The supplied code key does not match this purchase.');
+  return {row, code};
+}
+
+export async function currentCode(selector, key, query) {
+  return displayCode((await checkedCode(selector, key, query)).code);
+}
+
 export async function rotateCode(purchaseId, key, query) {
   const id = quoted(purchaseId, ID);
-  const [purchase] = query(`SELECT code_generation,code_fingerprint FROM purchases WHERE id=${id} AND revoked_at IS NULL;`);
-  if (!purchase) throw new Error('No active purchase matches that ID.');
-  const {code_generation:previous, code_fingerprint:oldFingerprint} = purchase;
-  const old = quoted(oldFingerprint, FINGERPRINT);
-  if (!Number.isSafeInteger(previous) || previous < 0 || previous > Number.MAX_SAFE_INTEGER - 32)
-    throw new Error('Invalid stored code generation.');
-  if (await codeFingerprint(await deriveCode(key, purchaseId, previous)) !== oldFingerprint)
-    throw new Error('The supplied code key does not match this purchase.');
+  const {row} = await checkedCode({purchase:purchaseId}, key, query);
+  const previous = row.code_generation;
+  const old = quoted(row.code_fingerprint, FINGERPRINT);
   for (let generation = previous + 1; generation <= previous + 32; generation++) {
     const code = await deriveCode(key, purchaseId, generation);
     const next = quoted(await codeFingerprint(code), FINGERPRINT);
@@ -92,7 +124,7 @@ function queryD1(sql, {remote, config, database}) {
 async function main() {
   const [command, ...args] = process.argv.slice(2);
   const {values} = parseArgs({args, options:{
-    out:{type:'string'}, 'code-key-file':{type:'string'}, purchase:{type:'string'}, session:{type:'string'},
+    out:{type:'string'}, 'code-key-file':{type:'string'}, purchase:{type:'string'}, session:{type:'string'}, 'payment-intent':{type:'string'},
     'code-file':{type:'string'}, license:{type:'string'}, remote:{type:'boolean'}, config:{type:'string'}, database:{type:'string'},
   }});
   if (command === 'keygen' || command === 'secret') {
@@ -112,17 +144,32 @@ async function main() {
   const query = sql => queryD1(sql, {...values, database:values.database ?? 'vesqen-usage'});
   switch (command) {
     case 'show': {
-      const selectors = [values.purchase, values.session, values['code-file']].filter(value => value !== undefined);
-      if (selectors.length !== 1) throw new Error('show needs one of --purchase, --session or --code-file.');
+      const selectors = [values.purchase, values.session, values['payment-intent'], values['code-file']].filter(value => value !== undefined);
+      if (selectors.length !== 1) throw new Error('show needs one of --purchase, --session, --payment-intent or --code-file.');
       let sql;
       if (values.purchase) sql = purchaseStatusSql('id', values.purchase);
+      else if (values['payment-intent'] !== undefined) sql = purchaseStatusSql('payment_intent', values['payment-intent']);
       else if (values.session) sql = purchaseStatusSql('checkout_session', values.session);
       else {
         const code = await normalizeCode(readFileSync(values['code-file'], 'utf8').trim());
         if (!code) throw new Error('Invalid activation code.');
         sql = purchaseStatusSql('code_fingerprint', await codeFingerprint(code));
       }
-      console.log(JSON.stringify(query(sql), null, 2));
+      const rows = query(sql);
+      console.log(JSON.stringify(rows, null, 2));
+      if (rows.length) {
+        const {used, remaining} = activationSummary(rows);
+        console.log(`Last 365 days including active reservations: ${used} used, ${remaining} remaining.`);
+      }
+      break;
+    }
+    case 'pending-emails':
+      console.log(JSON.stringify(query(pendingEmailsSql()), null, 2));
+      break;
+    case 'code': {
+      if (!values['code-key-file']) throw new Error('code needs --code-key-file.');
+      const key = readFileSync(values['code-key-file'], 'utf8').trim();
+      console.log(await currentCode(values, key, query));
       break;
     }
     case 'pending-region-refunds':
@@ -143,7 +190,7 @@ async function main() {
       console.log(mutationSql(command, command === 'revoke-license' ? values.license : values.purchase));
       break;
     default:
-      throw new Error('Use keygen, secret, show, pending-region-refunds, reset-activations, rotate-code, revoke or revoke-license.');
+      throw new Error('Use keygen, secret, show, code, pending-emails, pending-region-refunds, reset-activations, rotate-code, revoke or revoke-license.');
   }
 }
 

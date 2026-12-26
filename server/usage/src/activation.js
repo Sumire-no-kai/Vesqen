@@ -1,3 +1,5 @@
+import {CLAIM_MS, mailQuotaSql, recipient, sendFirstEmail} from './purchase-email.js';
+import {emailLocale, purchaseMessage} from './purchase-message.js';
 import {InvalidRequest, readBoundedText} from './validation.js';
 import {codeFingerprint, deriveCode, displayCode, randomLicenseId} from './purchase-code.js';
 import {salesUnavailable} from './sales-regions.js';
@@ -16,7 +18,7 @@ function reply(status, value, extra = {}) {
 
 export const isActivationPath = path => ['/v1/stripe/webhook', '/v1/activation', '/v1/buy'].includes(path);
 
-export async function handleActivation(request, env, now, fetcher) {
+export async function handleActivation(request, env, now, fetcher, ctx) {
   const url = new URL(request.url);
   const cors = url.pathname === '/v1/activation' && env.ACTIVATION_ORIGIN
     ? {'access-control-allow-origin':env.ACTIVATION_ORIGIN, vary:'origin'} : {};
@@ -28,10 +30,10 @@ export async function handleActivation(request, env, now, fetcher) {
     if (env.ACTIVATION_INGEST !== 'open') return reply(503, {error:'SERVICE_PAUSED'}, cors);
     if (url.pathname === '/v1/stripe/webhook') {
       if (request.method !== 'POST') return reply(405, {error:'METHOD_NOT_ALLOWED'});
-      return await webhook(request, env, now, fetcher);
+      return await webhook(request, env, now, fetcher, ctx);
     }
     if (request.method !== 'GET') return reply(405, {error:'METHOD_NOT_ALLOWED'}, cors);
-    return await activationPage(url, env, now, fetcher, cors);
+    return await activationPage(url, env, now, fetcher, cors, ctx);
   } catch (error) {
     if (error instanceof InvalidRequest) return reply(error.status, {error:'INVALID_REQUEST'}, cors);
     return reply(503, SERVICE_UNAVAILABLE, cors);
@@ -58,7 +60,7 @@ function revoked(purchase, cors) {
   return reply(410, {error:purchase.revoke_reason === 'region' ? 'REGION_UNAVAILABLE' : 'REVOKED'}, cors);
 }
 
-async function activationPage(url, env, now, fetcher, cors) {
+async function activationPage(url, env, now, fetcher, cors, ctx) {
   const session = url.searchParams.get('session');
   if ([...url.searchParams.keys()].length !== 1 || !SESSION_ID.test(session ?? ''))
     return reply(400, {error:'INVALID_REQUEST'}, cors);
@@ -69,7 +71,7 @@ async function activationPage(url, env, now, fetcher, cors) {
     const checkout = await retrieveCheckout(env, fetcher, session);
     if (checkout?.id !== session || !eligibleCheckout(checkout, env)) return reply(404, {error:'NOT_FOUND'}, cors);
     if (checkout.payment_status !== 'paid') return reply(409, {error:'NOT_PAID'}, cors);
-    purchase = await fulfill(env, checkout, now, fetcher);
+    purchase = await fulfill(env, checkout, now, fetcher, ctx);
     if (!purchase) return reply(404, {error:'NOT_FOUND'}, cors);
   }
   if (purchase.revoked_at !== null) return revoked(purchase, cors);
@@ -79,11 +81,10 @@ async function activationPage(url, env, now, fetcher, cors) {
   const current = await purchaseFor(env, session);
   if (current?.revoked_at != null) return revoked(current, cors);
   if (current?.code_fingerprint !== fingerprint) return reply(503, SERVICE_UNAVAILABLE, cors);
-  // No delivery attempt until the purchase email service is enabled.
-  return reply(200, {code:displayCode(code), emailStatus:'skipped'}, cors);
+  return reply(200, {code:displayCode(code), emailStatus:current.email_status ?? 'skipped'}, cors);
 }
 
-async function webhook(request, env, now, fetcher) {
+async function webhook(request, env, now, fetcher, ctx) {
   if (!env.STRIPE_WEBHOOK_SECRET) return reply(503, SERVICE_UNAVAILABLE);
   const payload = await readBoundedText(request.body, 262144);
   if (!(await signed(payload, request.headers.get('stripe-signature'), env.STRIPE_WEBHOOK_SECRET, now)))
@@ -98,7 +99,7 @@ async function webhook(request, env, now, fetcher) {
   switch (event?.type) {
     case 'checkout.session.completed':
     case 'checkout.session.async_payment_succeeded':
-      if (eligibleCheckout(object, env) && object.payment_status === 'paid') await fulfill(env, object, now, fetcher);
+      if (eligibleCheckout(object, env) && object.payment_status === 'paid') await fulfill(env, object, now, fetcher, ctx);
       break;
     case 'refund.updated':
     case 'refund.failed':
@@ -131,7 +132,7 @@ async function paymentRevocation(env, paymentIntent) {
   return results[0]?.revoke_reason;
 }
 
-async function fulfill(env, checkout, now, fetcher) {
+async function fulfill(env, checkout, now, fetcher, ctx) {
   const paymentIntent = stripeId(checkout.payment_intent);
   if (!validPaymentIntent(paymentIntent)) throw new Error('invalid_payment_intent');
 
@@ -148,25 +149,43 @@ async function fulfill(env, checkout, now, fetcher) {
       WHERE id=? AND revoked_at IS NULL`).bind(now, purchase.id).run();
     purchase = await purchaseFor(env, checkout.id);
   }
-  if (!purchase) purchase = await insertPurchase(env, checkout.id, paymentIntent, now, blocked, earlierRevocation);
+  if (!purchase) purchase = await insertPurchase(env, checkout, paymentIntent, now, blocked, earlierRevocation, fetcher, ctx);
   if (purchase?.revoke_reason === 'region') return finishRegionRefund(env, purchase, now, fetcher);
   return purchase;
 }
 
-async function insertPurchase(env, checkoutId, paymentIntent, now, blocked, earlierRevocation) {
+async function insertPurchase(env, checkout, paymentIntent, now, blocked, earlierRevocation, fetcher, ctx) {
+  const checkoutId = checkout.id;
+  const to = recipient(env, checkout);
   const id = randomLicenseId();
   for (let generation = 0; generation < 32; generation++) {
-    const fingerprint = blocked || earlierRevocation ? null : await codeFingerprint(await deriveCode(env.CODE_KEY, id, generation));
+    const code = blocked || earlierRevocation ? null : await deriveCode(env.CODE_KEY, id, generation);
+    const fingerprint = code && await codeFingerprint(code);
     // Read the prior revocation inside the write, including refunds that raced the Stripe lookup.
-    const {results} = await env.DB.prepare(`INSERT INTO purchases
-      (id,checkout_session,payment_intent,created_at,revoked_at,revoke_reason,code_fingerprint,code_generation)
-      SELECT ?1,?2,?3,?4,COALESCE(revoked_at,CASE WHEN ?5 THEN ?4 END),
+    const {results} = await env.DB.prepare(`WITH claim AS MATERIALIZED (
+        SELECT revoked_at, revoke_reason, CASE
+          WHEN revoked_at IS NOT NULL OR ?5 THEN NULL
+          WHEN ?8 AND ${mailQuotaSql} THEN 'sending' ELSE 'skipped' END AS status
+        FROM (SELECT 1) LEFT JOIN activation_payment_revocations ON payment_intent=?4
+      ) INSERT INTO purchases
+      (id,checkout_session,payment_intent,created_at,revoked_at,revoke_reason,code_fingerprint,code_generation,
+       email_status,email_attempts,email_last_attempt_at,email_next_at,email_generation)
+      SELECT ?1,?3,?4,?2,COALESCE(revoked_at,CASE WHEN ?5 THEN ?2 END),
         COALESCE(revoke_reason,CASE WHEN ?5 THEN 'region' END),
-        CASE WHEN revoked_at IS NULL THEN ?6 END,?7
-      FROM (SELECT 1) LEFT JOIN activation_payment_revocations ON payment_intent=?3
-      WHERE true ON CONFLICT DO NOTHING RETURNING *`)
-      .bind(id, checkoutId, paymentIntent, now, Number(blocked), fingerprint, generation).all();
-    if (results.length) return results[0];
+        CASE WHEN revoked_at IS NULL THEN ?6 END,?7,status,status IS 'sending',
+        CASE WHEN status='sending' THEN ?2 END,CASE WHEN status='sending' THEN ?2+?9 END,
+        CASE WHEN status='sending' THEN ?7 END
+      FROM claim WHERE true ON CONFLICT DO NOTHING RETURNING *`)
+      .bind(id, now, checkoutId, paymentIntent, Number(blocked), fingerprint, generation, Number(!!to),
+        CLAIM_MS).all();
+    if (results.length) {
+      const purchase = results[0];
+      if (purchase.email_status === 'sending') {
+        const message = purchaseMessage(emailLocale(checkout.locale), code);
+        ctx.waitUntil(sendFirstEmail(env, fetcher, purchase, to, message));
+      }
+      return purchase;
+    }
     const existing = await purchaseFor(env, checkoutId);
     if (existing) {
       if (existing.payment_intent !== paymentIntent) return null;
