@@ -70,6 +70,42 @@ class DefaultDeviceReporterTest {
         assertEquals(DeviceReportState.Editing, reporter.snapshot.value.state)
     }
 
+    @Test fun `a late receipt after discard cannot retire records or replace the next preview`() = runBlocking {
+        val receipt = CompletableDeferred<Unit>()
+        var retired = 0
+        val submissions = mutableListOf<ByteArray>()
+        val uploader = object : DeviceReportUploader {
+            override suspend fun upload(report: DeviceReportArtifact): DeviceReportUploadResult {
+                submissions += report.copyBytes()
+                // Model an I/O completion that races with cancellation.
+                if (submissions.size == 1) withContext(NonCancellable) { receipt.await() }
+                return DeviceReportUploadResult.Uploaded("receipt")
+            }
+        }
+        val reporter = DefaultDeviceReporter(
+            CoroutineScope(coroutineContext + Dispatchers.Unconfined), { reportData() },
+            DeviceReportSharer { _, _ -> null }, uploader, delivered = { retired++ },
+        )
+        reporter.setOptions(DeviceReportOptions(crashes = true))
+        reporter.generate()
+        val first = (reporter.snapshot.value.state as DeviceReportState.Preview).report
+        reporter.send(DeviceReportDelivery.UPLOAD)
+        reporter.discard()
+        reporter.setOptions(DeviceReportOptions())
+        reporter.send(DeviceReportDelivery.UPLOAD)
+        reporter.generate()
+        val next = reporter.snapshot.value.state as DeviceReportState.Preview
+        receipt.complete(Unit)
+        yield()
+        assertSame(next, reporter.snapshot.value.state)
+        assertArrayEquals(first.copyBytes(), submissions.single())
+        assertEquals(0, retired)
+        reporter.send(DeviceReportDelivery.UPLOAD)
+        assertArrayEquals(next.report.copyBytes(), submissions.last())
+        assertEquals(2, submissions.size)
+        assertEquals(1, retired)
+    }
+
     @Test fun `delivery failure retains preview and retry never recaptures`() = runBlocking {
         var captures = 0
         var fail = true

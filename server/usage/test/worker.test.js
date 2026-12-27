@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {handle,prune} from '../src/worker.js';
 import {DISTINCT_VALUES_PER_DAY} from '../src/limits.js';
 import {hasDuplicateKeys} from '../src/validation.js';
+import {querySql} from '../scripts/query.js';
 import {environment} from './database.js';
 import {ping,report,request} from './fixtures.js';
 const now=Date.parse('2026-10-04T12:00:00Z');
@@ -86,6 +87,45 @@ test('daily hard caps atomically roll back totals dimensions and report writes',
   env.DB.db.exec("INSERT INTO daily_report_counts VALUES('2026-10-04',100)");
   assert.equal((await handle(request(report(),'/v1/reports'),env,now)).status,429);
   assert.equal(env.DB.rows('SELECT * FROM reports').length,0);
+});
+
+test('a full daily bucket does not consume the other endpoint or undo its accepted writes',async t=>{
+  for (const usageFull of [true,false]) {
+    const env=environment();
+    t.after(()=>env.DB.close());
+    env.DB.db.exec(usageFull
+      ? "INSERT INTO daily_totals VALUES('2026-10-04',10000,10000,0,0)"
+      : "INSERT INTO daily_report_counts VALUES('2026-10-04',100)");
+    const usage=()=>handle(request(),env,now);
+    const upload=()=>handle(request(report(),'/v1/reports'),env,now);
+    const [full,open]=usageFull ? [usage,upload] : [upload,usage];
+    assert.equal((await open()).status,usageFull ? 201 : 200);
+    const tables=['daily_totals','daily_dimensions','daily_report_counts','reports'];
+    const snapshot=()=>tables.map(table=>env.DB.rows('SELECT * FROM '+table));
+    const before=snapshot();
+    const refused=await full();
+    assert.equal(refused.status,429);
+    assert.deepEqual(await refused.json(),{error:'DAILY_LIMIT_REACHED'});
+    assert.deepEqual(snapshot(),before);
+  }
+});
+
+test('an owner can look up and delete only the chosen receipt without resetting quota',async t=>{
+  const env=environment();
+  t.after(()=>env.DB.close());
+  const received=Date.now();
+  const upload=async()=> (await (await handle(request(report(),'/v1/reports'),env,received)).json()).reportId;
+  const first=await upload();
+  const second=await upload();
+  const lookup=id=>env.DB.rows(querySql('report',id));
+  assert.deepEqual(JSON.parse(lookup(first)[0].document),report());
+  const counts=env.DB.rows(querySql('report-counts'));
+  env.DB.db.exec(querySql('delete-report',first));
+  assert.deepEqual(lookup(first),[]);
+  assert.equal(lookup(second)[0].id,second);
+  assert.deepEqual(env.DB.rows(querySql('report-counts')),counts);
+  env.DB.db.exec('UPDATE reports SET expires_at=unixepoch()*1000-1');
+  assert.deepEqual(lookup(second),[]);
 });
 
 test('report is private validated document with a per-report receipt and seven-day expiry',async t=>{
