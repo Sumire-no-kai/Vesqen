@@ -79,7 +79,7 @@ internal class CrashReportRuntime(
         CrashHistorySnapshot(records, availability.get())
     }
 
-    /** A report holding [records] was uploaded, shared or emailed; they have done their job. */
+    /** A report holding [records] was uploaded. After sharing or emailing they stay until they expire. */
     fun delivered(records: List<CrashRecord>) {
         if (records.isEmpty()) return
         scope.launch(Dispatchers.IO) { storage { store.delete(records.map(CrashRecord::id)) } }

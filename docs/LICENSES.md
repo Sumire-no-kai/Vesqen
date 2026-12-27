@@ -224,7 +224,7 @@ GitHub 版用 Gradle 属性 `vesqen.licenseApiBaseUrl` 设置 HTTPS 源站（不
 
 ## 所有者要做的设置
 
-- 测试和正式环境分别先执行 D1 迁移 0005、0006，再部署新 Worker。保留原有 Webhook 事件，新增订阅 `refund.updated` 和 `refund.failed`。
+- 测试和正式环境分别先应用 `server/usage/migrations` 中的全部 D1 迁移（目前到 0007），再部署新 Worker。保留原有 Webhook 事件，新增订阅 `refund.updated` 和 `refund.failed`。
 - Stripe 测试环境：Payment Link（数量固定为 1，价格设成含税）、指向测试 Worker 的 webhook、受限密钥（读取 Checkout Session、PaymentIntent 和付款方式，读取和创建退款）。
 - 按 [Stripe 付款后跳转设置](https://docs.stripe.com/payment-links/post-payment)配置正式链接 `https://vesqen.sumirenokai.com/buy/return/?session_id={CHECKOUT_SESSION_ID}`，测试链接换成测试官网源。保留花括号，完成页的语言由官网处理。
 - 生成许可证签名密钥（测试和正式）以及 `CODE_KEY`，并备份。`SUBJECT_KEY` 和 Google Cloud 设置等 Google 登录重新启用时再做。
@@ -243,7 +243,7 @@ GitHub 版用 Gradle 属性 `vesqen.licenseApiBaseUrl` 设置 HTTPS 源站（不
 
 ### 收费候选验收记录（#277）
 
-每轮用同一份候选记录 App、API、签名服务和官网的提交、APK 校验值、四语政策与条款的来源，以及下列结果。记录通过、失败或未验收，避免保存支付凭证与用户信息。
+每轮用同一份候选记录 App、API、签名服务和官网的提交、APK 校验值、四语政策与条款的来源，以及下列结果。测试签名公钥只能配给 debug 和 deviceTest 构建，因此付款、兑换和作废用同一提交的测试构建验收，签名身份、App Link 和两个渠道的最终清单用正式候选验收，两个 APK 的校验值分别记录。记录通过、失败或未验收，避免保存支付凭证与用户信息。
 
 - 对照两个渠道的最终清单。GitHub 版核对正式签名身份和 App Link 的站点关联，分别测试已安装和未安装时的跳转、浏览器回落、二维码、手动输入及解锁确认。Play 版不能出现外部激活和自更新入口。
 - 核对测试环境的 API 路由、签名服务隔离、绑定和日志留存范围。分别跑付款通知先到、页面先到、邮件延迟和重试。邮件服务接受和实际收到分开填写。

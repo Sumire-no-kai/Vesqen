@@ -1,6 +1,6 @@
 # Direct USB output
 
-This guide describes the M7 development builds. Direct USB output remains disabled by default in Release builds until the 2.0 rollout. Device results are recorded in [M7 device acceptance](M7_DEVICE_ACCEPTANCE.md).
+This guide describes direct USB output, which every build type includes since 2.0.0-beta.1. `-Pvesqen.directUsb=false` builds without it. Device results are recorded in [M7 device acceptance](M7_DEVICE_ACCEPTANCE.md).
 
 ## Starting playback
 

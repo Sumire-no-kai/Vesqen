@@ -34,7 +34,7 @@ internal object DeviceReportVocabulary {
         "routeKind" to RouteKind.entries.map { it.name },
         "bluetoothSegmentStatus" to BluetoothSegmentStatus.entries.map { it.name },
     )
-    /** playbackContainerFromFileName in PlaybackController. */
+    /** containerFromFileName in TelemetryMediaItemExtras. */
     val containers = setOf("flac", "wave", "wav", "aiff", "mpeg_audio", "mp4", "adts", "ogg", "dsf", "dsdiff")
     /** Library MIME hints plus the MIME types Media3 reports for decoder input. */
     val mimes = M1_AUDIO_FORMAT_MATRIX.flatMapTo(sortedSetOf()) { it.mimeHints } + setOf(

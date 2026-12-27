@@ -17,9 +17,11 @@ Display the **complete** `report.previewText`. Only after the user confirms, cal
 share file receive the same immutable artifact; sending never captures again.
 Changing options or discarding invalidates the preview and cancels pending work.
 A delivery failure retains the artifact for retry; errors are reason codes for UI
-localization. Success moves to `Sent(report, delivery, reportId)`, from which the same report
-can be sent again. `reportId` is the server receipt for an upload and null for
-share/email. `DeviceReportUploader.upload` now returns `DeviceReportUploadResult`
+localization. Success moves to `Sent(report, delivery)`, from which the same report
+can be sent again. `DeviceReportSnapshot.receipts` holds the server receipt of every
+accepted upload of this report, oldest first. A receipt is the only way to ask for early
+deletion, so sharing, emailing, uploading again and failures keep it; a new or discarded
+report clears it. `DeviceReportUploader.upload` now returns `DeviceReportUploadResult`
 (`Uploaded(reportId)` or `Failed(reason)`); custom implementations must adopt that
 result. The Debug uploader exposes a configurable receipt and failure.
 Successful sharing means Android accepted the chooser request,
@@ -140,9 +142,10 @@ cannot be read, the question is not asked and the crash section says
 `STORAGE_UNAVAILABLE`. On the first run of a version with this feature, unseen
 native-crash and ANR exits from the last seven days count once.
 
-**Sending.** `DefaultDeviceReporter` hands the data behind a successfully uploaded,
-shared or emailed report to the runtime, which deletes exactly the crash records that
-report contained. A send cancelled by starting over keeps them until they expire.
+**Sending.** `DefaultDeviceReporter` hands the data behind a successfully uploaded
+report to the runtime, which deletes exactly the crash records that report contained.
+Sharing or emailing never confirms delivery, so those records stay until they expire,
+as they do after a send cancelled by starting over.
 Uploads use the same `/v1/reports` uploader and the #96 service switch as every
 other report.
 

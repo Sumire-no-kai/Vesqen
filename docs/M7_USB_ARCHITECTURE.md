@@ -62,7 +62,7 @@ flowchart TD
 | `ExactPcmConverter` | `:usb-engine` 的 `usb/pcm` 包 | 自有输出对 PCM 样本做精确转换和校验。 |
 | `UsbAttachActivity` | `:app`，新增 | 接收系统的 USB 插入事件（D8），不显示界面。 |
 | `UacDescriptorParser` | `:usb-engine`，新增 | 把原始描述符解析为静态能力 `UsbAudioTopology`。纯函数，不依赖 Android。 |
-| `UacControlClient` | `:usb-engine`，新增 | UAC1 和 UAC2 各自的时钟、音量控制请求，带边界检查和超时。经小型接口访问 USB，可以用假实现测试。 |
+| `Uac1ControlClient`、`Uac2ControlClient` | `:usb-engine`，新增 | UAC1 和 UAC2 各自的时钟、音量控制请求，带边界检查和超时。经小型接口访问 USB，可以用假实现测试。 |
 | `StreamingPlanner` | `:usb-engine`，新增 | 按静态能力、运行时能力和源格式确定 `StreamingPlan`。纯函数。 |
 | `DirectUsbSession` | `:usb-engine`，新增 | 从接管到释放的状态机和清理记录。生命周期长于单个 `AudioOutput`。一个会话只接管一次，再次接管时新建会话。USB 连接经 `UsbLink` 访问，原生数据流经 `UsbStream` 访问，测试中都可以用假实现。 |
 | `UsbStreamEngine` | `:usb-engine`，新增 | JNI 封装。第一次需要时才调用 `System.loadLibrary`；加载失败按失败关闭，并带上加载器给出的原因（`Creation.LibraryUnavailable`）。 |
@@ -173,7 +173,7 @@ M7-4 要注意：Media3 会在当前曲目播完前为下一首配置输出，�
 
 1. 模式为系统输出时，不进入严格路径。
 2. API 34 及以上，且 `getSupportedMixerAttributes()` 含有 bit-perfect 配置时，使用官方通道。格式不兼容时在曲目边界暂停，提示改用系统输出或跳过。保留官方路径优先的选择。代价是设备只暴露少量官方格式时，自有输出的更多格式不会被利用，这一点如实说明。
-3. 其余情况使用自有输出，条件为 `vesqen.directUsb` 构建开关已开启、设备支持 USB Host，且只连接了一台 USB 音频输出设备。连接多台时按 `DIRECT_DEVICE_AMBIGUOUS` 失败关闭，第一版不提供选择界面。Android 还没有为设备建立音频路由、但 USB Host 已经列出音频类设备时，同样检查自有输出；两者都没有时才按没有设备说明（#293）。
+3. 其余情况使用自有输出，条件为 `vesqen.directUsb` 构建开关已开启、设备支持 USB Host，且只连接了一台 USB 音频设备（USB 麦克风和 MIDI 键盘也计算在内）。连接多台时以 `direct_usb.device_ambiguous` 失败关闭，第一版不提供选择界面。Android 还没有为设备建立音频路由、但 USB Host 已经列出音频类设备时，同样检查自有输出；两者都没有时才按没有设备说明（#293）。
 4. 描述符不受支持时说明原因。下一首没有匹配格式时，在旧输出排空后暂停。
 
 选择结果在该连接期间缓存，因为接管后 `AudioDeviceInfo` 会消失，无法再次查询。拔出后清除缓存。
@@ -362,7 +362,7 @@ URB 的大小按时长计算：每个约 16 到 32 ms，不超过内核上限的
 - UAC1 和 UAC2 的传输机制相同。全速和高速的反馈格式不同，反馈值须换算为"每个实际服务间隔的帧数"。
 - 反馈的更新周期按版本计算。UAC1 是 2^`bRefresh` ms，`bRefresh` 的合法范围是 1 到 9。UAC2 没有这个字段，周期由 `bInterval` 决定。
 - 反馈端点分两处检查。`streamingBlockers` 只凭描述符判断方向、传输类型、用途、最小包长（3 字节）、多事务、`bInterval` 的范围、UAC1 的 `bRefresh` 和地址引用。`StreamingPlan` 知道实际速度，按 `bInterval` 计算实际的轮询间隔（全速 2^(n-1) 帧，高速 2^(n-1) 个微帧），usbdevfs 也按它调度。2026-11-14 确定（#284 第 3 块），与 Linux 内核相同：反馈每次请求 `wMaxPacketSize` 和 4 字节中较小的一个，包长不按速度要求；格式由第一个值判断，高速设备以 3 字节发送也能读取。UAC1 规范要求 `bInterval` 为 1，这一条不强制：间隔不为 1 时按声明的间隔调度，载荷放不下就拒绝（见实现计划的严格决定表）。
-- 隐式反馈的设备第一版不支持，按 `FEEDBACK_UNSUPPORTED` 失败关闭。
+- 第一版不支持隐式反馈。规划时排除使用隐式反馈的 alternate setting：播放端点自身标为隐式反馈时，原因是 `UacStreamingBlocker.IMPLICIT_FEEDBACK`；反馈来自录音端点时，播放接口没有反馈端点，原因是 `ASYNCHRONOUS_WITHOUT_FEEDBACK`。设备没有其他可用格式时，按 `directRefusal` 给出的格式原因拒绝，例如 `direct_usb.no_matching_format`。
 - 反馈值按 Linux 内核的方式读取（2026-11-14 实现，#284）：规范规定全速为 10.14 格式、3 字节，高速为 16.16 格式、4 字节，但很多设备不按规范发送，因此第一个值通过移位找到格式，使它落在标称速率的 −25 % 到 +50 % 之间。之后的值不低于标称速率的 87.5 %，不超过一个包能容纳的帧数，也不超过标称速率的 150 %，才会采用；否则不采用，并从下一个值重新判断格式。采用的值换算为每个数据包的 16.16 帧数，小数部分累积到后面的包。
 - #384 的主机回归使用 48 kHz、125 µs、每包最多 7 帧的四字节反馈。依次输入 Q16 表示的 6、3、3、6、6，当前解码器依次接受、拒绝、接受、拒绝、接受，保留值始终为 6。两次拒绝后的重新判定说明单个包不足以区分换算比例变化和异常样本。#431 真机验收要在同一 UAC2 端点对齐描述符、反馈间隔和包容量，核对实际交付帧数、欠载及恢复或超时。缺少这组证据前保留现有阈值。
 - 反馈端点始终保持两个 URB 在途，每个 URB 约覆盖 32 ms，轮询间隔更长时只含一个包。输出退休只取消数据 URB，反馈 URB 继续轮询，新输出沿用当前速率。有效期按轮询次数计算，不按挂钟，所以数据面线程本身的延迟不会被当成设备没有反馈。
@@ -383,7 +383,7 @@ URB 的大小按时长计算：每个约 16 到 32 ms，不超过内核上限的
 
 - `getPositionUs()` 等于 `mediaFramesProcessed` 加单调时钟插值，插值不超过 `mediaFramesSubmitted`。
 - 数据面自行补入的静音不计入。暂停和欠载时位置不增长。
-- 流结束等待全部媒体帧处理完成。丢失的帧不会让流结束一直等下去，也不算作成功交付；最后一个包失败时，流正常结束，连续性记为中断。
+- 流结束等待全部媒体帧处理完成。丢失的帧不会让流结束一直等下去，也不算作成功交付；最后一个包失败时，流正常结束，失败包和丢失帧照常计数。
 - 每个 `AudioOutput` 有独立的 epoch，计数从 0 开始。会话可以跨输出存活，但旧 epoch 的完成记录只回收，不计入新输出。原生层另外累计整个会话的已交付帧、丢失帧、欠载次数和失败包数；在旧 epoch 退休期间完成的包也计入这些总数，不要求接管层在 epoch 切换前读到最后一次快照（#296）。
 - USB 交付不等于 DAC 已经呈现，DAC 内部的缓冲延迟无法测量。Audio Proof 只说明 USB 交付的时刻，不把它写成呈现时刻。
 
@@ -393,14 +393,14 @@ URB 的大小按时长计算：每个约 16 到 32 ms，不超过内核上限的
 
 | 情况 | 判定 | 处理 |
 | --- | --- | --- |
-| 单包失败或 `actual_length` 不足，URB 总体完成 | 逐包检查 `status` 和 `actual_length` | 这些帧计入 `mediaFramesLost`，同样计入 `mediaFramesProcessed`，标记本次流不连续。时间窗内超过阈值（默认值待实测）时按 `USB_TRANSFER_FAILED` 失败关闭。 |
+| 单包失败或 `actual_length` 不足，URB 总体完成 | 逐包检查 `status` 和 `actual_length` | 这些帧计入 `mediaFramesLost`，同样计入 `mediaFramesProcessed`，链路页显示失败包和丢失帧的累计次数，播放继续。现有实现没有按丢包数量失败关闭的阈值，是否需要以及取值待 DAC 实测后决定。URB 提交或回收本身出错时才按 `USB_TRANSFER_FAILED` 失败关闭。 |
 | 反馈中断 | 超过有效期没有有效反馈 | 按 `FEEDBACK_TIMEOUT` 失败关闭。 |
 | 反馈异常 | 超过有效期没有有效反馈，期间收到过超出范围的值 | 按 `FEEDBACK_OUT_OF_RANGE` 失败关闭。 |
-| 欠载 | 环形缓冲为空 | 填充静音、计数、标记本次流不连续，触发 `onUnderrun()`。 |
+| 欠载 | 环形缓冲为空 | 填充静音并计入欠载次数，播放继续，链路页显示累计次数。 |
 | 主动取消 | 由输出退休或停止发起 | 不算错误，也不推进任何媒体计数。 |
 | 设备消失 | `ENODEV` | 按 `DEVICE_DISCONNECTED` 失败关闭。 |
 
-路径声明和流的连续性分开表达。`ACTIVE` 说明路径按原值传输；`streamContinuity` 说明本次流是否连续完整，链路页显示欠载和传输错误的次数。插入静音或丢包后不得写成完整的逐样本一致流，已有的签名验证记录也不能替代本次流的错误证据。
+路径声明和流的连续性分开表达。`ACTIVE` 说明路径按原值传输；单个输出是否连续完整由它自己的欠载、失败包和丢失帧计数说明。链路页显示的是本次接管以来的累计次数（`DirectUsbSession.totals()`），切歌、跳转和切换格式后不清零。插入静音或丢包后不得写成完整的逐样本一致流，已有的签名验证记录也不能替代本次流的错误证据。
 
 ### 线程和通信
 
@@ -484,7 +484,7 @@ iQOO 9 的 ROM 在接管期间息屏 23 秒后冻结应用，USB 数据随之停
 
 ## USB 权限
 
-- 只有用户操作才弹出系统授权框。服务启动和恢复队列时没有权限，只显示状态（沿用 #34 的规则）。拒绝授权时报告 `USB_PERMISSION_DENIED`。
+- 只有用户操作才弹出系统授权框。服务启动和恢复队列时没有权限，只显示状态（沿用 #34 的规则）。拒绝授权时报告 `direct_usb.permission_denied`。
 - 用户关闭麦克风访问时，系统会拒绝带麦克风输入的设备的 USB 权限。应用无法区分这种情况和普通拒绝，因此失败说明须同时提到这一可能。
 - 按 D8，清单声明 `UsbAttachActivity`，带 `USB_DEVICE_ATTACHED` 过滤器（`<usb-device class="1" />`，系统也会匹配接口类别，因此复合设备同样适用）。它默认禁用，用户开启严格模式时启用，切回系统输出时禁用，未开启严格模式的用户插入 DAC 时不受打扰。
 - 用户选择"始终使用"后，系统在插入时直接授权并启动这个 Activity。它不显示界面，也不读取 Intent 中的设备参数，发出重新判定的信号后立即结束。路由增加可能早于授权，也可能根本不发生，因此不能依赖 `onAudioDevicesAdded()` 感知授权完成。没有运行中的服务时不需要处理，服务启动时会重新判定。
@@ -506,7 +506,7 @@ iQOO 9 的 ROM 在接管期间息屏 23 秒后冻结应用，USB 数据随之停
 
 ## 安全与隐私
 
-- 描述符解析使用带边界检查的 Kotlin 代码。长度异常或拓扑不完整时报告 `DESCRIPTOR_UNSUPPORTED`，不崩溃。控制请求的响应同样检查长度和取值范围。
+- 描述符解析使用带边界检查的 Kotlin 代码。长度异常、结构错误或无法确定当前配置时报告 `direct_usb.descriptors_refused`，不崩溃。能够解析但缺少播放所需的部分时，按缺少的内容报告，例如 `direct_usb.no_playback_function`、`direct_usb.no_matching_format` 或 `direct_usb.volume_control_failed`。控制请求的响应同样检查长度和取值范围。
 - native 层再次校验配置：包长不超过每间隔最大载荷，反馈值限制在范围内，`actual_length` 不超过缓冲区。
 - `UsbAttachActivity` 必须导出才能接收系统启动，因此不读取 Intent 中的设备参数，不显示界面，除发出重新判定的信号外不执行其他操作。
 - 不新增网络传输。使用统计已经发送 `bitPerfectMixer`，设备报告的音频能力部分已经包含 VID/PID 和接口协议（D7）。
@@ -519,7 +519,7 @@ iQOO 9 的 ROM 在接管期间息屏 23 秒后冻结应用，USB 数据随之停
 | Media3 到 PCM | `androidTest`，假的 `AudioOutputProvider`，不需要 DAC | 见"捕获测试"；普通输出和严格模式分别验证 |
 | 描述符解析和 `StreamingPlanner` | JVM 单元测试，使用真实 DAC 的描述符样本 | 静态解析、运行时数值 unknown、畸形输入、`bInterval` 大于 1、多事务结构被拒绝 |
 | `ExactPcmConverter` | JVM 单元测试 | 全部 16 位取值和 24 位边界值经 float 还原后一致；非整数样本被拒绝；错误元数据；已截断的合法格点；真实的解码器到 Sink 输入组合 |
-| `UacControlClient` | JVM 单元测试，使用假 USB 传输 | UAC1 和 UAC2 的请求流程；固定时钟；只读音量；设置和读回失败 |
+| `Uac1ControlClient`、`Uac2ControlClient` | JVM 单元测试，使用假 USB 传输 | UAC1 和 UAC2 的请求流程；固定时钟；只读音量；设置和读回失败 |
 | `DirectUsbSession` | JVM 单元测试，使用假 USB 传输 | 可继续的清理失败和安全屏障分开；回收确认超时、拔出时各资源的归属；接管标记的保留和清除；状态转换；过期回调 |
 | `DirectUsbAudioOutput` | 真实的 Sink 加假传输 | 环形缓冲和 URB 都有数据时 seek、重建：新世代获准写入前，旧世代已停止提交并完成回收，旧数据不混入新世代；`release()` 幂等，`onReleased()` 恰好一次 |
 | `UsbOutputCoordinator` | JVM 单元测试（Robolectric）。现有状态机已有 `UsbOutputCoordinatorTest`，M7-4 起增加假会话 | 路径选择、generation、模式、设备、焦点、曲目和超时入口、失去焦点后路由重新出现不被抢回、失败路径不出现错误的 `ACTIVE` |
@@ -534,7 +534,7 @@ usb-engine/
   src/main/java/.../usb/
     descriptor/                 UacDescriptorParser、UsbAudioTopology
     pcm/                        ExactPcmConverter
-    control/                    UacControlClient
+    control/                    Uac1ControlClient、Uac2ControlClient
     plan/                       StreamingPlanner、StreamingPlan
     session/                    DirectUsbSession、清理记录
     engine/                     UsbStreamEngine
