@@ -30,7 +30,7 @@ export function querySql(command, value) {
   if (command === 'report-counts' && value === undefined)
     return 'SELECT day,count FROM daily_report_counts ORDER BY day DESC LIMIT 30;';
   if (command === 'reports' && value === undefined)
-    return "SELECT id,received_at,expires_at,length(document) AS bytes FROM reports WHERE expires_at > unixepoch()*1000 ORDER BY received_at DESC LIMIT 50;";
+    return "SELECT id,received_at,expires_at,length(CAST(document AS BLOB)) AS bytes FROM reports WHERE expires_at > unixepoch()*1000 ORDER BY received_at DESC LIMIT 50;";
   if (command === 'report' && UUID.test(value ?? ''))
     return `SELECT id,received_at,expires_at,document FROM reports WHERE id='${value}' AND expires_at > unixepoch()*1000;`;
   if (command === 'delete-report' && UUID.test(value ?? ''))

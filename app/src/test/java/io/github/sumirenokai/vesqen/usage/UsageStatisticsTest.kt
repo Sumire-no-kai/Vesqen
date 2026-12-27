@@ -287,6 +287,28 @@ class UsageStatisticsTest {
         assertEquals(1, standalone)
     }
 
+    @Test fun aFailedConsentWriteCannotReleaseAnOfflinePing() = runBlocking {
+        val store = MemoryStore(ready.copy(enabled = false, consent = UsageConsent.DECLINED))
+        var online = false
+        var sends = 0
+        val engine = engine(store, region = { UsageRegionPolicy.EXPLICIT_CONSENT },
+            online = { online }, transport = UsageTransport { sends++; null })
+        assertFalse(engine.onForeground())
+        store.fail = true
+        engine.setEnabled(true)
+        assertEquals(UsageSettingsStatus.STORAGE_UNAVAILABLE, engine.snapshot.value.status)
+        online = true
+        assertFalse(engine.onForeground())
+        assertEquals(UsageConsent.DECLINED, store.value!!.consent)
+        assertEquals(0, sends)
+
+        store.fail = false
+        engine.setEnabled(true)
+        assertTrue(engine.onForeground())
+        assertFalse(engine.onForeground())
+        assertEquals(1, sends)
+    }
+
     @Test fun anUndecidedPersonInAConsentRegionIsNeverShownAsSending() = runBlocking {
         // Saved in a default-on region before the introduction was answered, then opened in the EU.
         val store = MemoryStore(UsagePreferences(enabled = true, consent = UsageConsent.UNDECIDED, introductionCompleted = false))

@@ -64,6 +64,20 @@ The owner can stop either endpoint at once without touching the app:
   sending at all, change `service/status.json` on the website as well (#96): apps read it
   right before each ping or upload and send nothing unless the matching entry is `enabled`.
 
+## Diagnosing delivery without collecting more data
+
+Compare UTC daily totals and `report-counts` separately with the configured caps.
+A `429 DAILY_LIMIT_REACHED` means that endpoint reached its daily budget.
+A `429 RATE_LIMITED` can reflect a short burst even when the daily totals are low.
+Each endpoint shares its budget across callers. Check `SERVICE_PAUSED` and the site
+switch before investigating `SERVICE_UNAVAILABLE` or a transport failure with no
+HTTP response. Missing submissions alone cannot distinguish those cases from
+opt-out or offline use. Successful totals do not measure rejected demand.
+
+Use existing counts and coarse response categories only. Do not log request bodies,
+receipts, addresses or device identifiers. Escalate sustained capacity pressure to
+the owner before changing limits, collection, retention or consent.
+
 ## Existing updates (#68 / #78)
 
 There is **no new version-file endpoint**. #78 already consumes/generated stable
@@ -231,7 +245,14 @@ cd server/usage
 npm ci --ignore-scripts
 npm test
 npm run check
+npm run check:signer
 ```
+
+When refreshing the Worker toolchain, run both `npm audit` and `npm audit --omit=dev`.
+For each action in [usage.yml](../../.github/workflows/usage.yml), verify the new
+release in the upstream `actions/checkout` or `actions/setup-node` repository and
+resolve its tag to the commit. Update the full SHA and adjacent version comment
+together, then check the read-only CI run. Both packaging commands use dry runs.
 
 Tests cover real SQLite migrations/atomic rollback, a local Workers+D1 runtime,
 strict schemas, #69 group combinations, privacy rejection, rate limits, retention,

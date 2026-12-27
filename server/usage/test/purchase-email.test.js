@@ -162,6 +162,28 @@ test('abandoned claims recover at ten minutes and a late result cannot undo succ
   assert.equal(f.rows()[0].email_attempts,2);
 });
 
+test('a sales pause still honors a refund while the receipt email is in flight', async t => {
+  const started = Promise.withResolvers();
+  const gate = Promise.withResolvers();
+  const f = fixture(t, () => { started.resolve(); return gate.promise; });
+  f.env.SALES_OPEN = 'closed';
+  f.env.ACTIVATION_ORIGIN = 'https://example.invalid';
+  const purchase = await f.page();
+  assert.equal(purchase.emailStatus, 'sending');
+  assert.ok(purchase.code);
+  await started.promise;
+  const refund = await f.deliver(event('charge.refunded', {payment_intent:order.payment_intent, refunded:true}));
+  assert.equal(refund.status, 200);
+  gate.resolve(accepted());
+  await f.finish();
+  const recheck = await f.deliver(lookup(order.id), now + 6000);
+  assert.equal(recheck.status, 410);
+  assert.deepEqual(await recheck.json(), {error:'REVOKED'});
+  await f.tick(now + 15 * minute);
+  assert.equal(f.mail.length, 1);
+  assert.equal(f.rows()[0].revoke_reason, 'refund');
+});
+
 test('closed ingestion and the 23 hour deadline forbid further sends', async t => {
   const f = fixture(t, () => failure(503,'server_error'));
   await f.pay(); await f.finish(); f.env.ACTIVATION_INGEST = 'closed';

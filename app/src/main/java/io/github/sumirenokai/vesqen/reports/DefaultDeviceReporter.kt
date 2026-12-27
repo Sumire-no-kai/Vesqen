@@ -4,9 +4,9 @@ import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 
 /** Selection changes invalidate old previews; only the explicitly previewed artifact may be sent. */
 internal class DefaultDeviceReporter(
@@ -89,18 +89,18 @@ internal class DefaultDeviceReporter(
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (_: IOException) { DeviceReportState.Failed(failureCode, report) }
             catch (_: SecurityException) { DeviceReportState.Failed(failureCode, report) }
-            // Only the server confirms receipt. After a share or email the records stay until they
-            // expire, since the person may have backed out of the other app. A send cancelled by
-            // discarding throws above and keeps them too, even if the bytes reached the server.
-            if (delivery == DeviceReportDelivery.UPLOAD && sentState is DeviceReportState.Sent && data != null) delivered(data)
-            publish(request, sentState)
+            // An upload can complete even after cancellation. Only the current report may
+            // acknowledge its crash records, and sharing or emailing never confirms delivery.
+            if (publish(request, sentState) && delivery == DeviceReportDelivery.UPLOAD &&
+                sentState is DeviceReportState.Sent && data != null
+            ) delivered(data)
         }
     }
 
-    private fun publish(request: Long, state: DeviceReportState, data: DeviceReportData? = null) = synchronized(lock) {
-        if (request == revision) {
-            mutable.value = mutable.value.copy(state = state)
-            if (data != null) reportData = data
-        }
+    private fun publish(request: Long, state: DeviceReportState, data: DeviceReportData? = null): Boolean = synchronized(lock) {
+        if (request != revision) return@synchronized false
+        mutable.value = mutable.value.copy(state = state)
+        if (data != null) reportData = data
+        true
     }
 }

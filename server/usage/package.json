@@ -10,5 +10,5 @@
     "dev": "wrangler dev --local",
     "query": "node scripts/query.js"
   },
-  "devDependencies": { "wrangler": "4.147.0" }
+  "devDependencies": { "wrangler": "4.177.0" }
 }
