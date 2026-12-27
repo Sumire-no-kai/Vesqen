@@ -39,7 +39,8 @@ Services plugin and changes no signing/release workflow.
 - The resolved components' POM license declarations are recorded as `pomSource`.
   AndroidX, JetBrains and JSpecify declarations identify Apache-2.0.
 - Guava's three artifacts inherit Apache-2.0 from
-  [guava-parent 33.3.1-android](https://repo.maven.apache.org/maven2/com/google/guava/guava-parent/33.3.1-android/guava-parent-33.3.1-android.pom)
+  [guava-parent 33.7.2-android](https://repo.maven.apache.org/maven2/com/google/guava/guava-parent/33.7.2-android/guava-parent-33.7.2-android.pom),
+  [33.4.0-android](https://repo.maven.apache.org/maven2/com/google/guava/guava-parent/33.4.0-android/guava-parent-33.4.0-android.pom),
   or [26.0-android](https://repo.maven.apache.org/maven2/com/google/guava/guava-parent/26.0-android/guava-parent-26.0-android.pom).
 - Original distributions were inspected for LICENSE, NOTICE and COPYING documents,
   including nested `classes.jar` and `libs/*.jar`. AndroidX-provided LICENSE text is

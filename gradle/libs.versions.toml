@@ -11,10 +11,12 @@ activityCompose = "1.13.0"
 kotlin = "2.4.10"
 composeBom = "2026.02.01"
 media3 = "1.11.0"
+guava = "33.7.2-android"
 profileinstaller = "1.4.1"
 benchmark = "1.5.0"
 
 [libraries]
+guava = { module = "com.google.guava:guava", version.ref = "guava" }
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 robolectric = { group = "org.robolectric", name = "robolectric", version.ref = "robolectric" }
