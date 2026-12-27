@@ -74,6 +74,16 @@ data class LibraryPlaylist(
 ) {
     val trackCount: Int
         get() = trackIds.size
+
+    /**
+     * Two neighbors on screen, with the hidden songs this snapshot has between them. The store compares
+     * them with the current order, so a move made before the screen refreshed cannot jump over a song.
+     */
+    fun neighbors(earlierTrackId: Long, laterTrackId: Long): List<Long> {
+        val earlier = trackIds.indexOf(earlierTrackId)
+        val later = trackIds.indexOf(laterTrackId)
+        return if (earlier in 0..<later) trackIds.subList(earlier, later + 1) else listOf(earlierTrackId, laterTrackId)
+    }
 }
 
 data class LibraryRefreshResult(

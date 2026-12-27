@@ -893,9 +893,9 @@ internal class LibraryCatalogStore internal constructor(
         }
     }
 
-    fun swapPlaylistTracks(playlistId: Long, earlierTrackId: Long, laterTrackId: Long) {
+    fun swapPlaylistTracks(playlistId: Long, shown: List<Long>) {
         writableDatabase.transaction {
-            if (swapPlaylistPositions(playlistId, earlierTrackId, laterTrackId)) touchPlaylist(this, playlistId)
+            if (swapPlaylistPositions(playlistId, shown)) touchPlaylist(this, playlistId)
         }
     }
 

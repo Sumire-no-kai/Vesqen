@@ -6,6 +6,7 @@ class PlaylistActions(
     val delete: (playlistId: Long) -> Unit = {},
     val addTrack: (playlistId: Long, trackId: Long) -> Unit = { _, _ -> },
     val removeTrack: (playlistId: Long, trackId: Long) -> Unit = { _, _ -> },
-    val swapTracks: (playlistId: Long, earlierTrackId: Long, laterTrackId: Long) -> Unit = { _, _, _ -> },
+    /** Swaps two neighbors, given as [io.github.sumirenokai.vesqen.library.LibraryPlaylist.neighbors]. */
+    val swapTracks: (playlistId: Long, shown: List<Long>) -> Unit = { _, _ -> },
     val saveOrder: suspend (playlistId: Long?, trackIds: List<Long>) -> Boolean = { _, _ -> false },
 )

@@ -671,8 +671,8 @@ class VesqenViewModel(application: Application) : AndroidViewModel(application) 
         mutateCatalog { catalog.removeTrackFromPlaylist(playlistId, trackId) }
     }
 
-    fun swapPlaylistTracks(playlistId: Long, earlierTrackId: Long, laterTrackId: Long) {
-        mutateCatalog { catalog.swapPlaylistTracks(playlistId, earlierTrackId, laterTrackId) }
+    fun swapPlaylistTracks(playlistId: Long, shown: List<Long>) {
+        mutateCatalog { catalog.swapPlaylistTracks(playlistId, shown) }
     }
 
     /**

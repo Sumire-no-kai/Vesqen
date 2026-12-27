@@ -5,6 +5,8 @@ import android.net.Uri
 import android.provider.DocumentsContract
 import io.github.sumirenokai.vesqen.playback.PlaybackHistoryRecorder
 import io.github.sumirenokai.vesqen.playback.PlaybackTrackMerges
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.SupervisorJob
@@ -72,6 +74,30 @@ class CatalogEditsTest {
             } finally {
                 job.cancelAndJoin()
             }
+        }
+    }
+
+    @Test
+    fun `a play from another thread waits until a merge has published the surviving ID`() {
+        val written = AtomicReference<TrackPlaybackHistory?>()
+        lateinit var play: Thread
+        val duringCommit = object : TrackMergeFollower by TrackMergeFollower.None {
+            override fun prepareCommit(merges: List<Pair<Long, Long>>) {
+                play.start()
+                // BLOCKED is the store's own lock. Waiting only for SQLite would show as TIMED_WAITING, and
+                // such a play could run between the commit and the publication, for a song that is gone.
+                val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
+                while (play.state != Thread.State.BLOCKED && System.nanoTime() < deadline) Thread.sleep(1)
+                assertEquals(Thread.State.BLOCKED, play.state)
+            }
+        }
+        LibraryCatalogStore(context, databaseName, mergeFollower = duringCommit).use { store ->
+            val original = store.scan(store.ensureDeviceSource().id, 1).single()
+            val survivor = store.scan(store.folder("primary:Music"), 1).single()
+            play = Thread { written.set(store.recordPlayback(original, 100)) }
+            assertEquals(1, store.mergeDuplicateLocations { _, _ -> true })
+            play.join(10_000)
+            assertEquals(TrackPlaybackHistory(survivor, 1, 100), written.get())
         }
     }
 
@@ -158,17 +184,17 @@ class CatalogEditsTest {
             store.scan(folder, 2, 4, 5)
             assertEquals(setOf(start, hidden, end), store.readHiddenFolderTrackIds())
             val swapped = listOf(start, third, hidden, first, fourth, end)
-            store.swapPlaylistTracks(details, first, third)
+            store.swapPlaylistTracks(details, listOf(first, hidden, third))
             store.saveTrackOrder(drag, listOf(third, first, fourth))
             assertEquals(swapped, store.order(details))
             assertEquals(swapped, store.order(drag))
             // A repeated tap from the same snapshot cannot undo the first move.
             val after = store.readPlaylists()
-            store.swapPlaylistTracks(details, first, third)
+            store.swapPlaylistTracks(details, listOf(first, hidden, third))
             assertEquals(after, store.readPlaylists())
-            store.swapPlaylistTracks(details, third, first)
+            store.swapPlaylistTracks(details, listOf(third, hidden, first))
             assertEquals(ids, store.order(details))
-            store.swapPlaylistTracks(details, first, third)
+            store.swapPlaylistTracks(details, listOf(first, hidden, third))
             assertEquals(ids, store.scan(folder, 1, 2, 3, 4, 5, 6))
             assertTrue(store.readHiddenFolderTrackIds().isEmpty())
             swapped
@@ -179,24 +205,47 @@ class CatalogEditsTest {
     }
 
     @Test
-    fun `details resolve both members after removal insertion or a conflicting reorder`() {
+    fun `a move from an outdated screen applies only while the two songs are still neighbors`() {
         LibraryCatalogStore(context, databaseName).use { store ->
             val ids = store.scan(store.ensureDeviceSource().id, 1, 2, 3, 4, 5)
             val (first, hidden, third, fourth, extra) = ids
             val playlist = store.playlist("Changes", ids.take(4))
+            val shown = listOf(first, hidden, third)
+            // A hidden song that is gone does not stand in the way.
             store.removeTrackFromPlaylist(playlist, hidden)
-            store.swapPlaylistTracks(playlist, first, third)
+            store.swapPlaylistTracks(playlist, shown)
             assertEquals(listOf(third, first, fourth), store.order(playlist))
+            // Reversed, removed or the same song.
+            val swapped = store.readPlaylists()
+            store.swapPlaylistTracks(playlist, shown)
+            store.swapPlaylistTracks(playlist, listOf(hidden, third))
+            store.swapPlaylistTracks(playlist, listOf(first, hidden))
+            store.swapPlaylistTracks(playlist, listOf(first, first))
+            assertEquals(swapped, store.readPlaylists())
+            // A song the screen had not shown between them.
             store.addTrackToPlaylist(playlist, extra)
             store.saveTrackOrder(playlist, listOf(first, extra, third, fourth))
-            store.swapPlaylistTracks(playlist, first, third)
-            assertEquals(listOf(third, extra, first, fourth), store.order(playlist))
-            val before = store.readPlaylists()
-            store.swapPlaylistTracks(playlist, first, third)
-            store.swapPlaylistTracks(playlist, hidden, third)
-            store.swapPlaylistTracks(playlist, first, hidden)
-            store.swapPlaylistTracks(playlist, first, first)
-            assertEquals(before, store.readPlaylists())
+            val inserted = store.readPlaylists()
+            store.swapPlaylistTracks(playlist, shown)
+            assertEquals(inserted, store.readPlaylists())
+        }
+    }
+
+    @Test
+    fun `a second move before the screen refreshes cannot undo the first or move an unselected song`() {
+        LibraryCatalogStore(context, databaseName).use { store ->
+            val ids = store.scan(store.ensureDeviceSource().id, 1, 2, 3, 4)
+            val (first, second, third, fourth) = ids
+            val shown = store.playlist("Two moves", ids).let { id -> store.readPlaylists().single { it.id == id } }
+            // Third goes up, then first goes down, both from the order the screen still shows.
+            store.swapPlaylistTracks(shown.id, shown.neighbors(second, third))
+            store.swapPlaylistTracks(shown.id, shown.neighbors(first, second))
+            assertEquals(listOf(first, third, second, fourth), store.order(shown.id))
+            // Two moves that do not touch each other both count.
+            store.saveTrackOrder(shown.id, ids)
+            store.swapPlaylistTracks(shown.id, shown.neighbors(first, second))
+            store.swapPlaylistTracks(shown.id, shown.neighbors(third, fourth))
+            assertEquals(listOf(second, first, fourth, third), store.order(shown.id))
         }
     }
 
@@ -215,7 +264,7 @@ class CatalogEditsTest {
                 BEGIN SELECT RAISE(ABORT, 'position update failed'); END
                 """.trimIndent(),
             )
-            assertThrows(SQLiteException::class.java) { store.swapPlaylistTracks(playlist, first, third) }
+            assertThrows(SQLiteException::class.java) { store.swapPlaylistTracks(playlist, listOf(first, hidden, third)) }
             assertEquals(before, store.readPlaylists())
             db.execSQL("DROP TRIGGER reject_second")
             db.execSQL(
@@ -225,7 +274,7 @@ class CatalogEditsTest {
                 BEGIN SELECT RAISE(ABORT, 'unrelated row was rewritten'); END
                 """.trimIndent(),
             )
-            store.swapPlaylistTracks(playlist, first, third)
+            store.swapPlaylistTracks(playlist, listOf(first, hidden, third))
             assertEquals(listOf(third, hidden, first, fourth), store.order(playlist))
             store.saveTrackOrder(playlist, listOf(first, third, fourth))
             assertEquals(ids, store.order(playlist))

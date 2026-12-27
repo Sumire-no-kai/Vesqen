@@ -55,7 +55,8 @@ interface LibraryCatalog : Closeable {
 
     suspend fun removeTrackFromPlaylist(playlistId: Long, trackId: Long)
 
-    suspend fun swapPlaylistTracks(playlistId: Long, earlierTrackId: Long, laterTrackId: Long)
+    /** Swaps the ends of [shown], which comes from [LibraryPlaylist.neighbors]. A stale move changes nothing. */
+    suspend fun swapPlaylistTracks(playlistId: Long, shown: List<Long>)
 
     /**
      * Gives an unmatched record the song [trackId] the user chose for it (#139). The record keeps its
@@ -251,8 +252,8 @@ internal class AndroidLibraryCatalog(
         store.removeTrackFromPlaylist(playlistId, trackId)
     }
 
-    override suspend fun swapPlaylistTracks(playlistId: Long, earlierTrackId: Long, laterTrackId: Long) = serialized {
-        store.swapPlaylistTracks(playlistId, earlierTrackId, laterTrackId)
+    override suspend fun swapPlaylistTracks(playlistId: Long, shown: List<Long>) = serialized {
+        store.swapPlaylistTracks(playlistId, shown)
     }
 
     // A scan holds the rows it read at its start and marks them seen as it goes, so a record that took

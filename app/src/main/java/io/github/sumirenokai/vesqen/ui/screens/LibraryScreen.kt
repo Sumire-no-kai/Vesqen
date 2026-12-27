@@ -903,8 +903,9 @@ fun LibraryScreen(
     val detailsLyrics = rememberTrackLyrics(detailsTrack, lyrics, loadLyrics)
     detailsTrack?.let { track ->
         val playlistId = selectedCollection?.playlistId
-        val playlistTrackIndex = if (playlistId != null && projectionSettled && query.isBlank() && !favoritesOnly) {
-            selectedCollection.tracks.indexOfFirst { it.id == track.id }
+        val playlist = state.playlists.firstOrNull { it.id == playlistId }
+        val playlistTrackIndex = if (playlist != null && projectionSettled && query.isBlank() && !favoritesOnly) {
+            selectedCollection?.tracks.orEmpty().indexOfFirst { it.id == track.id }
         } else -1
         TrackDetailsSheet(
             track = track,
@@ -939,15 +940,19 @@ fun LibraryScreen(
                     detailsTrackId = null
                 }
             },
-            onMoveUp = if (playlistId != null && playlistTrackIndex > 0) {
+            onMoveUp = if (playlist != null && selectedCollection != null && playlistTrackIndex > 0) {
                 {
-                    playlistActions.swapTracks(playlistId, selectedCollection.tracks[playlistTrackIndex - 1].id, track.id)
+                    val above = selectedCollection.tracks[playlistTrackIndex - 1].id
+                    playlistActions.swapTracks(playlist.id, playlist.neighbors(above, track.id))
                     detailsTrackId = null
                 }
             } else null,
-            onMoveDown = if (playlistId != null && playlistTrackIndex in 0 until selectedCollection.tracks.lastIndex) {
+            onMoveDown = if (playlist != null && selectedCollection != null &&
+                playlistTrackIndex in 0 until selectedCollection.tracks.lastIndex
+            ) {
                 {
-                    playlistActions.swapTracks(playlistId, track.id, selectedCollection.tracks[playlistTrackIndex + 1].id)
+                    val below = selectedCollection.tracks[playlistTrackIndex + 1].id
+                    playlistActions.swapTracks(playlist.id, playlist.neighbors(track.id, below))
                     detailsTrackId = null
                 }
             } else null,

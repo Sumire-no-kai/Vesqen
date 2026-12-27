@@ -37,25 +37,19 @@ private fun SQLiteDatabase.playlistPositions(playlistId: Long): Map<Long, Int> =
 }
 
 /**
- * The two visible neighbors occupy exactly two slots, just as in a drag. Other slots can
- * contain hidden songs or gaps left by a merge. A missing or already reversed pair is stale.
+ * [shown] is the part of the playlist the person saw: two visible neighbors at its ends and the hidden
+ * songs between them. The neighbors trade slots, just as in a drag, and every other slot stays,
+ * gaps left by a merge included. The move is stale, and changes nothing, once either neighbor is gone,
+ * the pair is reversed, or another song has come between them.
  */
-internal fun SQLiteDatabase.swapPlaylistPositions(playlistId: Long, earlierTrackId: Long, laterTrackId: Long): Boolean {
-    fun position(trackId: Long): Int? = query(
-        PLAYLIST_ITEMS_TABLE,
-        arrayOf(PLAYLIST_ITEM_POSITION),
-        "$PLAYLIST_ITEM_PLAYLIST_ID = ? AND $PLAYLIST_ITEM_TRACK_ID = ?",
-        arrayOf(playlistId.toString(), trackId.toString()),
-        null,
-        null,
-        null,
-    ).use { cursor -> if (cursor.moveToFirst()) cursor.getInt(0) else null }
-
-    val earlier = position(earlierTrackId) ?: return false
-    val later = position(laterTrackId) ?: return false
+internal fun SQLiteDatabase.swapPlaylistPositions(playlistId: Long, shown: List<Long>): Boolean {
+    val current = playlistPositions(playlistId)
+    val earlier = current[shown.first()] ?: return false
+    val later = current[shown.last()] ?: return false
     if (earlier >= later) return false
-    setPlaylistPosition(playlistId, earlierTrackId, later)
-    setPlaylistPosition(playlistId, laterTrackId, earlier)
+    if (current.any { (trackId, position) -> position > earlier && position < later && trackId !in shown }) return false
+    setPlaylistPosition(playlistId, shown.first(), later)
+    setPlaylistPosition(playlistId, shown.last(), earlier)
     return true
 }
 
