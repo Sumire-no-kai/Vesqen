@@ -236,6 +236,7 @@ Honor 测试前要重启共用的 adb 服务，会短暂影响其他会话，先
 | --- | --- |
 | [#120](https://github.com/Sumire-no-kai/Vesqen/issues/120) | 官网购买页、付款成功页和激活页（官网 PR #7），隐私政策购买一节，条款和退款政策，正式签名密钥和激活码，Stripe 正式开通 |
 | | 定价（付费功能表已定，见[商业模式](MONETIZATION.md)），打开收费开关 `vesqen.premiumEnforced` |
+| [#555](https://github.com/Sumire-no-kai/Vesqen/issues/555) | #552–#554 和官网 PR 29、30 的审查记录（X1–X24），修复已完成。未完成：X8 的丢包阈值等 DAC 实测，X24 的返回规则等所有者决定；2.0.0 发布前重新生成 Baseline Profile，更新说明写入歌单排序闪退的修复 |
 
 ## 以后再评估
 
