@@ -14,15 +14,27 @@ internal object TelemetryMediaItemExtras {
     private const val AVERAGE_BITRATE = PREFIX + "average_bitrate"
     private const val FILE_SIZE = PREFIX + "file_size"
 
+    fun sourceFacts(track: AudioTrack) = TelemetrySourceFacts(
+        container = containerFromFileName(track.fileName),
+        codecMime = track.mimeType.takeIf(String::isNotBlank),
+        codecLabel = track.codec.takeIf(String::isNotBlank),
+        sampleRateHz = track.sampleRateHz?.takeIf { it > 0 },
+        bitDepth = track.bitDepth?.takeIf { it > 0 },
+        channelCount = track.channelCount?.takeIf { it > 0 },
+        averageBitrate = track.bitrate?.takeIf { it > 0 },
+        fileSizeBytes = track.fileSizeBytes.takeIf { it > 0 },
+    )
+
     fun from(track: AudioTrack): Bundle = Bundle().apply {
-        containerFromFileName(track.fileName)?.let { putString(CONTAINER, it) }
-        track.mimeType.takeIf(String::isNotBlank)?.let { putString(CODEC_MIME, it) }
-        track.codec.takeIf(String::isNotBlank)?.let { putString(CODEC_LABEL, it) }
-        track.sampleRateHz?.takeIf { it > 0 }?.let { putInt(SAMPLE_RATE, it) }
-        track.bitDepth?.takeIf { it > 0 }?.let { putInt(BIT_DEPTH, it) }
-        track.channelCount?.takeIf { it > 0 }?.let { putInt(CHANNEL_COUNT, it) }
-        track.bitrate?.takeIf { it > 0 }?.let { putInt(AVERAGE_BITRATE, it) }
-        track.fileSizeBytes.takeIf { it > 0 }?.let { putLong(FILE_SIZE, it) }
+        val facts = sourceFacts(track)
+        facts.container?.let { putString(CONTAINER, it) }
+        facts.codecMime?.let { putString(CODEC_MIME, it) }
+        facts.codecLabel?.let { putString(CODEC_LABEL, it) }
+        facts.sampleRateHz?.let { putInt(SAMPLE_RATE, it) }
+        facts.bitDepth?.let { putInt(BIT_DEPTH, it) }
+        facts.channelCount?.let { putInt(CHANNEL_COUNT, it) }
+        facts.averageBitrate?.let { putInt(AVERAGE_BITRATE, it) }
+        facts.fileSizeBytes?.let { putLong(FILE_SIZE, it) }
     }
 
     fun read(bundle: Bundle?): TelemetrySourceFacts = TelemetrySourceFacts(

@@ -155,3 +155,21 @@ internal class UsbOutputStrategyResolver {
         const val PLATFORM_PCM_32_BIT = 22
     }
 }
+
+internal fun UsbOutputFailureOrigin.mayRequestUsbPermission(): Boolean =
+    this == UsbOutputFailureOrigin.USER_PLAYBACK || this == UsbOutputFailureOrigin.USER_MODE_CHANGE
+
+internal fun UsbOutputFailureOrigin.isColdConfiguration(): Boolean =
+    this == UsbOutputFailureOrigin.SERVICE_START || this == UsbOutputFailureOrigin.QUEUE_RESTORE
+
+internal fun directFailureOrigin(
+    configuredOrigin: UsbOutputFailureOrigin,
+    failure: UsbOutputFailure,
+    duringPlayback: Boolean,
+    refusedPeriod: Boolean,
+): UsbOutputFailureOrigin = when {
+    refusedPeriod -> UsbOutputFailureOrigin.TRACK_TRANSITION
+    failure == UsbOutputFailure.DEVICE_DISCONNECTED || (duringPlayback && configuredOrigin.isColdConfiguration()) ->
+        UsbOutputFailureOrigin.ROUTE_CHANGE
+    else -> configuredOrigin
+}

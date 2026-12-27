@@ -7,6 +7,7 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
+import java.io.FilterInputStream
 
 class AlbumArtworkLoaderTest {
 
@@ -32,6 +33,23 @@ class AlbumArtworkLoaderTest {
 
         assertArrayEquals(picture, extractBoundedFlacPicture(stream))
         assertEquals(0, stream.available())
+    }
+
+    @Test
+    fun `FLAC padding and picture make bounded progress even when bulk reads and skips stall`() {
+        val picture = byteArrayOf(1, 2, 3, 4)
+        val flac = flacWithPicture(picture)
+        val padded = flac.copyOfRange(0, 4) + byteArrayOf(1, 0, 0, 3, 7, 8, 9) + flac.copyOfRange(4, flac.size)
+        val stream = object : FilterInputStream(ByteArrayInputStream(padded + 42.toByte())) {
+            override fun skip(n: Long) = 0L
+            override fun read(b: ByteArray, off: Int, len: Int) = 0
+        }
+
+        assertArrayEquals(picture, extractBoundedFlacPicture(stream, maxMetadataBytes = padded.size))
+        assertEquals(42, stream.read())
+        assertNull(extractBoundedFlacPicture(padded.inputStream(), maxMetadataBytes = padded.size - 1))
+        assertNull(extractBoundedFlacPicture(padded.copyOf(10).inputStream()))
+        assertNull(extractBoundedFlacPicture(padded.copyOf(padded.size - 1).inputStream()))
     }
 
     @Test

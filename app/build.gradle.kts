@@ -571,6 +571,11 @@ dependencies {
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.media3.exoplayer)
     implementation(libs.androidx.media3.session)
+    constraints {
+        implementation(libs.guava) {
+            because("Media3 1.11.0 still selects Guava 33.3.1-android (GHSA-xxph-c9ww-hj94)")
+        }
+    }
     implementation(libs.androidx.profileinstaller)
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)

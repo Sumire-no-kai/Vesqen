@@ -150,21 +150,29 @@ fun sortLibraryCollections(
             compareBy<LibraryCollection, String>(names) { if (it.isAlbum) it.subtitle else it.title }
                 .thenBy(names) { it.title },
         )
-        LibrarySortOrder.RECENTLY_ADDED -> collections.sortedWith(
-            compareByDescending<LibraryCollection> { collection ->
-                collection.tracks.maxOfOrNull(AudioTrack::dateModifiedSeconds) ?: 0
-            }.thenBy(names) { it.title },
-        )
-        LibrarySortOrder.RECENTLY_PLAYED -> collections.sortedWith(
-            compareByDescending<LibraryCollection> { collection ->
-                collection.tracks.maxOfOrNull(AudioTrack::lastPlayedAtMs) ?: 0
-            }.thenBy(names) { it.title },
-        )
-        LibrarySortOrder.MOST_PLAYED -> collections.sortedWith(
-            compareByDescending<LibraryCollection> { collection -> collection.tracks.sumOf(AudioTrack::playCount) }
-                .thenBy(names) { it.title },
-        )
+        LibrarySortOrder.RECENTLY_ADDED -> collections.sortedByTrackMetric(names) { tracks ->
+            tracks.maxOfOrNull(AudioTrack::dateModifiedSeconds) ?: 0
+        }
+        LibrarySortOrder.RECENTLY_PLAYED -> collections.sortedByTrackMetric(names) { tracks ->
+            tracks.maxOfOrNull(AudioTrack::lastPlayedAtMs) ?: 0
+        }
+        LibrarySortOrder.MOST_PLAYED -> collections.sortedByTrackMetric(names) { tracks ->
+            tracks.sumOf(AudioTrack::playCount).toLong()
+        }
     }
+}
+
+private class RankedCollection(val collection: LibraryCollection, val metric: Long)
+
+// Materialize only the requested key, once per collection. A comparison never walks its tracks.
+private inline fun List<LibraryCollection>.sortedByTrackMetric(
+    names: Comparator<String>,
+    metric: (List<AudioTrack>) -> Long,
+): List<LibraryCollection> {
+    if (size < 2) return this
+    val ranked = mapTo(ArrayList(size)) { RankedCollection(it, metric(it.tracks)) }
+    ranked.sortWith(compareByDescending<RankedCollection> { it.metric }.thenBy(names) { it.collection.title })
+    return ranked.map { it.collection }
 }
 
 private val LibraryCollection.isAlbum: Boolean get() = key.startsWith("$AlbumNamespace|")

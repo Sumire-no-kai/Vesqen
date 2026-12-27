@@ -7,6 +7,9 @@ import android.net.Uri
 import android.os.Bundle
 import android.os.Looper
 import android.os.Process
+import androidx.media3.common.FlagSet
+import androidx.media3.common.ForwardingPlayer
+import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaLibraryInfo
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
@@ -100,6 +103,51 @@ class CurrentTrackSourceHandoffTest {
     fun close() {
         if (::controller.isInitialized) controller.release()
         if (::service.isInitialized) service.destroy()
+    }
+
+    @Test
+    fun `metadata and repeat events avoid queue walks only while the timeline and occurrence stay current`() {
+        val listener = ReflectionHelpers.getField<Player.Listener>(controller, "playerListener")
+        val counted = object : ForwardingPlayer(player) {
+            var reads = 0
+            override fun getMediaItemAt(index: Int): MediaItem {
+                reads++
+                return super.getMediaItemAt(index)
+            }
+        }
+        fun publish(event: Int, expectedReads: Int): PlaybackSnapshot {
+            counted.reads = 0
+            listener.onEvents(counted, Player.Events(FlagSet.Builder().add(event).build()))
+            assertEquals("event $event on ${player.mediaItemCount} entries", expectedReads, counted.reads)
+            return ReflectionHelpers.getField(controller, "latestSnapshot")
+        }
+
+        for (size in listOf(3, 101, 1_000)) {
+            val items = List(size) { original.toPlaybackMediaItem("entry-$it") }
+            player.shuffleModeEnabled = true
+            player.setMediaItemsInPlayOrder(items, IntArray(size) { size - 1 - it }, 1, 0)
+            val first = publish(Player.EVENT_TIMELINE_CHANGED, size)
+            assertEquals(size - 2, first.queueIndex)
+            assertEquals("entry-1", first.queue[first.queueIndex].entryId)
+            assertEquals(first.queue, publish(Player.EVENT_MEDIA_METADATA_CHANGED, 0).queue)
+            assertEquals(first.queue, publish(Player.EVENT_MEDIA_ITEM_TRANSITION, 0).queue)
+
+            player.seekTo(2, 0)
+            val next = publish(Player.EVENT_MEDIA_ITEM_TRANSITION, size)
+            assertEquals("entry-2", next.queue[next.queueIndex].entryId)
+            player.shuffleModeEnabled = false
+            assertEquals(2, publish(Player.EVENT_SHUFFLE_MODE_ENABLED_CHANGED, size).queueIndex)
+
+            // Same count, current index, shuffle and track ID. A different window still matters.
+            player.replaceMediaItem(0, original.copy(title = "Edited").toPlaybackMediaItem("replacement"))
+            val edited = publish(Player.EVENT_MEDIA_METADATA_CHANGED, size)
+            assertEquals("Edited", edited.queue.first().title)
+            assertEquals("replacement", edited.queue.first().entryId)
+            player.replaceMediaItem(2, moved.toPlaybackMediaItem("entry-2"))
+            val changedSource = publish(Player.EVENT_TIMELINE_CHANGED, size)
+            assertEquals(moved.contentUri, changedSource.mediaUri)
+            assertEquals("entry-2", changedSource.queueEntryId)
+        }
     }
 
     @Test

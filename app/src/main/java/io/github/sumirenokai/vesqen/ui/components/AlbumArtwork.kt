@@ -9,7 +9,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -106,14 +109,19 @@ private fun AlbumArtworkContent(
 ) {
     val appContext = LocalContext.current.applicationContext
     val loader = remember(appContext) { AlbumArtworkLoader(appContext) }
-    val bitmapState = remember(track?.contentUri, track?.albumArtworkUri, track?.dateModifiedSeconds, track?.artworkRevision, targetPx) {
-        androidx.compose.runtime.mutableStateOf(track?.let { loader.peek(it, targetPx) })
+    // An access change discards displayed images as well. A normal rescan retries only placeholders.
+    val accessRevision by AlbumArtworkLoader.tintCacheRevision.collectAsState()
+    val bitmapState = remember(
+        track?.contentUri, track?.albumArtworkUri, track?.dateModifiedSeconds, track?.artworkRevision,
+        targetPx, accessRevision,
+    ) {
+        mutableStateOf(track?.let { loader.peek(it, targetPx) })
     }
-    androidx.compose.runtime.LaunchedEffect(bitmapState) {
-        if (bitmapState.value == null) {
-            bitmapState.value = track?.let { requestedTrack ->
-                withContext(ArtworkLoadDispatcher) { loader.load(requestedTrack, targetPx) }
-            }
+    if (track != null && bitmapState.value == null) {
+        val revision = AlbumArtworkLoader.imageCacheRevision.collectAsState().value
+        LaunchedEffect(bitmapState, revision) {
+            val result = withContext(ArtworkLoadDispatcher) { loader.load(track, targetPx) }
+            if (revision == AlbumArtworkLoader.imageCacheRevision.value) bitmapState.value = result
         }
     }
     val bitmap by bitmapState

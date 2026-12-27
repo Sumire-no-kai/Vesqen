@@ -1,6 +1,7 @@
 package io.github.sumirenokai.vesqen.library
 
 import java.io.File
+import java.nio.file.Files
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -43,6 +44,45 @@ class StorageAudioScannerTest {
         val candidate = dawn.toTrackCandidate()
         assertEquals(dawn.file.path, candidate.remoteId)
         assertEquals("file://" + dawn.file.path.replace(" ", "%20"), candidate.contentUri)
+    }
+
+    @Test
+    fun `cover selection and traversal share filename order and skip directories named like covers`() = runBlocking {
+        val root = temporary.newFolder("primary")
+        root.write("front.jpg", "z.flac", "albumart.jpg/notes.txt", "a.mp3", "cover.png", "folder.png")
+        val found = mutableListOf<StorageAudioFile>()
+
+        val result = StorageAudioScanner().scan(listOf(StorageVolumeRoot("primary", root)), shouldPause = { false }) {
+            found += it
+        }
+
+        assertTrue(result.completed)
+        assertEquals(listOf("a.mp3", "z.flac"), found.map { it.file.name })
+        assertEquals(listOf(File(root, "cover.png")), found.map { it.albumArtwork }.distinct())
+    }
+
+    @Test
+    fun `duplicate names keep the cover on their volume and a link back never repeats the folder`() = runBlocking {
+        val primary = temporary.newFolder("primary")
+        val card = temporary.newFolder("card")
+        val roots = listOf(StorageVolumeRoot("primary", primary), StorageVolumeRoot("card", card))
+        primary.write("Album/track.mp3", "Album/cover.jpg")
+        card.write("Album/track.mp3", "Album/front.png")
+        val link = Files.createSymbolicLink(File(primary, "Album/back").toPath(), primary.toPath())
+        val found = mutableListOf<StorageAudioFile>()
+        try {
+            val result = StorageAudioScanner().scan(roots, shouldPause = { false }) { found += it }
+            assertTrue(result.completed)
+            assertEquals(listOf("primary", "card"), found.map { it.volumeId })
+            val covers = listOf(File(primary, "Album/cover.jpg"), File(card, "Album/front.png"))
+            assertEquals(covers, found.map { it.albumArtwork })
+            assertEquals(
+                covers.map { libraryFingerprint(it.path, it.lastModified(), it.length()) },
+                found.map { it.albumArtworkFingerprint },
+            )
+        } finally {
+            Files.delete(link)
+        }
     }
 
     @Test
@@ -97,6 +137,12 @@ class StorageAudioScannerTest {
         val result = StorageAudioScanner().scan(listOf(StorageVolumeRoot("primary", root)), shouldPause = { true }) { fail("Nothing is read while paused") }
 
         assertFalse(result.completed)
+        val found = mutableListOf<String>()
+        val partial = StorageAudioScanner().scan(listOf(StorageVolumeRoot("primary", root)), shouldPause = { found.isNotEmpty() }) {
+            found += it.file.name
+        }
+        assertFalse(partial.completed)
+        assertEquals(listOf("a.flac"), found)
     }
 
     @Test

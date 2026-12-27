@@ -33,7 +33,11 @@ class LibraryNameOrderTest {
         assertEquals(setOf("Copper Hours", "潮汐表"), albumOrder.subList(2, 4).toSet())
         assertEquals(setOf("盐与雾", "Yellow"), albumOrder.subList(4, 6).toSet())
         assertEquals(setOf("1999", "# Intro"), albumOrder.takeLast(2).toSet())
-        assertEquals(albumOrder, sortLibraryCollections(buildLibraryCollections(LibraryBrowseMode.ALBUMS, albums, emptyList()), LibrarySortOrder.TITLE).map(LibraryCollection::title))
+        // All albums have the same artist and no history. Every mode must break ties in ICU order.
+        val unordered = buildLibraryCollections(LibraryBrowseMode.ALBUMS, albums, emptyList()).reversed()
+        for (order in LibrarySortOrder.entries) {
+            assertEquals(order.name, albumOrder, sortLibraryCollections(unordered, order).map(LibraryCollection::title))
+        }
     }
 
     @Test

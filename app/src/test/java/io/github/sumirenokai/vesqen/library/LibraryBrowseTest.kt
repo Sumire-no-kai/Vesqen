@@ -1,5 +1,6 @@
 package io.github.sumirenokai.vesqen.library
 
+import java.util.Random
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Test
@@ -65,6 +66,75 @@ class LibraryBrowseTest {
             listOf("Quiet", "Open"),
             sortLibraryCollections(albums, LibrarySortOrder.MOST_PLAYED, names).map(LibraryCollection::title),
         )
+    }
+
+    @Test
+    fun `numeric sorts read each member once on the 20k fixture and in skewed groups`() {
+        val random = Random(20261227)
+        var reads = 0
+        fun collection(group: Int, count: Int): LibraryCollection {
+            val members = List(count) { index ->
+                tracks.first().copy(
+                    playCount = random.nextInt(1000),
+                    dateModifiedSeconds = (index % 9).toLong(),
+                    lastPlayedAtMs = (group % 17).toLong(),
+                )
+            }
+            val counted = object : AbstractList<AudioTrack>() {
+                override val size get() = members.size
+                override fun get(index: Int): AudioTrack {
+                    reads++
+                    return members[index]
+                }
+            }
+            return LibraryCollection("key$group", "title$group", "", counted)
+        }
+        val uniform = List(400) { collection(it, 50) }
+        val skewed = List(100) { collection(it, if (it == 0) 19_901 else 1) }
+        for (fixture in listOf(uniform, skewed)) {
+            for (order in LibrarySortOrder.entries) {
+                val expected = when (order) {
+                    LibrarySortOrder.RECENTLY_ADDED -> compareByDescending<LibraryCollection> {
+                        it.tracks.maxOfOrNull(AudioTrack::dateModifiedSeconds) ?: 0L
+                    }
+                    LibrarySortOrder.RECENTLY_PLAYED -> compareByDescending<LibraryCollection> {
+                        it.tracks.maxOfOrNull(AudioTrack::lastPlayedAtMs) ?: 0L
+                    }
+                    LibrarySortOrder.MOST_PLAYED -> compareByDescending<LibraryCollection> {
+                        it.tracks.sumOf(AudioTrack::playCount)
+                    }
+                    else -> compareBy<LibraryCollection> { it.title }
+                }.thenBy { it.title }
+                val reference = fixture.sortedWith(expected)
+                val numeric = order == LibrarySortOrder.RECENTLY_ADDED ||
+                    order == LibrarySortOrder.RECENTLY_PLAYED || order == LibrarySortOrder.MOST_PLAYED
+                reads = 0
+                val sorted = sortLibraryCollections(fixture, order, naturalOrder())
+                assertEquals(order.name, if (numeric) 20_000 else 0, reads)
+                assertEquals(order.name, reference.map { it.key }, sorted.map { it.key })
+            }
+        }
+    }
+
+    @Test
+    fun `missing dates and empty groups tie at zero with stable name ties and extreme histories`() {
+        val extreme = tracks.first().copy(
+            playCount = Int.MAX_VALUE, lastPlayedAtMs = Long.MAX_VALUE, dateModifiedSeconds = Long.MAX_VALUE,
+        )
+        val groups = listOf(
+            LibraryCollection("empty", "Same", "", emptyList()),
+            LibraryCollection("missing", "same", "", listOf(tracks.first().copy(playCount = 0))),
+            LibraryCollection("high", "Zulu", "", listOf(extreme)),
+            LibraryCollection("alpha", "Alpha", "", emptyList()),
+        )
+        for (order in LibrarySortOrder.entries) {
+            val expected = when (order) {
+                LibrarySortOrder.ALBUM, LibrarySortOrder.ARTIST, LibrarySortOrder.TITLE ->
+                    listOf("alpha", "empty", "missing", "high")
+                else -> listOf("high", "alpha", "empty", "missing")
+            }
+            assertEquals(order.name, expected, sortLibraryCollections(groups, order, names).map { it.key })
+        }
     }
 
     @Test

@@ -183,7 +183,12 @@ internal fun projectLibrary(
         ?.takeIf { it.input.query.isBlank() == input.query.isBlank() }
         ?.albumShelf
         ?: if (input.browseMode == LibraryBrowseMode.ALBUMS && input.query.isBlank() && collections.size > 1) {
-            sortLibraryCollections(collections, LibrarySortOrder.RECENTLY_ADDED, nameOrder).take(AlbumShelfSize)
+            val recent = if (input.rootSortOrder == LibrarySortOrder.RECENTLY_ADDED) {
+                collections
+            } else {
+                sortLibraryCollections(collections, LibrarySortOrder.RECENTLY_ADDED, nameOrder)
+            }
+            recent.take(AlbumShelfSize)
         } else {
             emptyList()
         }

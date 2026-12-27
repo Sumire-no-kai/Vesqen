@@ -357,21 +357,55 @@ class AndroidPlaybackTelemetry internal constructor(
     ): TelemetrySnapshot {
         val metrics = linkedMapOf<TelemetryMetricId, TelemetryMetric>()
         val media = raw.media
-        val hasActivePlayback = media.sessionId != null
-        val activeDecoderName = media.decoderName.takeIf { hasActivePlayback }
-        val activeDecoderGeneration = media.decoderGeneration.takeIf { hasActivePlayback }
-        val activeDecoderSoftwareOnly = media.decoderSoftwareOnly.takeIf { hasActivePlayback }
-        val activeDecoderHardwareAccelerated = media.decoderHardwareAccelerated.takeIf { hasActivePlayback }
-        val activeDecoderVendor = media.decoderVendor.takeIf { hasActivePlayback }
-        val activeInputFormat = media.inputFormat.takeIf { hasActivePlayback }
-        val activeDecoderOutput = media.decoderOutput.takeIf { hasActivePlayback }
-        val activeDecoderCounters = media.decoderCounters.takeIf { hasActivePlayback }
-        val activeSink = media.audioTrackConfig.takeIf { hasActivePlayback }
         val activeReason = if (media.sessionId == null) {
             TelemetryUnavailableReason.NO_ACTIVE_PLAYBACK
         } else {
             TelemetryUnavailableReason.SOURCE_DID_NOT_REPORT
         }
+        addSourceMetrics(metrics, raw, activeReason)
+        addDecoderMetrics(metrics, raw, activeReason)
+        addDecoderFormatMetrics(metrics, raw, activeReason)
+        addPlayerMetrics(metrics, raw, activeReason, rateTracker)
+        addAudioTrackMetrics(metrics, raw, activeReason)
+        addPlaybackDiagnosticsMetrics(metrics, raw)
+        addUsbOutputMetrics(metrics, raw, activeReason)
+        addSystemMetrics(metrics, raw, rateTracker)
+        addOutputMetrics(metrics, raw)
+        addDirectUsbMetrics(metrics, raw)
+
+        val selected = when (val selection = observation.selection) {
+            TelemetryMetricSelection.Default -> TelemetryMetricCatalog.defaultIds
+            is TelemetryMetricSelection.Explicit -> selection.metricIds
+        }
+        val retained = selected.toMutableSet()
+        var changed: Boolean
+        do {
+            changed = false
+            retained.toList().forEach { id ->
+                val inputs = when (val evidence = metrics[id]?.evidence) {
+                    is TelemetryEvidence.Derived -> evidence.inputMetricIds
+                    is TelemetryEvidence.Estimated -> evidence.inputMetricIds
+                    else -> emptySet()
+                }
+                if (retained.addAll(inputs)) changed = true
+            }
+        } while (changed)
+        return TelemetrySnapshot(
+            capturedAtEpochMs = raw.instant.epochMs,
+            capturedAtElapsedRealtimeMs = raw.instant.elapsedRealtimeMs,
+            playbackSessionId = media.sessionId,
+            metrics = metrics.values.filter { it.id in retained },
+            recentEvents = media.recentEvents,
+            playerCapturedAtElapsedRealtimeMs = media.capturedAt.elapsedRealtimeMs,
+        )
+    }
+
+    private fun addSourceMetrics(
+        metrics: MutableMap<TelemetryMetricId, TelemetryMetric>,
+        raw: RawTelemetrySample,
+        activeReason: TelemetryUnavailableReason,
+    ) {
+        val media = raw.media
         val sourceInstant = media.sourceObservedAt ?: raw.instant
         metrics.estimatedTextOrUnavailable(
             TelemetryMetricCatalog.SOURCE_CONTAINER,
@@ -442,7 +476,22 @@ class AndroidPlaybackTelemetry internal constructor(
             "library.cached_metadata",
             activeReason,
         )
+    }
 
+    private fun addDecoderMetrics(
+        metrics: MutableMap<TelemetryMetricId, TelemetryMetric>,
+        raw: RawTelemetrySample,
+        activeReason: TelemetryUnavailableReason,
+    ) {
+        val media = raw.media
+        val hasActivePlayback = media.sessionId != null
+        val activeDecoderName = media.decoderName.takeIf { hasActivePlayback }
+        val activeDecoderSoftwareOnly = media.decoderSoftwareOnly.takeIf { hasActivePlayback }
+        val activeDecoderHardwareAccelerated = media.decoderHardwareAccelerated.takeIf { hasActivePlayback }
+        val activeDecoderVendor = media.decoderVendor.takeIf { hasActivePlayback }
+        val activeInputFormat = media.inputFormat.takeIf { hasActivePlayback }
+        val activeDecoderOutput = media.decoderOutput.takeIf { hasActivePlayback }
+        val activeSink = media.audioTrackConfig.takeIf { hasActivePlayback }
         val decoderInstant = media.decoderObservedAt.takeIf { hasActivePlayback } ?: raw.instant
         val rawPcmWithoutCodec = hasActivePlayback && playsRawPcmWithoutCodec(
             inputMime = activeInputFormat?.sampleMimeType,
@@ -541,6 +590,18 @@ class AndroidPlaybackTelemetry internal constructor(
         } else {
             metrics.unavailable(TelemetryMetricCatalog.DECODER_PATH, codecFlagReason, raw.instant, ANDROID_CODEC)
         }
+    }
+
+    private fun addDecoderFormatMetrics(
+        metrics: MutableMap<TelemetryMetricId, TelemetryMetric>,
+        raw: RawTelemetrySample,
+        activeReason: TelemetryUnavailableReason,
+    ) {
+        val media = raw.media
+        val hasActivePlayback = media.sessionId != null
+        val activeInputFormat = media.inputFormat.takeIf { hasActivePlayback }
+        val activeDecoderOutput = media.decoderOutput.takeIf { hasActivePlayback }
+        val activeDecoderCounters = media.decoderCounters.takeIf { hasActivePlayback }
         val formatInstant = media.inputFormatObservedAt.takeIf { hasActivePlayback } ?: raw.instant
         metrics.measuredTextOrUnavailable(
             TelemetryMetricCatalog.DECODER_INPUT_MIME,
@@ -654,7 +715,21 @@ class AndroidPlaybackTelemetry internal constructor(
             raw.instant,
             TelemetryUnavailableReason.NO_ACTIVE_PLAYBACK,
         )
+    }
 
+    private fun addPlayerMetrics(
+        metrics: MutableMap<TelemetryMetricId, TelemetryMetric>,
+        raw: RawTelemetrySample,
+        activeReason: TelemetryUnavailableReason,
+        rateTracker: TelemetryRateTracker,
+    ) {
+        val media = raw.media
+        val hasActivePlayback = media.sessionId != null
+        val activeDecoderGeneration = media.decoderGeneration.takeIf { hasActivePlayback }
+        val activeInputFormat = media.inputFormat.takeIf { hasActivePlayback }
+        val activeDecoderCounters = media.decoderCounters.takeIf { hasActivePlayback }
+        val activeSink = media.audioTrackConfig.takeIf { hasActivePlayback }
+        val formatInstant = media.inputFormatObservedAt.takeIf { hasActivePlayback } ?: raw.instant
         val playerInstant = media.playerObservedAt ?: raw.instant
         val playerFacts = media.playerFacts.takeIf { media.sessionId != null }
         val playerReason = if (media.sessionId == null) {
@@ -932,7 +1007,16 @@ class AndroidPlaybackTelemetry internal constructor(
             media.underrunObservedAt ?: raw.instant,
             if (media.sessionId == null) TelemetryUnavailableReason.NO_ACTIVE_PLAYBACK else TelemetryUnavailableReason.NOT_APPLICABLE,
         )
-        val sink = activeSink
+    }
+
+    private fun addAudioTrackMetrics(
+        metrics: MutableMap<TelemetryMetricId, TelemetryMetric>,
+        raw: RawTelemetrySample,
+        activeReason: TelemetryUnavailableReason,
+    ) {
+        val media = raw.media
+        val hasActivePlayback = media.sessionId != null
+        val sink = media.audioTrackConfig.takeIf { hasActivePlayback }
         val sinkInstant = media.audioTrackObservedAt.takeIf { hasActivePlayback } ?: raw.instant
         metrics.measuredIntegerOrUnavailable(
             TelemetryMetricCatalog.PLAYBACK_AUDIO_TRACK_SAMPLE_RATE,
@@ -1022,6 +1106,13 @@ class AndroidPlaybackTelemetry internal constructor(
                 "Only a theoretical rate for a public PCM AudioTrack request can be calculated",
             )
         }
+    }
+
+    private fun addPlaybackDiagnosticsMetrics(
+        metrics: MutableMap<TelemetryMetricId, TelemetryMetric>,
+        raw: RawTelemetrySample,
+    ) {
+        val media = raw.media
         val playbackPlatformReason = if (media.sessionId == null) {
             TelemetryUnavailableReason.NO_ACTIVE_PLAYBACK
         } else {
@@ -1070,7 +1161,17 @@ class AndroidPlaybackTelemetry internal constructor(
                 MEDIA3_ANALYTICS,
             )
         }
+    }
 
+    private fun addUsbOutputMetrics(
+        metrics: MutableMap<TelemetryMetricId, TelemetryMetric>,
+        raw: RawTelemetrySample,
+        activeReason: TelemetryUnavailableReason,
+    ) {
+        val media = raw.media
+        val hasActivePlayback = media.sessionId != null
+        val sink = media.audioTrackConfig.takeIf { hasActivePlayback }
+        val sinkInstant = media.audioTrackObservedAt.takeIf { hasActivePlayback } ?: raw.instant
         val usbOutputStatus = raw.usbOutputStatus
         val usbOutputInstant = if (usbOutputStatus.generation > 0) {
             TelemetryInstant(
@@ -1136,36 +1237,6 @@ class AndroidPlaybackTelemetry internal constructor(
             MEDIA3_AUDIO_TRACK,
             sinkInstant,
             activeReason,
-        )
-
-        addSystemMetrics(metrics, raw, rateTracker)
-        addOutputMetrics(metrics, raw)
-        addDirectUsbMetrics(metrics, raw)
-
-        val selected = when (val selection = observation.selection) {
-            TelemetryMetricSelection.Default -> TelemetryMetricCatalog.defaultIds
-            is TelemetryMetricSelection.Explicit -> selection.metricIds
-        }
-        val retained = selected.toMutableSet()
-        var changed: Boolean
-        do {
-            changed = false
-            retained.toList().forEach { id ->
-                val inputs = when (val evidence = metrics[id]?.evidence) {
-                    is TelemetryEvidence.Derived -> evidence.inputMetricIds
-                    is TelemetryEvidence.Estimated -> evidence.inputMetricIds
-                    else -> emptySet()
-                }
-                if (retained.addAll(inputs)) changed = true
-            }
-        } while (changed)
-        return TelemetrySnapshot(
-            capturedAtEpochMs = raw.instant.epochMs,
-            capturedAtElapsedRealtimeMs = raw.instant.elapsedRealtimeMs,
-            playbackSessionId = media.sessionId,
-            metrics = metrics.values.filter { it.id in retained },
-            recentEvents = media.recentEvents,
-            playerCapturedAtElapsedRealtimeMs = media.capturedAt.elapsedRealtimeMs,
         )
     }
 
