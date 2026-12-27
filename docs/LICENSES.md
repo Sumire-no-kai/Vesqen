@@ -99,7 +99,7 @@ Worker 以 Stripe 的每笔付款为准，在 D1 里记一条购买记录。激�
 - 每小时最多逐封处理 20 条到期记录，重试时从 Stripe 重新读取邮箱并核对订单，重新检查额度。每笔购买从首次履约起只在 23 小时内尝试，含第一次最多 3 次。`ACTIVATION_INGEST` 关闭时暂停。幂等键为 `purchase-email/<购买编号>/<代数>`，保留期内不要更换发件配置或模板。见 [Resend 幂等规则](https://resend.com/docs/dashboard/emails/idempotency-keys)。
 - Checkout Session 的 `locale` 为 `zh-TW`、`zh-HK` 时用繁体中文，其他 `zh` 前缀用简体中文，`ja` 前缀用日语，其余用英语。HTML 与纯文本使用同一激活链接。
 - 内容层级：主题是“Vesqen 高级功能购买凭证”。正文先放“在 Vesqen 中解锁”按钮，再请用户保留这封邮件、说明换手机时用同一个按钮恢复；之后是“备用激活码”和手动输入的位置、每 365 天 3 次的说明、请勿分享，最后是“如需帮助，请直接回复此邮件”。
-- 发件人显示为 Vesqen（`no-reply@vesqen.sumirenokai.com`），回复地址 vesqen@sumirenokai.com。不开打开追踪和链接点击追踪，激活链接不经任何改写或跳转。
+- 发件人显示为 Vesqen（`support@vesqen.sumirenokai.com`），回复地址 vesqen@sumirenokai.com。不用 `no-reply` 作发件地址：正文请用户直接回复，而且 Resend 提示这类地址会影响投递。`support@` 目前没有收件服务，直接写信到这个地址不会送达。不开打开追踪和链接点击追踪，激活链接不经任何改写或跳转。
 - Resend 免费额度每天 100 封、每月 3,000 封，与 SkyLink 共用；Vesqen 每天最多 50 封、每月最多 1,500 封。按 UTC 统计当期正在发送和已接受的购买，失败时释放名额。到上限时记为 `skipped`，履约不受影响，付款完成页直接展开激活码。
 - 如果测试环境里 Managed Payments 不给买家邮箱，退路是：官网购买页先请用户填邮箱，Worker 临时保存并生成随机编号，作为 `client_reference_id` 带到 Payment Link，同时用 `prefilled_email` 预填付款页；付款通知按编号找到邮箱发信，发完即删，最晚 24 小时后删除。走这条退路要另改隐私政策，确认需要之前不开发。
 
