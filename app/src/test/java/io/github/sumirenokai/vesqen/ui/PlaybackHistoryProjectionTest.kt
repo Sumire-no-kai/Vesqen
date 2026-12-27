@@ -1,7 +1,7 @@
 package io.github.sumirenokai.vesqen.ui
 
 import io.github.sumirenokai.vesqen.library.AudioTrack
-import io.github.sumirenokai.vesqen.playback.PlaybackHistoryUpdate
+import io.github.sumirenokai.vesqen.library.TrackPlaybackHistory
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
 import org.junit.Test
@@ -14,7 +14,7 @@ class PlaybackHistoryProjectionTest {
 
         val updated = applyPlaybackHistoryUpdates(
             tracks = listOf(first, second),
-            updates = listOf(PlaybackHistoryUpdate(2, playCount = 5, lastPlayedAtMs = 300)),
+            updates = listOf(TrackPlaybackHistory(2, playCount = 5, lastPlayedAtMs = 300)),
         )
 
         assertSame(first, updated[0])
@@ -29,7 +29,7 @@ class PlaybackHistoryProjectionTest {
 
         val unchanged = applyPlaybackHistoryUpdates(
             tracks = listOf(current),
-            updates = listOf(PlaybackHistoryUpdate(1, playCount = 6, lastPlayedAtMs = 800)),
+            updates = listOf(TrackPlaybackHistory(1, playCount = 6, lastPlayedAtMs = 800)),
         )
 
         assertSame(current, unchanged.single())

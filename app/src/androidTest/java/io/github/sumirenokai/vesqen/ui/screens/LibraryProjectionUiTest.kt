@@ -74,7 +74,7 @@ class LibraryProjectionUiTest {
                         onOpenNotificationSettings = {},
                         onRescan = {},
                         onTrackSelected = {},
-                        onSaveTrackOrder = onSaveTrackOrder,
+                        playlistActions = PlaylistActions(saveOrder = onSaveTrackOrder),
                         projections = projections,
                     )
                 }

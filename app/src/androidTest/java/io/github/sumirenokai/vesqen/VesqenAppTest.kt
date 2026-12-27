@@ -138,6 +138,7 @@ import io.github.sumirenokai.vesqen.usage.UsageRegionPolicy
 import io.github.sumirenokai.vesqen.usage.UsageSettingsStatus
 import io.github.sumirenokai.vesqen.usage.UsageStatistics
 import io.github.sumirenokai.vesqen.usage.UsageStatisticsSnapshot
+import io.github.sumirenokai.vesqen.ui.screens.PlaylistActions
 import io.github.sumirenokai.vesqen.ui.screens.UsageIntroductionScreen
 import io.github.sumirenokai.vesqen.telemetry.PlaybackTelemetry
 import io.github.sumirenokai.vesqen.telemetry.TelemetryDataSource
@@ -5760,8 +5761,7 @@ class VesqenAppTest {
                         onRescan = {},
                         onTrackSelected = {},
                         onPlayQueue = onPlayQueue,
-                        onCreatePlaylist = onCreatePlaylist,
-                        onDeletePlaylist = onDeletePlaylist,
+                        playlistActions = PlaylistActions(create = onCreatePlaylist, delete = onDeletePlaylist),
                         onClearQueue = onClearQueue,
                         onUndoClearQueue = onUndoClearQueue,
                         onQueueClearedOfferEnded = onQueueClearedOfferEnded,

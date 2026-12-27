@@ -139,10 +139,12 @@ enum class FolderGrantRenewalResult {
     UNSUPPORTED,
 }
 
-/** Persisted values returned after one atomic listening-history increment. */
+/** The row that received the listen (possibly a merge survivor) and its post-write values. */
 internal data class TrackPlaybackHistory(
+    val trackId: Long,
     val playCount: Int,
     val lastPlayedAtMs: Long,
+    val catalogGeneration: Int = 0,
 )
 
 /** A scanner closes its provider cursor before reporting a pause, so resume can safely restart. */

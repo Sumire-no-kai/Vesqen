@@ -6,6 +6,7 @@ import android.os.Looper
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import io.github.sumirenokai.vesqen.library.TrackMergeFollower
+import io.github.sumirenokai.vesqen.library.survivingTrackId
 
 /**
  * Carries the catalog's committed merges to playback: the #139 choice, the #164 folder reattachment
@@ -48,12 +49,7 @@ internal class PlaybackTrackMerges(context: Context) : TrackMergeFollower {
     }
 
     /** On the main thread: the ID a queue entry of [trackId] has now, after this process's merges. */
-    fun mergedTrackId(trackId: Long): Long {
-        var current = trackId
-        // A merged row is deleted, so its ID never merges again: a chain has at most one step per merge.
-        repeat(merged.size) { current = merged[current] ?: return current }
-        return current
-    }
+    fun mergedTrackId(trackId: Long): Long = merged.survivingTrackId(trackId)
 
     /**
      * Before the catalog is rebuilt: its IDs name other songs, or none, afterwards. From any thread.
