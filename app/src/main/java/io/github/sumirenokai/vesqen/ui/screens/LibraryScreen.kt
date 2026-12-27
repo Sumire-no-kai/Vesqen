@@ -99,6 +99,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import io.github.sumirenokai.vesqen.library.LibraryTitleIndex
@@ -288,13 +289,7 @@ fun LibraryScreen(
     onToggleFavorite: (Long, Boolean) -> Unit = { _, _ -> },
     onPlayNext: (AudioTrack) -> Unit = {},
     onAddToQueue: (AudioTrack) -> Unit = {},
-    onCreatePlaylist: (String) -> Unit = {},
-    onRenamePlaylist: (Long, String) -> Unit = { _, _ -> },
-    onDeletePlaylist: (Long) -> Unit = {},
-    onAddTrackToPlaylist: (Long, Long) -> Unit = { _, _ -> },
-    onRemoveTrackFromPlaylist: (Long, Long) -> Unit = { _, _ -> },
-    onMovePlaylistTrack: (Long, Int, Int) -> Unit = { _, _, _ -> },
-    onSaveTrackOrder: suspend (Long?, List<Long>) -> Boolean = { _, _ -> false },
+    playlistActions: PlaylistActions = PlaylistActions(),
     onAddLibraryFolder: () -> Unit = {},
     onRemoveLibraryFolder: (String) -> Unit = {},
     onRenewLibraryFolder: (LibrarySource) -> Unit = {},
@@ -346,10 +341,7 @@ fun LibraryScreen(
         browseModeName = LibraryBrowseMode.SONGS.name
         closeSearch()
     }
-    var orderTarget by remember { mutableStateOf<Pair<Long?, List<AudioTrack>>?>(null) }
-    var orderSaving by remember { mutableStateOf(false) }
-    var orderSaveFailed by remember { mutableStateOf(false) }
-    var orderSaved by remember { mutableStateOf(false) }
+    val order = remember { LibraryOrderEditor() }
     val orderScope = rememberCoroutineScope()
     val context = LocalContext.current.applicationContext
     val preferences = remember(context) { context.getSharedPreferences("library-browse", 0) }
@@ -395,15 +387,7 @@ fun LibraryScreen(
     val visibleTracks = if (favoritesOnly) favoriteVisibleTracks else rootVisibleTracks
     val filteredTracks = if (favoritesOnly) projection.favoriteTracks else projection.searchedTracks
     val collections = projection.collections
-    // The saved order reaches the list with its next lists. Until then the edited order stays, so the
-    // rows do not step back to the old order for a moment.
-    if (orderSaved && projectionSettled) {
-        SideEffect {
-            orderSaved = false
-            orderSaving = false
-            orderTarget = null
-        }
-    }
+    if (order.awaitingProjection && projectionSettled) SideEffect(order::projectionReady)
     val selectedCollection = remember(projection, selectedCollectionKey) {
         collections.firstOrNull { it.key == selectedCollectionKey }
     }
@@ -421,10 +405,10 @@ fun LibraryScreen(
         }
     }
     // Back closes what is shown: a key whose collection is gone shows nothing, so it must not take Back.
-    BackHandler(enabled = orderTarget != null || selectedCollection != null || showSearch || favoritesOnly) {
-        if (!orderSaving) {
+    BackHandler(enabled = order.editing || selectedCollection != null || showSearch || favoritesOnly) {
+        if (!order.saving) {
             when {
-                orderTarget != null -> orderTarget = null
+                order.editing -> order.cancel()
                 selectedCollection != null -> selectedCollectionKey = null
                 showSearch -> closeSearch()
                 else -> {
@@ -463,13 +447,13 @@ fun LibraryScreen(
         else -> null
     }
 
-    val browsing = state.tracks.isNotEmpty() && orderTarget == null
+    val browsing = state.tracks.isNotEmpty() && !order.editing
     // The tabs, search and sort stand in their places while the songs are read, so the page does not move
     // when they arrive. Without access the page that follows has none of them.
     val awaitingTracks = state.isLoading && state.tracks.isEmpty() && state.musicAccess == MusicAccess.GRANTED
     // They also stand there, dimmed, while an order is edited: only the row that holds Edit order changes,
     // and the list under it keeps its place.
-    val browseControlsShown = browsing || awaitingTracks || (state.tracks.isNotEmpty() && orderTarget != null)
+    val browseControlsShown = browsing || awaitingTracks || (state.tracks.isNotEmpty() && order.editing)
     val topRow = when {
         browsing && showSearch -> LibraryTopRow.SEARCH
         openAlbum != null -> LibraryTopRow.ALBUM
@@ -485,7 +469,7 @@ fun LibraryScreen(
     val browseTabs: @Composable (Modifier) -> Unit = { tabsModifier ->
         LibraryBrowseTabs(
             browseMode = browseMode,
-            enabled = orderTarget == null,
+            enabled = !order.editing,
             reduceMotion = appliedMotionPolicy.reduceMotion,
             onBrowseModeChanged = { mode ->
                 browseModeName = mode.name
@@ -554,13 +538,13 @@ fun LibraryScreen(
                 LibraryTopRow.ALBUM -> AlbumBackRow(onBack = { selectedCollectionKey = null })
                 LibraryTopRow.ROOT, LibraryTopRow.FAVORITES -> LibraryHeader(
                     favoritesOnly = shownRow == LibraryTopRow.FAVORITES,
-                    navigationEnabled = !orderSaving,
+                    navigationEnabled = !order.saving,
                     tabs = browseTabs.takeIf { tabsBesideTitle && shownRow == LibraryTopRow.ROOT },
                     onOpenSearch = if (browseControlsShown) ({ searchOpen = true }) else null,
                     searchEnabled = browsing,
                     sortButton = sortButton,
                     // Favorites opened over an edited playlist showed that playlist's songs.
-                    favoritesEnabled = orderTarget == null,
+                    favoritesEnabled = !order.editing,
                     onOpenFavorites = {
                         favoritesOnly = true
                         browseModeName = LibraryBrowseMode.SONGS.name
@@ -568,8 +552,8 @@ fun LibraryScreen(
                         closeSearch()
                     },
                     onBack = {
-                        if (orderTarget != null) {
-                            orderTarget = null
+                        if (order.editing) {
+                            order.cancel()
                         } else {
                             favoritesOnly = false
                             closeSearch()
@@ -578,7 +562,7 @@ fun LibraryScreen(
                     onAddLibraryFolder = onAddLibraryFolder,
                     onManageSources = if (folderSources.isEmpty() && storageRow == null) null else ({ showSourceManager = true }),
                     onRescan = onRescan,
-                    sourceActionsEnabled = !state.isLoading && orderTarget == null,
+                    sourceActionsEnabled = !state.isLoading && !order.editing,
                 )
             }
         }
@@ -661,30 +645,20 @@ fun LibraryScreen(
                 // The editor starts from the rows on screen, and saving it replaces the stored order, so
                 // those rows must already be the ones asked for.
                 editEnabled = projectionSettled && query.isBlank() && (!favoritesOnly || favoriteCustomOrder),
-                editing = orderTarget != null,
-                saving = orderSaving,
-                saveFailed = orderSaveFailed,
+                editing = order.editing,
+                saving = order.saving,
+                saveFailed = order.saveFailed,
                 onEdit = {
-                    orderSaveFailed = false
                     // A playlist that is sliding away still shows its row, and opens no editor any more.
-                    orderTarget = when {
-                        isFavoriteList -> null to visibleTracks
-                        isPlaylist -> selectedCollection.playlistId to selectedCollection.tracks
-                        else -> null
+                    if (isFavoriteList) {
+                        order.begin(null, visibleTracks)
+                    } else if (isPlaylist) {
+                        order.begin(selectedCollection.playlistId, selectedCollection.tracks)
                     }
                 },
-                onCancel = { orderTarget = null },
-                onSave = save@{
-                    val target = orderTarget ?: return@save
-                    orderSaving = true
-                    orderSaveFailed = false
-                    orderScope.launch {
-                        var saved = false
-                        try {
-                            saved = onSaveTrackOrder(target.first, target.second.map(AudioTrack::id))
-                            if (saved) orderSaved = true else orderSaveFailed = true
-                        } finally { if (!saved) orderSaving = false }
-                    }
+                onCancel = order::cancel,
+                onSave = {
+                    orderScope.launch(start = CoroutineStart.UNDISPATCHED) { order.save(playlistActions.saveOrder) }
                 },
             )
         }
@@ -842,12 +816,12 @@ fun LibraryScreen(
                     ) {
                         CollectionTrackList(
                             collection = activeCollection.copy(
-                                tracks = orderTarget?.second ?: activeCollection.tracks,
+                                tracks = order.tracks ?: activeCollection.tracks,
                             ),
                             playback = playback,
                             onBack = {
-                                if (orderTarget != null) {
-                                    if (!orderSaving) orderTarget = null
+                                if (order.editing) {
+                                    order.cancel()
                                 } else {
                                     selectedCollectionKey = null
                                 }
@@ -875,9 +849,9 @@ fun LibraryScreen(
                                 }
                             },
                             onTrackMore = { detailsTrackId = it.id },
-                            editing = orderTarget != null,
-                            saving = orderSaving,
-                            onReorder = { tracks -> orderTarget = orderTarget?.copy(second = tracks) },
+                            editing = order.editing,
+                            saving = order.saving,
+                            onReorder = order::reorder,
                             summary = if (activeCollection.playlistId != null) ({ orderRow(activeCollection.tracks.size) }) else null,
                             onEditPlaylist = activeCollection.playlistId?.let { playlistId ->
                                 { playlistToEdit = state.playlists.firstOrNull { it.id == playlistId } }
@@ -889,10 +863,10 @@ fun LibraryScreen(
                         key = listKey(if (activeFavorites) FavoriteTracksList else RootTracksList, searching),
                     ) {
                         LibraryTrackList(
-                            tracks = orderTarget?.second ?: activeVisibleTracks,
-                            editing = orderTarget != null,
-                            saving = orderSaving,
-                            onReorder = { tracks -> orderTarget = orderTarget?.copy(second = tracks) },
+                            tracks = order.tracks ?: activeVisibleTracks,
+                            editing = order.editing,
+                            saving = order.saving,
+                            onReorder = order::reorder,
                             currentTrackId = playback.trackId,
                             isPlaying = playback.isPlaying,
                             alphabetSections = if (alphabetEnabled && !activeFavorites) {
@@ -929,8 +903,9 @@ fun LibraryScreen(
     val detailsLyrics = rememberTrackLyrics(detailsTrack, lyrics, loadLyrics)
     detailsTrack?.let { track ->
         val playlistId = selectedCollection?.playlistId
-        val playlistTrackIndex = selectedCollection?.tracks?.indexOfFirst { it.id == track.id } ?: -1
-        val storedPlaylistOrder = state.playlists.firstOrNull { it.id == playlistId }?.trackIds.orEmpty()
+        val playlistTrackIndex = if (playlistId != null && projectionSettled && query.isBlank() && !favoritesOnly) {
+            selectedCollection.tracks.indexOfFirst { it.id == track.id }
+        } else -1
         TrackDetailsSheet(
             track = track,
             playlists = state.playlists,
@@ -955,28 +930,24 @@ fun LibraryScreen(
             },
             queueActionsEnabled = playback.isControllerReady,
             onAddToPlaylist = { targetPlaylistId ->
-                onAddTrackToPlaylist(targetPlaylistId, track.id)
+                playlistActions.addTrack(targetPlaylistId, track.id)
                 detailsTrackId = null
             },
             onRemoveFromPlaylist = playlistId?.let {
                 {
-                    onRemoveTrackFromPlaylist(it, track.id)
+                    playlistActions.removeTrack(it, track.id)
                     detailsTrackId = null
                 }
             },
-            onMoveUp = if (playlistId != null && query.isBlank() && !favoritesOnly && playlistTrackIndex > 0) {
+            onMoveUp = if (playlistId != null && playlistTrackIndex > 0) {
                 {
-                    onMovePlaylistTrack(playlistId, storedPlaylistOrder.indexOf(track.id), storedPlaylistOrder.indexOf(selectedCollection.tracks[playlistTrackIndex - 1].id))
+                    playlistActions.swapTracks(playlistId, selectedCollection.tracks[playlistTrackIndex - 1].id, track.id)
                     detailsTrackId = null
                 }
             } else null,
-            onMoveDown = if (
-                playlistId != null && query.isBlank() && !favoritesOnly &&
-                playlistTrackIndex >= 0 &&
-                playlistTrackIndex < selectedCollection.tracks.lastIndex
-            ) {
+            onMoveDown = if (playlistId != null && playlistTrackIndex in 0 until selectedCollection.tracks.lastIndex) {
                 {
-                    onMovePlaylistTrack(playlistId, storedPlaylistOrder.indexOf(track.id), storedPlaylistOrder.indexOf(selectedCollection.tracks[playlistTrackIndex + 1].id))
+                    playlistActions.swapTracks(playlistId, track.id, selectedCollection.tracks[playlistTrackIndex + 1].id)
                     detailsTrackId = null
                 }
             } else null,
@@ -1016,7 +987,7 @@ fun LibraryScreen(
             playlists = state.playlists,
             onDismiss = { showCreatePlaylist = false },
             onConfirm = { name ->
-                onCreatePlaylist(name)
+                playlistActions.create(name)
                 showCreatePlaylist = false
             },
         )
@@ -1027,11 +998,11 @@ fun LibraryScreen(
             playlists = state.playlists,
             onDismiss = { playlistToEdit = null },
             onRename = { name ->
-                onRenamePlaylist(playlist.id, name)
+                playlistActions.rename(playlist.id, name)
                 playlistToEdit = null
             },
             onDelete = {
-                onDeletePlaylist(playlist.id)
+                playlistActions.delete(playlist.id)
                 selectedCollectionKey = null
                 playlistToEdit = null
             },

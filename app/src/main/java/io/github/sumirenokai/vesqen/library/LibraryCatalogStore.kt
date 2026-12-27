@@ -694,26 +694,47 @@ internal class LibraryCatalogStore internal constructor(
     }
 
     fun saveTrackOrder(playlistId: Long?, requested: List<Long>) {
-        val db = writableDatabase
-        db.transaction {
-            val current = if (playlistId != null) readPlaylistTrackIds(db, playlistId) else {
-                db.rawQuery("SELECT $TRACK_ID FROM $TRACKS_TABLE WHERE $TRACK_IS_FAVORITE = 1 ORDER BY $TRACK_FAVORITE_POSITION, $TRACK_ID", null).use { cursor ->
-                    buildList { while (cursor.moveToNext()) add(cursor.getLong(0)) }
-                }
+        writableDatabase.transaction {
+            if (playlistId != null) {
+                savePlaylistOrder(playlistId, requested)
+                touchPlaylist(this, playlistId)
+                return@transaction
+            }
+            val current = rawQuery(
+                "SELECT $TRACK_ID FROM $TRACKS_TABLE WHERE $TRACK_IS_FAVORITE = 1 ORDER BY $TRACK_FAVORITE_POSITION, $TRACK_ID",
+                null,
+            ).use { cursor ->
+                buildList { while (cursor.moveToNext()) add(cursor.getLong(0)) }
             }
             mergeLibraryOrder(current, requested).forEachIndexed { index, id ->
-                if (playlistId == null) {
-                    db.execSQL("UPDATE $TRACKS_TABLE SET $TRACK_FAVORITE_POSITION = ? WHERE $TRACK_ID = ?", arrayOf<Any>(index, id))
-                } else {
-                    db.execSQL("UPDATE $PLAYLIST_ITEMS_TABLE SET $PLAYLIST_ITEM_POSITION = ? WHERE $PLAYLIST_ITEM_PLAYLIST_ID = ? AND $PLAYLIST_ITEM_TRACK_ID = ?", arrayOf<Any>(index, playlistId, id))
-                }
+                execSQL("UPDATE $TRACKS_TABLE SET $TRACK_FAVORITE_POSITION = ? WHERE $TRACK_ID = ?", arrayOf<Any>(index, id))
             }
-            if (playlistId != null) touchPlaylist(db, playlistId)
         }
     }
 
-    fun recordPlayback(trackId: Long, playedAtMs: Long): TrackPlaybackHistory? =
+    // History and merges share the application's one helper. SQLite serializes the writes, but
+    // a waiting writer could otherwise start between commit and publication of the surviving IDs.
+    // Only the IO workers take this lock. Playback callbacks just enqueue an ID and generation.
+    private val historyAliases = HashMap<Long, Long>()
+    private var historyGeneration = 0
+
+    private fun historyAliasesFor(generation: Int): MutableMap<Long, Long> {
+        if (historyGeneration != generation) {
+            historyAliases.clear()
+            historyGeneration = generation
+        }
+        return historyAliases
+    }
+
+    fun recordPlayback(
+        trackId: Long,
+        playedAtMs: Long,
+        catalogGeneration: Int = rebuilds.value,
+    ): TrackPlaybackHistory? = synchronized(historyAliases) {
         writableDatabase.transaction {
+            // Opening the database may itself rebuild it and reuse the queued ID for another file.
+            if (catalogGeneration != rebuilds.value) return@transaction null
+            val survivorId = historyAliasesFor(catalogGeneration).survivingTrackId(trackId)
             execSQL(
                 """
                 UPDATE $TRACKS_TABLE
@@ -721,13 +742,13 @@ internal class LibraryCatalogStore internal constructor(
                        $TRACK_LAST_PLAYED_AT_MS = ?
                  WHERE $TRACK_ID = ?
                 """.trimIndent(),
-                arrayOf(playedAtMs, trackId),
+                arrayOf(playedAtMs, survivorId),
             )
             query(
                 TRACKS_TABLE,
                 arrayOf(TRACK_PLAY_COUNT, TRACK_LAST_PLAYED_AT_MS),
                 "$TRACK_ID = ?",
-                arrayOf(trackId.toString()),
+                arrayOf(survivorId.toString()),
                 null,
                 null,
                 null,
@@ -736,12 +757,15 @@ internal class LibraryCatalogStore internal constructor(
                     null
                 } else {
                     TrackPlaybackHistory(
+                        trackId = survivorId,
+                        catalogGeneration = catalogGeneration,
                         playCount = cursor.getInt(0),
                         lastPlayedAtMs = cursor.getLong(1),
                     )
                 }
             }
         }
+    }
 
     /** #151: plays counted across the library. Rows with plays survive scans, so the total only grows. */
     fun totalPlayCount(): Long =
@@ -864,29 +888,14 @@ internal class LibraryCatalogStore internal constructor(
                 "$PLAYLIST_ITEM_PLAYLIST_ID = ? AND $PLAYLIST_ITEM_TRACK_ID = ?",
                 arrayOf(playlistId.toString(), trackId.toString()),
             )
-            normalizePlaylistPositions(database, playlistId)
+            normalizePlaylistPositions(playlistId)
             touchPlaylist(database, playlistId)
         }
     }
 
-    fun movePlaylistTrack(playlistId: Long, fromIndex: Int, toIndex: Int) {
-        val database = writableDatabase
-        database.transaction {
-            val trackIds = readPlaylistTrackIds(database, playlistId).toMutableList()
-            if (fromIndex !in trackIds.indices || toIndex !in trackIds.indices || fromIndex == toIndex) {
-                return@transaction
-            }
-            val moved = trackIds.removeAt(fromIndex)
-            trackIds.add(toIndex, moved)
-            trackIds.forEachIndexed { index, trackId ->
-                database.update(
-                    PLAYLIST_ITEMS_TABLE,
-                    ContentValues().apply { put(PLAYLIST_ITEM_POSITION, index) },
-                    "$PLAYLIST_ITEM_PLAYLIST_ID = ? AND $PLAYLIST_ITEM_TRACK_ID = ?",
-                    arrayOf(playlistId.toString(), trackId.toString()),
-                )
-            }
-            touchPlaylist(database, playlistId)
+    fun swapPlaylistTracks(playlistId: Long, earlierTrackId: Long, laterTrackId: Long) {
+        writableDatabase.transaction {
+            if (swapPlaylistPositions(playlistId, earlierTrackId, laterTrackId)) touchPlaylist(this, playlistId)
         }
     }
 
@@ -1590,6 +1599,10 @@ internal class LibraryCatalogStore internal constructor(
             if (merged.isNotEmpty()) mergeFollower.prepareCommit(merged)
         }
 
+        fun publishHistoryAliases(generation: Int) {
+            if (merged.isNotEmpty()) historyAliasesFor(generation).putAll(merged)
+        }
+
         fun committed() {
             if (merged.isNotEmpty()) mergeFollower.mergesCommitted(merged)
         }
@@ -1599,17 +1612,23 @@ internal class LibraryCatalogStore internal constructor(
 
     private inline fun <T> withTrackMerges(transaction: SQLiteDatabase.(TrackMerges) -> T): T {
         val merges = TrackMerges()
-        val result = try {
-            writableDatabase.transaction {
-                transaction(merges).also { merges.prepareCommit() }
+        val result = synchronized(historyAliases) {
+            val database = writableDatabase
+            val generation = rebuilds.value
+            val value = try {
+                database.transaction {
+                    transaction(merges).also { merges.prepareCommit() }
+                }
+            } catch (failure: Throwable) {
+                try {
+                    merges.rolledBack()
+                } catch (cleanupFailure: Exception) {
+                    failure.addSuppressed(cleanupFailure)
+                }
+                throw failure
             }
-        } catch (failure: Throwable) {
-            try {
-                merges.rolledBack()
-            } catch (cleanupFailure: Exception) {
-                failure.addSuppressed(cleanupFailure)
-            }
-            throw failure
+            merges.publishHistoryAliases(generation)
+            value
         }
         merges.committed()
         return result
@@ -2017,47 +2036,6 @@ internal class LibraryCatalogStore internal constructor(
         if (value == null) putNull(key) else put(key, value)
     }
 
-    private fun readPlaylistTrackIds(playlistId: Long): List<Long> =
-        readPlaylistTrackIds(readableDatabase, playlistId)
-
-    private fun readPlaylistTrackIds(database: SQLiteDatabase, playlistId: Long): List<Long> = database.query(
-        PLAYLIST_ITEMS_TABLE,
-        arrayOf(PLAYLIST_ITEM_TRACK_ID),
-        "$PLAYLIST_ITEM_PLAYLIST_ID = ?",
-        arrayOf(playlistId.toString()),
-        null,
-        null,
-        "$PLAYLIST_ITEM_POSITION ASC, $PLAYLIST_ITEM_ADDED_AT_MS ASC",
-    ).use { cursor ->
-        buildList {
-            while (cursor.moveToNext()) add(cursor.getLong(0))
-        }
-    }
-
-    private fun normalizePlaylistPositions(database: SQLiteDatabase, playlistId: Long) {
-        val ids = database.query(
-            PLAYLIST_ITEMS_TABLE,
-            arrayOf(PLAYLIST_ITEM_TRACK_ID),
-            "$PLAYLIST_ITEM_PLAYLIST_ID = ?",
-            arrayOf(playlistId.toString()),
-            null,
-            null,
-            "$PLAYLIST_ITEM_POSITION ASC, $PLAYLIST_ITEM_ADDED_AT_MS ASC",
-        ).use { cursor ->
-            buildList {
-                while (cursor.moveToNext()) add(cursor.getLong(0))
-            }
-        }
-        ids.forEachIndexed { index, trackId ->
-            database.update(
-                PLAYLIST_ITEMS_TABLE,
-                ContentValues().apply { put(PLAYLIST_ITEM_POSITION, index) },
-                "$PLAYLIST_ITEM_PLAYLIST_ID = ? AND $PLAYLIST_ITEM_TRACK_ID = ?",
-                arrayOf(playlistId.toString(), trackId.toString()),
-            )
-        }
-    }
-
     private fun touchPlaylist(database: SQLiteDatabase, playlistId: Long) {
         database.update(
             PLAYLISTS_TABLE,
@@ -2202,11 +2180,6 @@ internal class LibraryCatalogStore internal constructor(
         private const val PLAYLIST_CREATED_AT_MS = "created_at_ms"
         private const val PLAYLIST_UPDATED_AT_MS = "updated_at_ms"
 
-        private const val PLAYLIST_ITEMS_TABLE = "library_playlist_items"
-        private const val PLAYLIST_ITEM_PLAYLIST_ID = "playlist_id"
-        private const val PLAYLIST_ITEM_TRACK_ID = "track_id"
-        private const val PLAYLIST_ITEM_POSITION = "position"
-        private const val PLAYLIST_ITEM_ADDED_AT_MS = "added_at_ms"
         /** Favorites, listening history or a playlist place: what a scan must never delete. */
         private const val HOLDS_USER_STATE = "($TRACK_IS_FAVORITE != 0 OR $TRACK_PLAY_COUNT > 0 OR " +
             "$TRACK_LAST_PLAYED_AT_MS > 0 OR $TRACK_ID IN (SELECT $PLAYLIST_ITEM_TRACK_ID FROM $PLAYLIST_ITEMS_TABLE))"

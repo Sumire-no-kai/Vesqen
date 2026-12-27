@@ -55,7 +55,7 @@ interface LibraryCatalog : Closeable {
 
     suspend fun removeTrackFromPlaylist(playlistId: Long, trackId: Long)
 
-    suspend fun movePlaylistTrack(playlistId: Long, fromIndex: Int, toIndex: Int)
+    suspend fun swapPlaylistTracks(playlistId: Long, earlierTrackId: Long, laterTrackId: Long)
 
     /**
      * Gives an unmatched record the song [trackId] the user chose for it (#139). The record keeps its
@@ -251,8 +251,8 @@ internal class AndroidLibraryCatalog(
         store.removeTrackFromPlaylist(playlistId, trackId)
     }
 
-    override suspend fun movePlaylistTrack(playlistId: Long, fromIndex: Int, toIndex: Int) = serialized {
-        store.movePlaylistTrack(playlistId, fromIndex, toIndex)
+    override suspend fun swapPlaylistTracks(playlistId: Long, earlierTrackId: Long, laterTrackId: Long) = serialized {
+        store.swapPlaylistTracks(playlistId, earlierTrackId, laterTrackId)
     }
 
     // A scan holds the rows it read at its start and marks them seen as it goes, so a record that took
@@ -786,6 +786,9 @@ internal class AndroidLibraryCatalog(
         val visibleTracks = sourceTracks.filterNot { track ->
             track.id in hiddenDeviceTrackIds || track.id in hiddenFolderTrackIds || track.id in unmountedStorageTrackIds
         }
+        // Queue restoration needs the same playable rows but no per-folder counts or user lists.
+        if (!includeLibraryDetails) return LibraryCatalogSnapshot(tracks = visibleTracks, sources = emptyList())
+
         val visibleDeviceTrackCount = deviceTrackLocations.size - hiddenDeviceTrackIds.size
         return LibraryCatalogSnapshot(
             tracks = visibleTracks,
@@ -798,8 +801,8 @@ internal class AndroidLibraryCatalog(
                     else -> source.copy(trackCount = folderTrackCount(source.treeUri, visibleTracks) ?: source.trackCount)
                 }
             },
-            playlists = if (includeLibraryDetails) store.readPlaylists() else emptyList(),
-            unmatchedRecords = if (!includeLibraryDetails || displacedDeviceTrackIds.isEmpty() && hiddenFolderTrackIds.isEmpty()) {
+            playlists = store.readPlaylists(),
+            unmatchedRecords = if (displacedDeviceTrackIds.isEmpty() && hiddenFolderTrackIds.isEmpty()) {
                 emptyList()
             } else {
                 unmatchedRecords(sourceTracks, visibleTracks)

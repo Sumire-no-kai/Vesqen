@@ -1,5 +1,6 @@
 package io.github.sumirenokai.vesqen.playback
 
+import io.github.sumirenokai.vesqen.library.TrackPlaybackHistory
 import java.util.Collections
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -33,7 +34,7 @@ class PlaybackHistoryRecorderTest {
         recorder.recordPlayback(2)
 
         assertEquals(
-            PlaybackHistoryUpdate(trackId = 2, playCount = 1, lastPlayedAtMs = 456),
+            TrackPlaybackHistory(trackId = 2, playCount = 1, lastPlayedAtMs = 456),
             withTimeout(2_000) { nextRecorded.await() },
         )
         assertEquals(listOf(1L to 456L, 2L to 456L), backend.attempts.toList())
@@ -55,7 +56,9 @@ class PlaybackHistoryRecorderTest {
 
         recorder.recordPlayback(0)
         withTimeout(2_000) { backend.firstWriteStarted.await() }
-        (1L..6L).forEach(recorder::recordPlayback)
+        (1L..5L).forEach(recorder::recordPlayback)
+        backend.catalogGeneration++
+        recorder.recordPlayback(6)
 
         // The playback-facing calls above are non-suspending even while the writer is blocked.
         assertEquals(listOf(0L), backend.attempts.toList())
@@ -64,6 +67,7 @@ class PlaybackHistoryRecorderTest {
 
         assertEquals(listOf(0L, 4L, 5L, 6L), backend.attempts.toList())
         assertTrue(backend.attempts.size <= capacity + 1)
+        assertEquals(listOf(0, 0, 0, 1), backend.generations.toList())
 
         ownerJob.cancel()
     }
@@ -71,19 +75,23 @@ class PlaybackHistoryRecorderTest {
     private class FakePlaybackHistoryBackend(
         private val failTrackId: Long,
     ) : PlaybackHistoryBackend {
+        override val catalogGeneration = 0
         val attempts = Collections.synchronizedList(mutableListOf<Pair<Long, Long>>())
 
         override suspend fun recordPlayback(
             trackId: Long,
             playedAtMs: Long,
-        ): PlaybackHistoryUpdate? {
+            catalogGeneration: Int,
+        ): TrackPlaybackHistory? {
             attempts += trackId to playedAtMs
             if (trackId == failTrackId) error("simulated write failure")
-            return PlaybackHistoryUpdate(trackId, playCount = 1, lastPlayedAtMs = playedAtMs)
+            return TrackPlaybackHistory(trackId, playCount = 1, lastPlayedAtMs = playedAtMs, catalogGeneration = catalogGeneration)
         }
     }
 
     private class BlockingPlaybackHistoryBackend : PlaybackHistoryBackend {
+        override var catalogGeneration = 0
+        val generations = Collections.synchronizedList(mutableListOf<Int>())
         val attempts = Collections.synchronizedList(mutableListOf<Long>())
         val firstWriteStarted = CompletableDeferred<Unit>()
         val releaseFirstWrite = CompletableDeferred<Unit>()
@@ -92,14 +100,16 @@ class PlaybackHistoryRecorderTest {
         override suspend fun recordPlayback(
             trackId: Long,
             playedAtMs: Long,
-        ): PlaybackHistoryUpdate? {
+            catalogGeneration: Int,
+        ): TrackPlaybackHistory? {
             attempts += trackId
+            generations += catalogGeneration
             if (trackId == 0L) {
                 firstWriteStarted.complete(Unit)
                 releaseFirstWrite.await()
             }
             if (trackId == 6L) lastWriteCompleted.complete(Unit)
-            return PlaybackHistoryUpdate(trackId, playCount = 1, lastPlayedAtMs = playedAtMs)
+            return TrackPlaybackHistory(trackId, playCount = 1, lastPlayedAtMs = playedAtMs, catalogGeneration = catalogGeneration)
         }
     }
 }

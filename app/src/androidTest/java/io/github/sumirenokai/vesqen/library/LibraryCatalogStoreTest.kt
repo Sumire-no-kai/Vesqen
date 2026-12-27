@@ -83,11 +83,11 @@ class LibraryCatalogStoreTest {
                 val trackId = store.readTracks(listOf(source.id)).single().id
 
                 assertEquals(
-                    TrackPlaybackHistory(playCount = 1, lastPlayedAtMs = 100),
+                    TrackPlaybackHistory(trackId = trackId, playCount = 1, lastPlayedAtMs = 100),
                     store.recordPlayback(trackId, playedAtMs = 100),
                 )
                 assertEquals(
-                    TrackPlaybackHistory(playCount = 2, lastPlayedAtMs = 200),
+                    TrackPlaybackHistory(trackId = trackId, playCount = 2, lastPlayedAtMs = 200),
                     store.recordPlayback(trackId, playedAtMs = 200),
                 )
                 assertNull(store.recordPlayback(trackId + 999, playedAtMs = 300))

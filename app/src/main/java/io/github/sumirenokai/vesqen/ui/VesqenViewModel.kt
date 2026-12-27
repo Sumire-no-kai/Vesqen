@@ -31,6 +31,7 @@ import io.github.sumirenokai.vesqen.library.UnmatchedLibraryRecord
 import io.github.sumirenokai.vesqen.library.LibrarySource
 import io.github.sumirenokai.vesqen.library.LibrarySourceKind
 import io.github.sumirenokai.vesqen.library.LibraryPlaylist
+import io.github.sumirenokai.vesqen.library.TrackPlaybackHistory
 import io.github.sumirenokai.vesqen.lyrics.LyricsImportResult
 import io.github.sumirenokai.vesqen.lyrics.LyricsAdjustmentAction
 import io.github.sumirenokai.vesqen.lyrics.LyricsAdjustmentResult
@@ -38,7 +39,6 @@ import io.github.sumirenokai.vesqen.lyrics.LyricsStore
 import io.github.sumirenokai.vesqen.lyrics.TrackLyrics
 import io.github.sumirenokai.vesqen.lyrics.readProviderLyrics
 import io.github.sumirenokai.vesqen.playback.PlaybackController
-import io.github.sumirenokai.vesqen.playback.PlaybackHistoryUpdate
 import io.github.sumirenokai.vesqen.playback.PlaybackSnapshot
 import io.github.sumirenokai.vesqen.playback.UsbOutputStatus
 import io.github.sumirenokai.vesqen.playback.UsbOutputMode
@@ -134,7 +134,7 @@ class VesqenViewModel(application: Application) : AndroidViewModel(application) 
     /** An edit committed while a scan ran, possibly after the scan read its final snapshot. */
     private var catalogEditedDuringScan = false
     private var lastMusicPermissionGranted: Boolean? = null
-    private val latestPlaybackHistory = mutableMapOf<Long, PlaybackHistoryUpdate>()
+    private val latestPlaybackHistory = mutableMapOf<Long, TrackPlaybackHistory>()
     private val unmatchedRecordPrompt = UnmatchedRecordPrompt(application)
     private val lyricsStore = (application as VesqenApplication).lyricsStore
     private val lyricsResolver = (application as VesqenApplication).lyricsResolver
@@ -164,6 +164,7 @@ class VesqenViewModel(application: Application) : AndroidViewModel(application) 
         (application as? VesqenApplication)?.let { vesqenApplication ->
             viewModelScope.launch {
                 vesqenApplication.playbackHistoryRecorder.recordedUpdates.collect { update ->
+                    if (update.catalogGeneration != catalogRebuilds.value) return@collect
                     latestPlaybackHistory[update.trackId] = update
                     updateLibrary { library ->
                         library.copy(
@@ -670,8 +671,8 @@ class VesqenViewModel(application: Application) : AndroidViewModel(application) 
         mutateCatalog { catalog.removeTrackFromPlaylist(playlistId, trackId) }
     }
 
-    fun movePlaylistTrack(playlistId: Long, fromIndex: Int, toIndex: Int) {
-        mutateCatalog { catalog.movePlaylistTrack(playlistId, fromIndex, toIndex) }
+    fun swapPlaylistTracks(playlistId: Long, earlierTrackId: Long, laterTrackId: Long) {
+        mutateCatalog { catalog.swapPlaylistTracks(playlistId, earlierTrackId, laterTrackId) }
     }
 
     /**
@@ -960,10 +961,10 @@ internal fun LibraryUiState.keepingEqualTracks(previous: LibraryUiState): Librar
 /** Applies authoritative history fields while preserving every playback/catalog identity field. */
 internal fun applyPlaybackHistoryUpdates(
     tracks: List<AudioTrack>,
-    updates: Collection<PlaybackHistoryUpdate>,
+    updates: Collection<TrackPlaybackHistory>,
 ): List<AudioTrack> {
     if (tracks.isEmpty() || updates.isEmpty()) return tracks
-    val updatesByTrackId = updates.associateBy(PlaybackHistoryUpdate::trackId)
+    val updatesByTrackId = updates.associateBy(TrackPlaybackHistory::trackId)
     var result: MutableList<AudioTrack>? = null
     tracks.forEachIndexed { index, track ->
         val update = updatesByTrackId[track.id] ?: return@forEachIndexed

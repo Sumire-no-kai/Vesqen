@@ -42,6 +42,13 @@ internal interface TrackMergeFollower {
     }
 }
 
+/** A merged row is deleted, so a chain in one catalog generation has at most one step per merge. */
+internal fun Map<Long, Long>.survivingTrackId(trackId: Long): Long {
+    var current = trackId
+    repeat(size) { current = this[current] ?: return current }
+    return current
+}
+
 /** Several followers of the same merges, each told in turn: imported lyrics and the playback queue. */
 internal class TrackMergeFollowers(private vararg val followers: TrackMergeFollower) : TrackMergeFollower {
     override fun prepareMerge(from: Long, into: Long) = followers.forEach { it.prepareMerge(from, into) }
