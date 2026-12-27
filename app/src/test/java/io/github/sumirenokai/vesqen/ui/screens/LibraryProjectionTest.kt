@@ -108,6 +108,32 @@ class LibraryProjectionTest {
         assertEquals(emptyList<Any>(), project(input.copy(browseMode = LibraryBrowseMode.ARTISTS)).albumShelf)
     }
 
+    @Test fun `the shelf follows recent additions while membership history and search change independently`() {
+        val albums = input.copy(
+            browseMode = LibraryBrowseMode.ALBUMS,
+            rootSortOrder = LibrarySortOrder.RECENTLY_ADDED,
+            tracks = List(15) { index ->
+                track(index.toLong(), "Song", "Artist", "Album $index", playCount = 15 - index)
+                    .copy(dateModifiedSeconds = index.toLong())
+            },
+        )
+        val recent = project(albums)
+        val shelf = (14 downTo 3).map { "Album $it" }
+        assertEquals(shelf, recent.albumShelf.map { it.title })
+        val plays = project(albums.copy(rootSortOrder = LibrarySortOrder.MOST_PLAYED), recent)
+        assertEquals("Album 0", plays.collections.first().title)
+        assertEquals(shelf, plays.albumShelf.map { it.title })
+
+        val changed = plays.input.tracks.drop(1).map { if (it.id == 12L) it.copy(playCount = 99) else it }
+        val updated = project(plays.input.copy(tracks = changed), plays)
+        assertEquals("Album 12", updated.collections.first().title)
+        assertEquals(14, updated.collections.size)
+        assertEquals(shelf, updated.albumShelf.map { it.title })
+        val searched = project(updated.input.copy(query = "album 1"), updated)
+        assertTrue(searched.albumShelf.isEmpty())
+        assertEquals(listOf(12L, 1L, 10L, 11L, 13L, 14L), searched.collections.map { it.tracks.single().id })
+    }
+
     @Test fun `letters appear only for the whole title list of the tracks they were built from`() {
         val title = titled(tracks)
         assertTrue(project(input.copy(title = title)).alphabetSections.isNotEmpty())

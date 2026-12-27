@@ -126,9 +126,10 @@ internal class StorageAudioScanner {
                 }
                 if (directory.hasNoMediaMarker()) continue
                 val folderName = relativeFolder(volume.root, directory)
-                val cover = entries.filter(File::isFile).sortedBy(File::getName).firstOrNull { isSameDirectoryCover("", it.name) }
+                entries.sortBy(File::getName)
+                val cover = entries.firstOrNull { isSameDirectoryCover("", it.name) && it.isFile }
                 val coverFingerprint = cover?.let { libraryFingerprint(it.path, it.lastModified(), it.length()) }.orEmpty()
-                for (entry in entries.sortedBy(File::getName)) {
+                for (entry in entries) {
                     scanContext.ensureActive()
                     if (shouldPause()) return ScanIterationResult(completed = false, processedTrackCount = processedTrackCount)
                     val name = entry.name
