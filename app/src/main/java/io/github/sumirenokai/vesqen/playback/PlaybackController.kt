@@ -25,6 +25,7 @@ import io.github.sumirenokai.vesqen.library.folderCollectionKey
 import com.google.common.util.concurrent.Futures
 import io.github.sumirenokai.vesqen.library.AudioTrack
 import io.github.sumirenokai.vesqen.telemetry.TelemetryMediaItemExtras
+import io.github.sumirenokai.vesqen.telemetry.TelemetrySourceFacts
 import io.github.sumirenokai.vesqen.verification.OutputVerificationMatch
 
 /** Main-thread facade around the Media3 controller used by the Compose UI. */
@@ -68,11 +69,15 @@ class PlaybackController(
             // Applying one listener-visible mode can require two Media3 setters. Do not expose
             // their valid-but-transient intermediate state to Compose between those setters.
             if (!suppressListenerPublishing) {
+                // Dynamic metadata and a repeat can leave every queue window unchanged. Only reuse
+                // the same timeline instance: equal track IDs need not have the same occurrences.
+                // publish still checks the current index and shuffle mode. Catalog edits force a rebuild.
+                val itemEvent = events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION) ||
+                    events.contains(Player.EVENT_MEDIA_METADATA_CHANGED)
                 publish(
                     player = player,
                     rebuildQueue = events.contains(Player.EVENT_TIMELINE_CHANGED) ||
-                        events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION) ||
-                        events.contains(Player.EVENT_MEDIA_METADATA_CHANGED),
+                        (itemEvent && player.currentTimeline !== queueCache.timeline),
                 )
             }
         }
@@ -661,7 +666,7 @@ class PlaybackController(
                 canSkipNextFolder = canJumpFolder && folders.next != null,
                 shuffleEnabled = player.shuffleModeEnabled,
                 repeatMode = player.repeatMode.toPlaybackRepeatMode(),
-                queueIndex = queueCache.projection.indexOfFirst(PlaybackQueueItem::isCurrent).coerceAtLeast(0),
+                queueIndex = queueCache.queueIndex,
                 queueSize = player.mediaItemCount,
                 queue = queueCache.projection,
                 problem = currentProblem,
@@ -704,6 +709,7 @@ class PlaybackController(
             )
         }
         return PlaybackQueueCache(
+            timeline = player.currentTimeline,
             mediaIds = queueItems.map(MediaItem::mediaId),
             currentIndex = currentIndex,
             shuffleEnabled = player.shuffleModeEnabled,
@@ -842,7 +848,7 @@ class PlaybackController(
                 ) { index, queuedItem ->
                     availableTracksById[queuedItem.mediaId]?.let { updatedTrack ->
                         tracksById[queuedItem.mediaId] = updatedTrack
-                        val updatedFingerprint = updatedTrack.productionPlaybackMediaFingerprint()
+                        val updatedFingerprint = updatedTrack.playbackMediaFingerprint()
                         if (queuedItem.matches(updatedFingerprint)) return@let null
                         val replacement = updatedTrack.toPlaybackMediaItem(
                             occurrenceId = queuedItem.mediaMetadata.extras?.getString(PLAYBACK_OCCURRENCE_EXTRA)
@@ -959,7 +965,7 @@ internal const val PLAYBACK_ARTWORK_REVISION_EXTRA =
 internal fun AudioTrack.toPlaybackMediaItem(
     occurrenceId: String = java.util.UUID.randomUUID().toString(),
 ): MediaItem {
-    val extras = Bundle(TelemetryMediaItemExtras.from(this)).apply {
+    val extras = TelemetryMediaItemExtras.from(this).apply {
         putLong(PLAYBACK_ARTWORK_REVISION_EXTRA, artworkRevision)
         putString(PLAYBACK_ARTWORK_SOURCE_EXTRA, contentUri)
         putString(PLAYBACK_OCCURRENCE_EXTRA, occurrenceId)
@@ -1007,6 +1013,7 @@ internal fun PlaybackRepeatMode.toMedia3RepeatMode(): Int = when (this) {
 }
 
 private data class PlaybackQueueCache(
+    val timeline: Timeline? = null,
     val folders: FolderNavigation = FolderNavigation(),
     val loopedFolders: FolderNavigation = FolderNavigation(),
     val mediaIds: List<String> = emptyList(),
@@ -1014,6 +1021,8 @@ private data class PlaybackQueueCache(
     val shuffleEnabled: Boolean = false,
     val projection: List<PlaybackQueueItem> = emptyList(),
 ) {
+    val queueIndex = projection.indexOfFirst(PlaybackQueueItem::isCurrent).coerceAtLeast(0)
+
     fun matches(player: Player): Boolean {
         if (
             player.mediaItemCount != mediaIds.size ||
@@ -1039,14 +1048,7 @@ internal data class PlaybackMediaFingerprint(
     val genre: String?,
     val artworkUri: String?,
     val artworkRevision: Long,
-    val container: String?,
-    val codecMime: String?,
-    val codecLabel: String?,
-    val sampleRateHz: Int?,
-    val bitDepth: Int?,
-    val channelCount: Int?,
-    val averageBitrate: Int?,
-    val fileSizeBytes: Long?,
+    val sourceFacts: TelemetrySourceFacts,
 )
 
 internal fun AudioTrack.playbackMediaFingerprint(): PlaybackMediaFingerprint {
@@ -1062,44 +1064,8 @@ internal fun AudioTrack.playbackMediaFingerprint(): PlaybackMediaFingerprint {
         genre = genre.takeIf(String::isNotBlank),
         artworkUri = albumArtworkUri?.takeIf(String::isNotBlank),
         artworkRevision = artworkRevision,
-        container = playbackContainerFromFileName(fileName),
-        codecMime = mimeType.takeIf(String::isNotBlank),
-        codecLabel = codec.takeIf(String::isNotBlank),
-        sampleRateHz = sampleRateHz?.takeIf { it > 0 },
-        bitDepth = bitDepth?.takeIf { it > 0 },
-        channelCount = channelCount?.takeIf { it > 0 },
-        averageBitrate = bitrate?.takeIf { it > 0 },
-        fileSizeBytes = fileSizeBytes.takeIf { it > 0 },
+        sourceFacts = TelemetryMediaItemExtras.sourceFacts(this),
     )
-}
-
-private fun AudioTrack.productionPlaybackMediaFingerprint(): PlaybackMediaFingerprint {
-    val emittedSourceFacts = TelemetryMediaItemExtras.read(TelemetryMediaItemExtras.from(this))
-    return playbackMediaFingerprint().copy(
-        container = emittedSourceFacts.container,
-        codecMime = emittedSourceFacts.codecMime,
-        codecLabel = emittedSourceFacts.codecLabel,
-        sampleRateHz = emittedSourceFacts.sampleRateHz,
-        bitDepth = emittedSourceFacts.bitDepth,
-        channelCount = emittedSourceFacts.channelCount,
-        averageBitrate = emittedSourceFacts.averageBitrate,
-        fileSizeBytes = emittedSourceFacts.fileSizeBytes,
-    )
-}
-
-private fun playbackContainerFromFileName(fileName: String): String? = when (
-    fileName.substringAfterLast('.', "").lowercase()
-) {
-    "flac" -> "flac"
-    "wav" -> "wave"
-    "aif", "aiff" -> "aiff"
-    "mp3" -> "mpeg_audio"
-    "m4a", "mp4" -> "mp4"
-    "aac" -> "adts"
-    "ogg", "opus" -> "ogg"
-    "dsf" -> "dsf"
-    "dff" -> "dsdiff"
-    else -> null
 }
 
 private fun MediaItem.matches(fingerprint: PlaybackMediaFingerprint): Boolean {
@@ -1117,14 +1083,7 @@ private fun MediaItem.matches(fingerprint: PlaybackMediaFingerprint): Boolean {
         metadata.artworkUri?.toString() == fingerprint.artworkUri &&
         metadata.extras?.getLong(PLAYBACK_ARTWORK_REVISION_EXTRA, Long.MIN_VALUE) ==
         fingerprint.artworkRevision &&
-        sourceFacts.container == fingerprint.container &&
-        sourceFacts.codecMime == fingerprint.codecMime &&
-        sourceFacts.codecLabel == fingerprint.codecLabel &&
-        sourceFacts.sampleRateHz == fingerprint.sampleRateHz &&
-        sourceFacts.bitDepth == fingerprint.bitDepth &&
-        sourceFacts.channelCount == fingerprint.channelCount &&
-        sourceFacts.averageBitrate == fingerprint.averageBitrate &&
-        sourceFacts.fileSizeBytes == fingerprint.fileSizeBytes
+        sourceFacts == fingerprint.sourceFacts
 }
 
 // Paused queue recovery deliberately stays unprepared; the catalog still knows its duration.

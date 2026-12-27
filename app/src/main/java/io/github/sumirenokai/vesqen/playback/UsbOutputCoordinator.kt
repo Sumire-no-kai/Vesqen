@@ -310,12 +310,7 @@ internal class UsbOutputCoordinator(
                         val configuredOrigin = synchronized(lock) { configurationOrigin }
                         val isRuntimeFailure = output != null || (directOutputOpened && player.playWhenReady)
                         val refusedPeriod = periodUid?.takeIf { output == null && reason == UsbOutputFailure.SOURCE_FORMAT_UNSUPPORTED }
-                        val origin = when {
-                            refusedPeriod != null -> UsbOutputFailureOrigin.TRACK_TRANSITION
-                            reason == UsbOutputFailure.DEVICE_DISCONNECTED || (isRuntimeFailure && configuredOrigin.isColdConfiguration()) ->
-                                UsbOutputFailureOrigin.ROUTE_CHANGE
-                            else -> configuredOrigin
-                        }
+                        val origin = directFailureOrigin(configuredOrigin, reason, isRuntimeFailure, refusedPeriod != null)
                         if (refusedPeriod != null) selectDirectBoundaryItem(player, refusedPeriod)
                         failClosed(reason, code, expectedGeneration = generation, origin = origin,
                             directDetails = details, selectedDirectFailure = true)
@@ -809,11 +804,7 @@ internal class UsbOutputCoordinator(
             }
             val previousDevice = selectedDevice
             val previousSink = selectedMixerFormat
-            selectedDevice = null
-            selectedProfiles = null
-            selectedMixerFormat = null
-            selectedAudioAttributes = null
-            selectedPlanGeneration = NO_GENERATION
+            clearSelectedPlanLocked()
             resumeAfterConfiguration = resumeAfterConfiguration || resume || wasPlaying
             val shouldPost = queuedReconfigureGeneration == null
             if (shouldPost) queuedReconfigureGeneration = configurationGeneration
@@ -1576,11 +1567,7 @@ internal class UsbOutputCoordinator(
                 directDeviceName = directDevice ?: directDeviceName.takeIf { directSelected || selectedDirectFailure },
             )
             configurationGeneration += 1
-            selectedPlanGeneration = NO_GENERATION
-            selectedDevice = null
-            selectedProfiles = null
-            selectedMixerFormat = null
-            selectedAudioAttributes = null
+            clearSelectedPlanLocked()
             resumeAfterConfiguration = false
             playAwaitsAudioOutput = false
             queuedReconfigureGeneration = null
@@ -1646,8 +1633,7 @@ internal class UsbOutputCoordinator(
         route.recover { result ->
             if (!isCurrentHandoff(generation, Handoff.RECOVERING)) return@recover
             if (mayRequestPermission && result.code == "direct_usb.permission_required" &&
-                (configurationOrigin == UsbOutputFailureOrigin.USER_PLAYBACK ||
-                    configurationOrigin == UsbOutputFailureOrigin.USER_MODE_CHANGE)) {
+                configurationOrigin.mayRequestUsbPermission()) {
                 route.requestPermission(forRecovery = true) { granted ->
                     if (!isCurrentHandoff(generation, Handoff.RECOVERING)) return@requestPermission
                     val stillPending = route.recoveryPending
@@ -1743,9 +1729,6 @@ internal class UsbOutputCoordinator(
         }
     }
 
-    private fun UsbOutputFailureOrigin.isColdConfiguration(): Boolean =
-        this == UsbOutputFailureOrigin.SERVICE_START || this == UsbOutputFailureOrigin.QUEUE_RESTORE
-
     private fun requestPauseForSourceQuality(origin: UsbOutputFailureOrigin): Boolean {
         val quality = sourceQuality() ?: return false
         if (!preferences.getBoolean(PAUSE_WHEN_NOT_STRICT, false)) return false
@@ -1781,12 +1764,8 @@ internal class UsbOutputCoordinator(
                 false
             } else {
                 synchronized(lock) {
-                            directOutputOpened = false
-                    selectedDevice = null
-                    selectedProfiles = null
-                    selectedMixerFormat = null
-                    selectedAudioAttributes = null
-                    selectedPlanGeneration = NO_GENERATION
+                    directOutputOpened = false
+                    clearSelectedPlanLocked()
                     resumeAfterConfiguration = false
                 }
                 true
@@ -1989,7 +1968,7 @@ internal class UsbOutputCoordinator(
     /** USB permission is asked for only on the user's own action; otherwise the state says it is missing (#34). */
     private fun requestDirectPermission(route: DirectUsbRoute, generation: Long, source: SourcePcmFormat, deviceName: String) {
         val origin = synchronized(lock) { configurationOrigin }
-        if (origin != UsbOutputFailureOrigin.USER_MODE_CHANGE && origin != UsbOutputFailureOrigin.USER_PLAYBACK) {
+        if (!origin.mayRequestUsbPermission()) {
             failClosed(
                 UsbOutputFailure.PLATFORM_ERROR,
                 "direct_usb.permission_required",
@@ -2256,6 +2235,14 @@ internal class UsbOutputCoordinator(
     private fun isGenerationCurrentLocked(generation: Long): Boolean =
         !closed && effectiveModeLocked() == UsbOutputMode.STRICT_BIT_PERFECT && configurationGeneration == generation
 
+    private fun clearSelectedPlanLocked() {
+        selectedDevice = null
+        selectedProfiles = null
+        selectedMixerFormat = null
+        selectedAudioAttributes = null
+        selectedPlanGeneration = NO_GENERATION
+    }
+
     private fun isPlanCurrent(plan: StrictOutputPlan): Boolean = synchronized(lock) {
         isPlanCurrentLocked(plan)
     }
@@ -2286,11 +2273,7 @@ internal class UsbOutputCoordinator(
             closed = true
             configurationGeneration += 1
             queuedReconfigureGeneration = null
-            selectedPlanGeneration = NO_GENERATION
-            selectedDevice = null
-            selectedProfiles = null
-            selectedMixerFormat = null
-            selectedAudioAttributes = null
+            clearSelectedPlanLocked()
             resumeAfterConfiguration = false
             state
         }

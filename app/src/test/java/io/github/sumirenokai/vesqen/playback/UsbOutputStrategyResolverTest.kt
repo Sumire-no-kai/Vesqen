@@ -19,6 +19,34 @@ class UsbOutputStrategyResolverTest {
     private val floatProfile = MixerProfile(float96, bitPerfect = true)
 
     @Test
+    fun `only explicit play and mode changes can launch a permission prompt`() {
+        assertEquals(
+            listOf(UsbOutputFailureOrigin.USER_PLAYBACK, UsbOutputFailureOrigin.USER_MODE_CHANGE),
+            UsbOutputFailureOrigin.entries.filter { it.mayRequestUsbPermission() },
+        )
+    }
+
+    @Test
+    fun `a cold output that has started distinguishes route loss from a refused next item`() {
+        for (origin in UsbOutputFailureOrigin.entries) {
+            val cold = origin == UsbOutputFailureOrigin.SERVICE_START || origin == UsbOutputFailureOrigin.QUEUE_RESTORE
+            assertEquals(origin, directFailureOrigin(origin, UsbOutputFailure.PLATFORM_ERROR, false, false))
+            assertEquals(
+                if (cold) UsbOutputFailureOrigin.ROUTE_CHANGE else origin,
+                directFailureOrigin(origin, UsbOutputFailure.PLATFORM_ERROR, true, false),
+            )
+            assertEquals(
+                UsbOutputFailureOrigin.ROUTE_CHANGE,
+                directFailureOrigin(origin, UsbOutputFailure.DEVICE_DISCONNECTED, false, false),
+            )
+            assertEquals(
+                UsbOutputFailureOrigin.TRACK_TRANSITION,
+                directFailureOrigin(origin, UsbOutputFailure.SOURCE_FORMAT_UNSUPPORTED, true, true),
+            )
+        }
+    }
+
+    @Test
     fun `official mixer API availability follows runtime API level`() {
         assertFalse(MixerBitPerfectAdapterFactory.isPlatformApiAvailable(33))
         assertTrue(MixerBitPerfectAdapterFactory.isPlatformApiAvailable(34))

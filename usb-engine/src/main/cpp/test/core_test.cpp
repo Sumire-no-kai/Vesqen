@@ -879,6 +879,19 @@ void testFeedbackDecoderReadsWhatLinuxReads() {
     FeedbackDecoder high(48'000, 125, 7);
     CHECK(decode(high, 0xF0000000u | (6 << 16), 4) == Result::kAccepted);
     CHECK_EQ(high.framesQ16(), 6 << 16);
+    // #384: characterize re-lock separately from stream timeout and delivery. After a
+    // refusal the decoder can interpret a second half-rate sample as a different scale.
+    // Keep this observation distinct from deciding which quirk a real DAC needs.
+    CHECK(decode(high, 3 << 16, 4) == Result::kOutOfRange);
+    CHECK_EQ(high.framesQ16(), 6 << 16);
+    CHECK(decode(high, 3 << 16, 4) == Result::kAccepted);
+    CHECK_EQ(high.framesQ16(), 6 << 16);
+    CHECK(decode(high, 6 << 16, 4) == Result::kOutOfRange);
+    CHECK_EQ(high.framesQ16(), 6 << 16);
+    CHECK(decode(high, 6 << 16, 4) == Result::kAccepted);
+    CHECK_EQ(high.framesQ16(), 6 << 16);
+    CHECK(decode(high, (6 << 16) + 32, 4) == Result::kAccepted);
+    CHECK_EQ(high.framesQ16(), (6 << 16) + 32);
     // A data endpoint served every 1 ms at high speed takes eight microframes' worth per packet.
     FeedbackDecoder everyMillisecond(48'000, 1000, 49);
     CHECK(decode(everyMillisecond, 6 << 16, 4) == Result::kAccepted);
