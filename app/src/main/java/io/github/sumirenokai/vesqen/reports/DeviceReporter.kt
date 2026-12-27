@@ -40,13 +40,17 @@ sealed interface DeviceReportState {
     data class Sent(
         val report: DeviceReportArtifact,
         val delivery: DeviceReportDelivery,
-        val reportId: String? = null,
     ) : DeviceReportState
     data class Failed(val reason: DeviceReportFailure, val report: DeviceReportArtifact? = null) : DeviceReportState
 }
 data class DeviceReportSnapshot(
     val options: DeviceReportOptions = DeviceReportOptions(),
     val state: DeviceReportState = DeviceReportState.Editing,
+    /**
+     * One receipt per accepted upload of the current report, oldest first. A receipt is the only way to
+     * ask for deletion, so it stays while the same report is sent again, by any way.
+     */
+    val receipts: List<String> = emptyList(),
 )
 
 interface DeviceReporter {

@@ -32,8 +32,10 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -41,7 +43,10 @@ import androidx.compose.ui.layout.FirstBaseline
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -61,6 +66,7 @@ import io.github.sumirenokai.vesqen.ui.components.EqualButtons
 import io.github.sumirenokai.vesqen.ui.components.scrollEdgeFade
 import io.github.sumirenokai.vesqen.ui.theme.LocalVesqenColors
 import io.github.sumirenokai.vesqen.ui.theme.VesqenSpacing
+import kotlinx.coroutines.launch
 
 /** One preview item holds about this many characters, so long reports stay fast to scroll. */
 private const val PreviewChunkLength = 4_000
@@ -147,6 +153,12 @@ fun DeviceReportScreen(
                 // take at most half the page, as the Library's notices do, and scroll inside it; the
                 // rule above stays put and an edge fades while more lies past it.
                 val actionsScroll = rememberScrollState()
+                // The buttons can sit a scroll below the result, which must not appear out of view. The tap scrolls
+                // too: sending again can end in the same result, which is no change of state.
+                val scrollScope = rememberCoroutineScope()
+                LaunchedEffect(state) {
+                    if (state is DeviceReportState.Sent || state is DeviceReportState.Failed) actionsScroll.animateScrollTo(0)
+                }
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -156,7 +168,11 @@ fun DeviceReportScreen(
                         .testTag("vesqen.report.actions"),
                 ) {
                     ReportResult(state)
-                    ReportActions(state, uploadAvailable, deviceReporter)
+                    ReportReceipts(snapshot.receipts)
+                    ReportActions(state, uploadAvailable, onDiscard = deviceReporter::discard) { delivery ->
+                        deviceReporter.send(delivery)
+                        scrollScope.launch { actionsScroll.animateScrollTo(0) }
+                    }
                 }
             }
         }
@@ -267,28 +283,49 @@ private fun ReportResult(state: DeviceReportState) {
             LinearProgressIndicator(Modifier.fillMaxWidth().testTag("vesqen.report.progress"))
             Text(stringResource(R.string.report_sending), style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = VesqenSpacing.xs))
         }
-        is DeviceReportState.Sent -> {
-            val receipt = state.reportId
-            if (state.delivery == DeviceReportDelivery.UPLOAD && receipt != null) {
-                Column(Modifier.padding(horizontal = VesqenSpacing.lg, vertical = VesqenSpacing.sm), verticalArrangement = Arrangement.spacedBy(VesqenSpacing.xs)) {
-                    Text(stringResource(R.string.report_uploaded), style = MaterialTheme.typography.bodyLarge)
-                    SelectionContainer {
-                        Text(stringResource(R.string.report_receipt, receipt), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("vesqen.report.receipt"))
-                    }
-                    Text(stringResource(R.string.report_receipt_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            } else {
-                // Success here means Android accepted the share request, not that anything arrived.
-                ReportStatus(stringResource(R.string.report_shared), "vesqen.report.shared")
-            }
+        is DeviceReportState.Sent -> if (state.delivery == DeviceReportDelivery.UPLOAD) {
+            Text(
+                stringResource(R.string.report_uploaded),
+                style = MaterialTheme.typography.bodyLarge,
+                modifier = Modifier
+                    .semantics { liveRegion = LiveRegionMode.Polite }
+                    .padding(start = VesqenSpacing.lg, end = VesqenSpacing.lg, top = VesqenSpacing.sm),
+            )
+        } else {
+            // Success here means Android accepted the share request, not that anything arrived.
+            ReportStatus(stringResource(R.string.report_shared), "vesqen.report.shared")
         }
         is DeviceReportState.Failed -> ReportStatus(stringResource(reportFailureLabel(state.reason)), "vesqen.report.failure")
         else -> Unit
     }
 }
 
+/** Shown for as long as this report is, whatever is sent next: the note asks for these numbers. */
 @Composable
-private fun ReportActions(state: DeviceReportState, uploadAvailable: Boolean, deviceReporter: DeviceReporter) {
+private fun ReportReceipts(receipts: List<String>) {
+    if (receipts.isEmpty()) return
+    Column(
+        Modifier.padding(start = VesqenSpacing.lg, end = VesqenSpacing.lg, top = VesqenSpacing.xs, bottom = VesqenSpacing.sm),
+        verticalArrangement = Arrangement.spacedBy(VesqenSpacing.xs),
+    ) {
+        SelectionContainer {
+            Column(verticalArrangement = Arrangement.spacedBy(VesqenSpacing.xs)) {
+                receipts.forEach { receipt ->
+                    Text(stringResource(R.string.report_receipt, receipt), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("vesqen.report.receipt"))
+                }
+            }
+        }
+        Text(stringResource(R.string.report_receipt_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun ReportActions(
+    state: DeviceReportState,
+    uploadAvailable: Boolean,
+    onDiscard: () -> Unit,
+    onSend: (DeviceReportDelivery) -> Unit,
+) {
     val idle = state !is DeviceReportState.Sending
     Column(
         modifier = Modifier.padding(horizontal = VesqenSpacing.lg, vertical = VesqenSpacing.sm),
@@ -301,20 +338,20 @@ private fun ReportActions(state: DeviceReportState, uploadAvailable: Boolean, de
             val padding = PaddingValues(horizontal = VesqenSpacing.sm, vertical = VesqenSpacing.xs)
             if (uploadAvailable) {
                 Button(
-                    onClick = { deviceReporter.send(DeviceReportDelivery.UPLOAD) },
+                    onClick = { onSend(DeviceReportDelivery.UPLOAD) },
                     enabled = idle,
                     modifier = button.testTag("vesqen.report.upload"),
                     contentPadding = padding,
                 ) { Text(stringResource(R.string.report_upload)) }
             }
             OutlinedButton(
-                onClick = { deviceReporter.send(DeviceReportDelivery.SHARE) },
+                onClick = { onSend(DeviceReportDelivery.SHARE) },
                 enabled = idle,
                 modifier = button.testTag("vesqen.report.share"),
                 contentPadding = padding,
             ) { Text(stringResource(R.string.report_share)) }
             OutlinedButton(
-                onClick = { deviceReporter.send(DeviceReportDelivery.EMAIL) },
+                onClick = { onSend(DeviceReportDelivery.EMAIL) },
                 enabled = idle,
                 modifier = button.testTag("vesqen.report.email"),
                 contentPadding = padding,
@@ -329,7 +366,7 @@ private fun ReportActions(state: DeviceReportState, uploadAvailable: Boolean, de
         // #416 L-14: Start over belongs with the other actions on this report instead of standing
         // alone between the preview and the buttons. The note stays next to the Email button it explains.
         TextButton(
-            onClick = deviceReporter::discard,
+            onClick = onDiscard,
             enabled = idle,
             modifier = Modifier
                 .align(Alignment.CenterHorizontally)
@@ -349,12 +386,14 @@ private fun ReportText(text: String, modifier: Modifier = Modifier, muted: Boole
     )
 }
 
+/** How creating or sending ended. It appears away from the button just used, so TalkBack reads it. */
 @Composable
 private fun ReportStatus(text: String, tag: String) {
     Text(
         text = text,
         style = MaterialTheme.typography.bodyMedium,
         modifier = Modifier
+            .semantics { liveRegion = LiveRegionMode.Polite }
             .padding(horizontal = VesqenSpacing.lg, vertical = VesqenSpacing.sm)
             .testTag(tag),
     )

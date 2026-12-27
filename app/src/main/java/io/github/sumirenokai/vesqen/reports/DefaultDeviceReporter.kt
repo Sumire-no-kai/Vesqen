@@ -40,7 +40,7 @@ internal class DefaultDeviceReporter(
         revision++
         operation?.cancel()
         reportData = null
-        mutable.value = mutable.value.copy(state = DeviceReportState.Editing)
+        mutable.value = DeviceReportSnapshot(mutable.value.options)
     }
 
     override fun generate() = synchronized(lock) {
@@ -48,7 +48,7 @@ internal class DefaultDeviceReporter(
         val request = ++revision
         val options = mutable.value.options
         reportData = null
-        mutable.value = mutable.value.copy(state = DeviceReportState.Generating)
+        mutable.value = DeviceReportSnapshot(options, DeviceReportState.Generating)
         operation = scope.launch {
             try {
                 val data = capture(options)
@@ -76,10 +76,14 @@ internal class DefaultDeviceReporter(
         mutable.value = mutable.value.copy(state = DeviceReportState.Sending(report, delivery))
         operation = scope.launch {
             val failureCode = if (delivery == DeviceReportDelivery.UPLOAD) DeviceReportFailure.UPLOAD_FAILED else DeviceReportFailure.SHARE_FAILED
+            var receipt: String? = null
             val sentState = try {
                 if (delivery == DeviceReportDelivery.UPLOAD) {
                     when (val result = uploader.upload(report)) {
-                        is DeviceReportUploadResult.Uploaded -> DeviceReportState.Sent(report, delivery, result.reportId)
+                        is DeviceReportUploadResult.Uploaded -> {
+                            receipt = result.reportId
+                            DeviceReportState.Sent(report, delivery)
+                        }
                         is DeviceReportUploadResult.Failed -> DeviceReportState.Failed(result.reason, report)
                     }
                 } else {
@@ -91,15 +95,19 @@ internal class DefaultDeviceReporter(
             catch (_: SecurityException) { DeviceReportState.Failed(failureCode, report) }
             // An upload can complete even after cancellation. Only the current report may
             // acknowledge its crash records, and sharing or emailing never confirms delivery.
-            if (publish(request, sentState) && delivery == DeviceReportDelivery.UPLOAD &&
-                sentState is DeviceReportState.Sent && data != null
-            ) delivered(data)
+            if (publish(request, sentState, receipt = receipt) && receipt != null && data != null) delivered(data)
         }
     }
 
-    private fun publish(request: Long, state: DeviceReportState, data: DeviceReportData? = null): Boolean = synchronized(lock) {
+    private fun publish(
+        request: Long,
+        state: DeviceReportState,
+        data: DeviceReportData? = null,
+        receipt: String? = null,
+    ): Boolean = synchronized(lock) {
         if (request != revision) return@synchronized false
-        mutable.value = mutable.value.copy(state = state)
+        val current = mutable.value
+        mutable.value = current.copy(state = state, receipts = current.receipts + listOfNotNull(receipt))
         if (data != null) reportData = data
         true
     }

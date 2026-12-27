@@ -1648,8 +1648,14 @@ class VesqenAppTest {
             assertEquals(DeviceReportState.Sending(artifact, DeviceReportDelivery.UPLOAD), reporter.snapshot.value.state)
         }
         val receipt = "00000000-0000-4000-8000-000000000000"
-        composeRule.runOnIdle { reporter.emit(DeviceReportState.Sent(artifact, DeviceReportDelivery.UPLOAD, receipt)) }
+        composeRule.runOnIdle { reporter.emit(DeviceReportState.Sent(artifact, DeviceReportDelivery.UPLOAD), listOf(receipt)) }
         composeRule.onNodeWithTag("vesqen.report.receipt").assertIsDisplayed().assertTextEquals(context.getString(R.string.report_receipt, receipt))
+        // The note asks for the receipt by email, so sending an email must not take it away.
+        composeRule.onNodeWithTag("vesqen.report.email").performScrollTo().performClick()
+        composeRule.onNodeWithTag("vesqen.report.receipt").assertExists()
+        composeRule.runOnIdle { reporter.emit(DeviceReportState.Sent(artifact, DeviceReportDelivery.EMAIL)) }
+        composeRule.onNodeWithTag("vesqen.report.shared").assertExists()
+        composeRule.onNodeWithTag("vesqen.report.receipt").assertExists()
         // System Back from a preview returns to the choices instead of leaving the page.
         composeRule.runOnIdle { composeRule.activity.onBackPressedDispatcher.onBackPressed() }
         composeRule.runOnIdle { assertEquals(DeviceReportState.Editing, reporter.snapshot.value.state) }
@@ -1671,7 +1677,7 @@ class VesqenAppTest {
         composeRule.onAllNodesWithTag("vesqen.report").assertCountEquals(0)
         composeRule.runOnIdle { assertEquals(sending, reporter.snapshot.value.state) }
         val receipt = "00000000-0000-4000-8000-000000000000"
-        composeRule.runOnIdle { reporter.emit(DeviceReportState.Sent(artifact, DeviceReportDelivery.UPLOAD, receipt)) }
+        composeRule.runOnIdle { reporter.emit(DeviceReportState.Sent(artifact, DeviceReportDelivery.UPLOAD), listOf(receipt)) }
         composeRule.onNodeWithTag("vesqen.settings").performScrollToNode(hasTestTag("vesqen.settings.device-report"))
         composeRule.onNodeWithTag("vesqen.settings.device-report").performClick()
         composeRule.onNodeWithTag("vesqen.report.receipt").assertIsDisplayed()
@@ -1757,12 +1763,19 @@ class VesqenAppTest {
         assertPreviewKeepsItsShare()
 
         val receipt = "00000000-0000-4000-8000-000000000000"
-        composeRule.runOnIdle { reporter.emit(DeviceReportState.Sent(artifact, DeviceReportDelivery.UPLOAD, receipt)) }
+        composeRule.runOnIdle { reporter.emit(DeviceReportState.Sent(artifact, DeviceReportDelivery.UPLOAD), listOf(receipt)) }
         composeRule.onNodeWithTag("vesqen.report.receipt").assertIsDisplayed()
         composeRule.onNodeWithTag("vesqen.report.back").assertIsDisplayed()
         assertPreviewKeepsItsShare()
         // The result and the actions scroll inside their own area under the preview.
         composeRule.onNodeWithTag("vesqen.report.email").performScrollTo().assertIsDisplayed()
+        // The next result comes into view from there, above the receipt that stays.
+        composeRule.runOnIdle { reporter.emit(DeviceReportState.Failed(DeviceReportFailure.NO_SHARE_APPLICATION, artifact), listOf(receipt)) }
+        composeRule.onNodeWithTag("vesqen.report.failure").assertIsDisplayed()
+        // Sending again ends at once in the same failure, which is no new state.
+        composeRule.onNodeWithTag("vesqen.report.email").performScrollTo().performClick()
+        composeRule.runOnIdle { reporter.emit(DeviceReportState.Failed(DeviceReportFailure.NO_SHARE_APPLICATION, artifact), listOf(receipt)) }
+        composeRule.onNodeWithTag("vesqen.report.failure").assertIsDisplayed()
         composeRule.onNodeWithTag("vesqen.report.start-over").performScrollTo().assertIsDisplayed().performClick()
         composeRule.runOnIdle { assertEquals(DeviceReportState.Editing, reporter.snapshot.value.state) }
     }

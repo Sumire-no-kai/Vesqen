@@ -21,7 +21,8 @@ class DefaultDeviceReporterTest {
         assertEquals(DeviceReportState.Sent(preview, DeviceReportDelivery.SHARE), reporter.snapshot.value.state)
         reporter.send(DeviceReportDelivery.EMAIL)
         reporter.send(DeviceReportDelivery.UPLOAD)
-        assertEquals(DeviceReportState.Sent(preview, DeviceReportDelivery.UPLOAD, uploader.reportId), reporter.snapshot.value.state)
+        assertEquals(DeviceReportState.Sent(preview, DeviceReportDelivery.UPLOAD), reporter.snapshot.value.state)
+        assertEquals(listOf(uploader.reportId), reporter.snapshot.value.receipts)
         assertEquals(1, captures)
         assertEquals(listOf(false, true), delivered.map { it.first })
         delivered.forEach { assertArrayEquals(expected, it.second) }
@@ -104,6 +105,40 @@ class DefaultDeviceReporterTest {
         assertArrayEquals(next.report.copyBytes(), submissions.last())
         assertEquals(2, submissions.size)
         assertEquals(1, retired)
+    }
+
+    @Test fun `every receipt of a report outlives the next send and goes with the report`() = runBlocking {
+        val uploader = FakeDeviceReportUploader()
+        var shareFailure: DeviceReportFailure? = null
+        val reporter = DefaultDeviceReporter(CoroutineScope(coroutineContext + Dispatchers.Unconfined),
+            { reportData() }, DeviceReportSharer { _, _ -> shareFailure }, uploader)
+        fun receipts() = reporter.snapshot.value.receipts
+        reporter.generate()
+        uploader.reportId = "first"
+        reporter.send(DeviceReportDelivery.UPLOAD)
+        // The page asks for the receipt by email, and its Email button is the obvious way to send one.
+        reporter.send(DeviceReportDelivery.EMAIL)
+        assertEquals(DeviceReportDelivery.EMAIL, (reporter.snapshot.value.state as DeviceReportState.Sent).delivery)
+        assertEquals(listOf("first"), receipts())
+        shareFailure = DeviceReportFailure.NO_SHARE_APPLICATION
+        reporter.send(DeviceReportDelivery.SHARE)
+        assertTrue(reporter.snapshot.value.state is DeviceReportState.Failed)
+        assertEquals(listOf("first"), receipts())
+        // Both uploads are on the server, so both receipts stay.
+        uploader.reportId = "second"
+        reporter.send(DeviceReportDelivery.UPLOAD)
+        assertEquals(listOf("first", "second"), receipts())
+        uploader.failure = DeviceReportFailure.UPLOAD_FAILED
+        reporter.send(DeviceReportDelivery.UPLOAD)
+        assertEquals(listOf("first", "second"), receipts())
+
+        reporter.generate()
+        assertEquals(emptyList<String>(), receipts())
+        uploader.failure = null
+        reporter.send(DeviceReportDelivery.UPLOAD)
+        assertEquals(listOf("second"), receipts())
+        reporter.discard()
+        assertEquals(DeviceReportSnapshot(), reporter.snapshot.value)
     }
 
     @Test fun `delivery failure retains preview and retry never recaptures`() = runBlocking {

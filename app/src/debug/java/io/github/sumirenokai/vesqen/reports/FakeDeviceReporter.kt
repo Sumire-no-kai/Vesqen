@@ -7,12 +7,14 @@ import kotlinx.coroutines.flow.asStateFlow
 class FakeDeviceReporter(initial: DeviceReportSnapshot = DeviceReportSnapshot()) : DeviceReporter {
     private val mutable = MutableStateFlow(initial)
     override val snapshot = mutable.asStateFlow()
-    fun emit(state: DeviceReportState) { mutable.value = mutable.value.copy(state = state) }
+    fun emit(state: DeviceReportState, receipts: List<String> = mutable.value.receipts) {
+        mutable.value = mutable.value.copy(state = state, receipts = receipts)
+    }
     override fun setOptions(options: DeviceReportOptions) {
         if (options != mutable.value.options) mutable.value = DeviceReportSnapshot(options)
     }
-    override fun generate() = emit(DeviceReportState.Generating)
-    override fun discard() = emit(DeviceReportState.Editing)
+    override fun generate() = emit(DeviceReportState.Generating, receipts = emptyList())
+    override fun discard() = emit(DeviceReportState.Editing, receipts = emptyList())
     override fun send(delivery: DeviceReportDelivery) {
         val report = when (val state = mutable.value.state) {
             is DeviceReportState.Preview -> state.report
