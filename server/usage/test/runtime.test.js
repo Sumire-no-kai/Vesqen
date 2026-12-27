@@ -2,9 +2,21 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createTestHarness} from 'wrangler';
 import {ping} from './fixtures.js';
-import {readFileSync} from 'node:fs';
+import {readFileSync,readdirSync} from 'node:fs';
 import {codeKey, installation, paidPurchase, proof, purchaseId, signatureValid, signingEnv} from './license-fixtures.js';
 const sampleText=readFileSync(new URL('../../../contracts/device-report/sample-report.json',import.meta.url),'utf8');
+
+test('parallel branches cannot share a D1 migration number',()=>{
+  const names=readdirSync(new URL('../migrations/',import.meta.url)).filter(name=>name.endsWith('.sql'));
+  const numbers=new Map();
+  for (const name of names) {
+    const number=name.split('_',1)[0];
+    assert.match(number,/^[0-9]+$/);
+    const previous=numbers.get(Number(number));
+    assert.equal(previous,undefined,`Conflicting migration numbers in ${previous} and ${name}. Check applied history before renumbering a draft.`);
+    numbers.set(Number(number),name);
+  }
+});
 
 test('real local Worker and D1 apply migrations accept reports and roll back quota failures', {timeout:30000}, async t=>{
   const server=createTestHarness({workers:[{configPath:'wrangler.jsonc'}, {configPath:'../signer/wrangler.jsonc'}]});
