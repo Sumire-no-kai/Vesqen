@@ -21,7 +21,8 @@ data class UsageStatisticsSnapshot(
 /** UI owns explanation/consent copy. Neither toggle nor confirmation causes an immediate upload. */
 interface UsageStatistics {
     val snapshot: StateFlow<UsageStatisticsSnapshot>
-    fun completeIntroduction(enabled: Boolean)
+    /** [shownFor] is the region policy the answered page was drawn for; the region can change while it is open. */
+    fun completeIntroduction(enabled: Boolean, shownFor: UsageRegionPolicy)
     /** In a consent region, an explicit true selection records consent; false withdraws it. */
     fun setEnabled(enabled: Boolean)
 }

@@ -7,7 +7,7 @@ class FakeUsageStatistics(initial: UsageStatisticsSnapshot = UsageStatisticsSnap
     private val mutable = MutableStateFlow(initial)
     override val snapshot = mutable.asStateFlow()
     fun emit(value: UsageStatisticsSnapshot) { mutable.value = value }
-    override fun completeIntroduction(enabled: Boolean) {
+    override fun completeIntroduction(enabled: Boolean, shownFor: UsageRegionPolicy) {
         setEnabled(enabled)
         // As DefaultUsageStatistics: confirming the default in a default-on region is not consent.
         val consent = if (enabled && mutable.value.regionPolicy == UsageRegionPolicy.DEFAULT_ENABLED) {

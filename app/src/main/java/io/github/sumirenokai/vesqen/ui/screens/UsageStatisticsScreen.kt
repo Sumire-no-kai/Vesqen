@@ -80,7 +80,8 @@ fun UsageStatisticsScreen(usageStatistics: UsageStatistics, onBack: () -> Unit, 
                     SettingsSwitchRow(
                         title = stringResource(R.string.usage_switch),
                         checked = snapshot.enabled,
-                        enabled = snapshot.status == UsageSettingsStatus.READY,
+                        // A choice that could not be saved can be made again; the note below asks for that.
+                        enabled = snapshot.status != UsageSettingsStatus.LOADING,
                         // In a consent region, switching on here records consent; off withdraws it.
                         onCheckedChange = usageStatistics::setEnabled,
                         modifier = Modifier.testTag("vesqen.usage.switch"),
@@ -109,7 +110,9 @@ fun UsageStatisticsScreen(usageStatistics: UsageStatistics, onBack: () -> Unit, 
 @Composable
 fun UsageIntroductionScreen(usageStatistics: UsageStatistics, modifier: Modifier = Modifier) {
     val snapshot by usageStatistics.snapshot.collectAsStateWithLifecycle()
-    val askFirst = snapshot.regionPolicy != UsageRegionPolicy.DEFAULT_ENABLED
+    // Read here, not in the clicks: an answer belongs to the page that was on screen.
+    val region = snapshot.regionPolicy
+    val askFirst = region != UsageRegionPolicy.DEFAULT_ENABLED
     var send by rememberSaveable { mutableStateOf(true) }
     val scroll = rememberScrollState()
     // The answer's height as last laid out; the same in both arrangements.
@@ -136,8 +139,8 @@ fun UsageIntroductionScreen(usageStatistics: UsageStatistics, modifier: Modifier
             verticalArrangement = Arrangement.spacedBy(VesqenSpacing.sm),
         ) {
             if (askFirst) {
-                UsageChoice(R.string.usage_accept, "vesqen.usage-intro.accept") { usageStatistics.completeIntroduction(true) }
-                UsageChoice(R.string.usage_decline, "vesqen.usage-intro.decline") { usageStatistics.completeIntroduction(false) }
+                UsageChoice(R.string.usage_accept, "vesqen.usage-intro.accept") { usageStatistics.completeIntroduction(true, region) }
+                UsageChoice(R.string.usage_decline, "vesqen.usage-intro.decline") { usageStatistics.completeIntroduction(false, region) }
             } else {
                 PaperCard {
                     SettingsSwitchRow(
@@ -148,7 +151,7 @@ fun UsageIntroductionScreen(usageStatistics: UsageStatistics, modifier: Modifier
                     )
                 }
                 Button(
-                    onClick = { usageStatistics.completeIntroduction(send) },
+                    onClick = { usageStatistics.completeIntroduction(send, region) },
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 52.dp)

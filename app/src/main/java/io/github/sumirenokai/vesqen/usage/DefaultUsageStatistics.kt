@@ -9,6 +9,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -30,10 +31,14 @@ internal class DefaultUsageStatistics(
     private val mutex = Mutex()
     private val pending = AtomicBoolean(false)
     @Volatile private var preferences: UsagePreferences? = null
+    /** The latest answer, set before it is saved: once the person says no, a prepared ping is not sent. */
+    @Volatile private var latestAnswer: Boolean? = null
     private val mutable = MutableStateFlow(UsageStatisticsSnapshot(endpointConfigured = endpointConfigured))
     override val snapshot = mutable.asStateFlow()
 
-    private val initialization = scope.launch { mutex.withLock { storage {
+    private val initialization = scope.launch { mutex.withLock { storage { load(); publish(region()) } } }
+
+    private fun load(): UsagePreferences {
         val policy = region()
         val loaded = store.read() ?: UsagePreferences(enabled = policy == UsageRegionPolicy.DEFAULT_ENABLED)
         val saved = if (loaded.consent == UsageConsent.UNDECIDED) loaded.copy(introductionCompleted = false) else loaded
@@ -44,20 +49,28 @@ internal class DefaultUsageStatistics(
             saved.copy(enabled = false, consent = UsageConsent.UNDECIDED, introductionCompleted = false) else saved
         store.write(next)
         preferences = next
-        publish(policy)
-    } } }
+        return next
+    }
 
-    override fun completeIntroduction(enabled: Boolean) = update(enabled, completeIntroduction = true)
-    override fun setEnabled(enabled: Boolean) = update(enabled, completeIntroduction = false)
+    override fun completeIntroduction(enabled: Boolean, shownFor: UsageRegionPolicy) = save(enabled, shownFor)
+    override fun setEnabled(enabled: Boolean) = save(enabled, introduction = null)
 
-    private fun update(enabled: Boolean, completeIntroduction: Boolean) {
+    /** [introduction] is the region policy of the introduction that was answered; null for the settings switch. */
+    private fun save(enabled: Boolean, introduction: UsageRegionPolicy?) {
+        latestAnswer = enabled
         scope.launch { initialization.join(); mutex.withLock { storage {
-            val saved = preferences ?: return@storage
+            // After a failed first read the switch would otherwise stay dead until the next start.
+            val saved = preferences ?: load()
             val policy = region()
-            val next = saved.copy(enabled = enabled,
-                consent = if (!enabled) UsageConsent.DECLINED else if (policy == UsageRegionPolicy.DEFAULT_ENABLED && completeIntroduction)
+            // The default-on introduction has its switch on already. If the phone has entered a consent region since,
+            // leaving it on is no consent; the page for that region asks instead.
+            val askAgain = enabled && introduction == UsageRegionPolicy.DEFAULT_ENABLED && policy != introduction
+            val next = if (askAgain) saved.copy(enabled = false, consent = UsageConsent.UNDECIDED, introductionCompleted = false)
+            else saved.copy(enabled = enabled,
+                consent = if (!enabled) UsageConsent.DECLINED else if (policy == UsageRegionPolicy.DEFAULT_ENABLED && introduction != null)
                     UsageConsent.DEFAULT_ENABLED else UsageConsent.ACCEPTED,
-                introductionCompleted = saved.introductionCompleted || completeIntroduction)
+                // The settings page gives the same explanation, so a choice there answers the introduction too.
+                introductionCompleted = true)
             store.write(next)
             preferences = next
             publish(policy)
@@ -85,13 +98,15 @@ internal class DefaultUsageStatistics(
             try {
                 val ping = mutex.withLock { storage {
                     var saved = preferences ?: return@storage null
+                    // Turned off while this task waited: that answer stays, whatever the region asks for.
+                    if (!saved.enabled) return@storage null
                     val policy = region()
                     if (policy != UsageRegionPolicy.DEFAULT_ENABLED && saved.consent != UsageConsent.ACCEPTED) {
                         saved = saved.copy(enabled = false, introductionCompleted = false, consent = UsageConsent.UNDECIDED)
                         store.write(saved); preferences = saved; publish(policy); return@storage null
                     }
                     val now = clock()
-                    if (!saved.enabled || !saved.introductionCompleted || !online() || !usageAttemptDue(now, saved.lastAttemptEpochMs)) return@storage null
+                    if (!saved.introductionCompleted || !online() || !usageAttemptDue(now, saved.lastAttemptEpochMs)) return@storage null
                     val prepared = usagePing(facts(), now, saved)
                     // Reserve before HTTP: connection loss/ack loss/process death cannot cause daily retries.
                     val reserved = saved.copy(lastAttemptEpochMs = now)
@@ -140,19 +155,23 @@ internal class DefaultUsageStatistics(
         } } }
     }
 
-    private fun sendingAllowed() = mutable.value.enabled && mutable.value.status == UsageSettingsStatus.READY
+    private fun sendingAllowed() =
+        latestAnswer != false && mutable.value.enabled && mutable.value.status == UsageSettingsStatus.READY
 
     private fun publish(policy: UsageRegionPolicy) {
         val saved = requireNotNull(preferences)
         mutable.value = UsageStatisticsSnapshot(UsageSettingsStatus.READY, saved.enabled, saved.consent,
             policy, !saved.introductionCompleted, endpointConfigured, serviceSwitch?.known?.value?.usagePings)
     }
-    /** No collector: the switch changes only on a reading, and each reading is followed by this. */
+    /**
+     * No collector: the switch changes only on a reading, and each reading is followed by this. It runs outside
+     * [mutex], so the update has to be atomic: a choice saved meanwhile must not be overwritten.
+     */
     private fun refreshService() {
         val service = serviceSwitch?.known?.value?.usagePings
-        if (mutable.value.service != service) mutable.value = mutable.value.copy(service = service)
+        mutable.update { it.copy(service = service) }
     }
 
     private inline fun <T> storage(block: () -> T): T? = try { block() }
-    catch (_: IOException) { mutable.value = mutable.value.copy(status = UsageSettingsStatus.STORAGE_UNAVAILABLE); null }
+    catch (_: IOException) { mutable.update { it.copy(status = UsageSettingsStatus.STORAGE_UNAVAILABLE) }; null }
 }

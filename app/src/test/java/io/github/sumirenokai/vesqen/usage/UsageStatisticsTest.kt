@@ -6,6 +6,7 @@ import io.github.sumirenokai.vesqen.service.ServiceSwitchGate
 import io.github.sumirenokai.vesqen.service.ServiceSwitchSource
 import io.github.sumirenokai.vesqen.service.ServiceSwitchStore
 import io.github.sumirenokai.vesqen.service.StoredServiceSwitch
+import io.github.sumirenokai.vesqen.ui.screens.usageIntroductionDue
 import java.io.IOException
 import java.time.Instant
 import kotlinx.coroutines.*
@@ -114,7 +115,7 @@ class UsageStatisticsTest {
             assertEquals(policy == UsageRegionPolicy.DEFAULT_ENABLED, engine.snapshot.value.enabled)
             assertTrue(engine.snapshot.value.introductionRequired)
             assertFalse(engine.onForeground())
-            engine.completeIntroduction(true)
+            engine.completeIntroduction(true, policy)
             assertTrue(engine.onForeground())
             assertEquals(UsageSettingsStatus.READY, engine.snapshot.value.status)
             assertEquals(if (policy == UsageRegionPolicy.DEFAULT_ENABLED) UsageConsent.DEFAULT_ENABLED else UsageConsent.ACCEPTED, store.value!!.consent)
@@ -168,7 +169,7 @@ class UsageStatisticsTest {
         assertFalse(engine.snapshot.value.enabled)
         assertTrue(engine.snapshot.value.introductionRequired)
         assertNull(store.value!!.lastAttemptEpochMs)
-        engine.completeIntroduction(true)
+        engine.completeIntroduction(true, policy)
         assertFalse(engine(store, region = { policy }).snapshot.value.introductionRequired)
     }
 
@@ -248,6 +249,50 @@ class UsageStatisticsTest {
         assertEquals(1, standalone)
     }
 
+    @Test fun aRefusalSavedJustBeforeThePingIsPreparedStaysARefusalInAConsentRegion() = runBlocking {
+        val store = MemoryStore(ready)
+        // As above: the ping task is started while the switch-off is still waiting, and runs after it.
+        val engine = DefaultUsageStatistics(CoroutineScope(coroutineContext), store, { UsageRegionPolicy.EXPLICIT_CONSENT },
+            true, { true }, { facts }, UsageTransport { error("nothing may be sent") }, clock = { USAGE_DAY_MS * 10 })
+        yield()
+        engine.setEnabled(false)
+        assertTrue(engine.onForeground())
+        coroutineContext.job.children.toList().joinAll()
+        assertEquals(UsagePreferences(enabled = false, consent = UsageConsent.DECLINED, introductionCompleted = true), store.value)
+        assertFalse(usageIntroductionDue(engine.snapshot.value))
+    }
+
+    @Test fun leavingThePreselectedSwitchOnIsNoConsentAfterEnteringAConsentRegion() = runBlocking {
+        for (answer in listOf(true, false)) {
+            var policy = UsageRegionPolicy.DEFAULT_ENABLED
+            var sends = 0
+            val store = MemoryStore()
+            val engine = engine(store, region = { policy }, transport = UsageTransport { sends++; null })
+            assertEquals(UsageRegionPolicy.DEFAULT_ENABLED, engine.snapshot.value.regionPolicy)
+            // The phone finds a network in the EU while the page with the preselected switch is open.
+            policy = UsageRegionPolicy.EXPLICIT_CONSENT
+            engine.completeIntroduction(answer, UsageRegionPolicy.DEFAULT_ENABLED)
+            // A double tap reaches the engine before the page has changed.
+            engine.completeIntroduction(answer, UsageRegionPolicy.DEFAULT_ENABLED)
+            assertFalse(engine.snapshot.value.enabled)
+            assertFalse(engine.onForeground())
+            if (answer) {
+                // The page for this region asks, and only its answer counts.
+                assertEquals(UsageConsent.UNDECIDED, store.value!!.consent)
+                assertTrue(usageIntroductionDue(engine.snapshot.value))
+                assertEquals(UsageRegionPolicy.EXPLICIT_CONSENT, engine.snapshot.value.regionPolicy)
+                engine.completeIntroduction(true, UsageRegionPolicy.EXPLICIT_CONSENT)
+                assertEquals(UsageConsent.ACCEPTED, store.value!!.consent)
+                assertTrue(engine.onForeground())
+                assertEquals(1, sends)
+            } else {
+                assertEquals(UsageConsent.DECLINED, store.value!!.consent)
+                assertFalse(usageIntroductionDue(engine.snapshot.value))
+                assertEquals(0, sends)
+            }
+        }
+    }
+
     @Test fun theServiceSwitchCanOnlyStopThePingAndHandsTheUpdateCheckBack() = runBlocking {
         fun CoroutineScope.run(status: ServiceStatus?, preferences: UsagePreferences = ready): Triple<Int, Int, Int> {
             var sends = 0
@@ -287,6 +332,28 @@ class UsageStatisticsTest {
         assertEquals(1, standalone)
     }
 
+    @Test fun turningStatisticsOffCountsBeforeItIsSaved() = runBlocking {
+        val asked = CompletableDeferred<Unit>()
+        val switchFile = CompletableDeferred<ServiceStatus?>()
+        var sends = 0
+        var standalone = 0
+        // A queued dispatcher: the ping task runs again before the choice is saved.
+        val engine = DefaultUsageStatistics(CoroutineScope(coroutineContext), MemoryStore(ready),
+            { UsageRegionPolicy.DEFAULT_ENABLED }, true, { true }, { facts }, UsageTransport { sends++; null }, {},
+            { standalone++ }, { USAGE_DAY_MS * 10 }, ServiceSwitchGate(object : ServiceSwitchSource {
+                override suspend fun read(): ServiceStatus? { asked.complete(Unit); return switchFile.await() }
+            }, MemorySwitchStore(), 12))
+        assertTrue(engine.onForeground())
+        asked.await()
+        switchFile.complete(switch(ServiceState.ENABLED))
+        engine.setEnabled(false)
+        assertTrue(engine.snapshot.value.enabled)
+        coroutineContext.job.children.toList().joinAll()
+        assertFalse(engine.snapshot.value.enabled)
+        assertEquals(0, sends)
+        assertEquals(1, standalone)
+    }
+
     @Test fun aFailedConsentWriteCannotReleaseAnOfflinePing() = runBlocking {
         val store = MemoryStore(ready.copy(enabled = false, consent = UsageConsent.DECLINED))
         var online = false
@@ -307,6 +374,52 @@ class UsageStatisticsTest {
         assertTrue(engine.onForeground())
         assertFalse(engine.onForeground())
         assertEquals(1, sends)
+    }
+
+    @Test fun theSwitchWorksAgainOnceStorageDoes() = runBlocking {
+        // The first read fails, so no saved choice is known yet.
+        val store = MemoryStore(ready).apply { fail = true }
+        var sends = 0
+        val engine = engine(store, transport = UsageTransport { sends++; null })
+        assertEquals(UsageSettingsStatus.STORAGE_UNAVAILABLE, engine.snapshot.value.status)
+        engine.setEnabled(false)
+        assertEquals(UsageSettingsStatus.STORAGE_UNAVAILABLE, engine.snapshot.value.status)
+        assertEquals(ready, store.value)
+
+        store.fail = false
+        engine.setEnabled(false)
+        assertEquals(UsageSettingsStatus.READY, engine.snapshot.value.status)
+        assertFalse(engine.snapshot.value.enabled)
+        assertEquals(UsageConsent.DECLINED, store.value!!.consent)
+        assertFalse(engine.onForeground())
+        assertEquals(0, sends)
+    }
+
+    @Test fun aChoiceOnTheSettingsPageAnswersTheIntroductionThatCouldNotBeSaved() = runBlocking {
+        for (enabled in listOf(false, true)) for (policy in listOf(UsageRegionPolicy.DEFAULT_ENABLED, UsageRegionPolicy.EXPLICIT_CONSENT)) {
+            // First start with full storage: the answer to the introduction is lost.
+            val store = MemoryStore().apply { fail = true }
+            val engine = engine(store, region = { policy })
+            engine.completeIntroduction(enabled, policy)
+            yield()
+            assertEquals(UsageSettingsStatus.STORAGE_UNAVAILABLE, engine.snapshot.value.status)
+
+            // Every state from here on: the introduction must not come back, not even between two writes.
+            store.fail = false
+            val asked = mutableListOf<Boolean>()
+            store.onWrite = { asked += usageIntroductionDue(engine.snapshot.value) }
+            engine.setEnabled(enabled)
+            yield()
+            asked += usageIntroductionDue(engine.snapshot.value)
+            assertFalse(asked.any { it })
+            assertEquals(enabled, engine.snapshot.value.enabled)
+            assertEquals(if (enabled) UsageConsent.ACCEPTED else UsageConsent.DECLINED, store.value!!.consent)
+            // The next start does not ask again either.
+            val restarted = engine(store, region = { policy })
+            yield()
+            assertFalse(usageIntroductionDue(restarted.snapshot.value))
+            assertEquals(enabled, restarted.snapshot.value.enabled)
+        }
     }
 
     @Test fun anUndecidedPersonInAConsentRegionIsNeverShownAsSending() = runBlocking {
@@ -341,13 +454,13 @@ class UsageStatisticsTest {
 
     @Test fun fakeExposesSelectionsWithoutStorageOrNetwork() {
         val fake = FakeUsageStatistics()
-        fake.completeIntroduction(false)
+        fake.completeIntroduction(false, fake.snapshot.value.regionPolicy)
         assertFalse(fake.snapshot.value.enabled)
         assertFalse(fake.snapshot.value.introductionRequired)
         fake.setEnabled(true)
         assertEquals(UsageConsent.ACCEPTED, fake.snapshot.value.consent)
         val defaultOn = FakeUsageStatistics(UsageStatisticsSnapshot(UsageSettingsStatus.READY, regionPolicy = UsageRegionPolicy.DEFAULT_ENABLED))
-        defaultOn.completeIntroduction(true)
+        defaultOn.completeIntroduction(true, UsageRegionPolicy.DEFAULT_ENABLED)
         assertEquals(UsageConsent.DEFAULT_ENABLED, defaultOn.snapshot.value.consent)
     }
 
@@ -356,8 +469,9 @@ class UsageStatisticsTest {
         DefaultUsageStatistics(CoroutineScope(coroutineContext + Dispatchers.Unconfined), store, region, configured, online, { facts }, transport, clock = { USAGE_DAY_MS * 10 })
     private class MemoryStore(var value: UsagePreferences? = null) : UsagePreferencesStore {
         var fail = false
+        var onWrite: () -> Unit = {}
         override fun read() = value
-        override fun write(value: UsagePreferences) { if (fail) throw IOException("storage"); this.value = value }
+        override fun write(value: UsagePreferences) { if (fail) throw IOException("storage"); onWrite(); this.value = value }
     }
     private val ready = UsagePreferences(true, UsageConsent.ACCEPTED, true)
     private fun switch(usage: ServiceState) = ServiceStatus(usage, ServiceState.ENABLED)

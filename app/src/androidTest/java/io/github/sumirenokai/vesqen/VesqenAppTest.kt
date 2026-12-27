@@ -1498,6 +1498,13 @@ class VesqenAppTest {
         composeRule.onNodeWithTag("vesqen.usage.switch").assertIsOn().performClick()
         composeRule.runOnIdle { assertFalse(usage.snapshot.value.enabled) }
         composeRule.onNodeWithTag("vesqen.usage.switch").assertIsOff()
+        // A choice that could not be saved can be made again; one that is still loading cannot.
+        val saved = usage.snapshot.value
+        composeRule.runOnIdle { usage.emit(saved.copy(status = UsageSettingsStatus.STORAGE_UNAVAILABLE)) }
+        composeRule.onNodeWithTag("vesqen.usage.switch").assertIsEnabled()
+        composeRule.runOnIdle { usage.emit(saved.copy(status = UsageSettingsStatus.LOADING)) }
+        composeRule.onNodeWithTag("vesqen.usage.switch").assertIsNotEnabled()
+        composeRule.runOnIdle { usage.emit(saved) }
         composeRule.onNodeWithTag("vesqen.usage.back").performClick()
         composeRule.onNodeWithTag("vesqen.settings.usage-statistics")
             .assert(hasText(context.getString(R.string.settings_usage_off)))
