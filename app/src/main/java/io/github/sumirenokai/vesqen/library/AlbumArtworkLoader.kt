@@ -32,13 +32,16 @@ class AlbumArtworkLoader(context: Context) {
 
     /** Memory only: list rows can reuse a warm image without a placeholder/IO round trip. */
     fun peek(track: AudioTrack, targetPx: Int): Bitmap? {
+        val cache = imageCache
         val size = targetPx.coerceIn(MIN_ARTWORK_SIZE_PX, MAX_ARTWORK_SIZE_PX)
         return track.albumArtworkUri?.let {
-            artworkCache.get(AlbumArtworkCacheKey.albumThumbnail(it, size, track.artworkRevision))
-        } ?: artworkCache.get(AlbumArtworkCacheKey.mediaThumbnail(track, size))
+            cache.peek(AlbumArtworkCacheKey.albumThumbnail(it, size, track.artworkRevision))
+        } ?: cache.peek(AlbumArtworkCacheKey.mediaThumbnail(track, size))
     }
 
     fun load(track: AudioTrack, targetPx: Int): Bitmap? {
+        // A refresh between the album request and its fallback must not promote either to a new scan.
+        val cache = imageCache
         val requestedSize = targetPx.coerceIn(MIN_ARTWORK_SIZE_PX, MAX_ARTWORK_SIZE_PX)
         track.albumArtworkUri?.takeIf(String::isNotBlank)?.let { artworkUri ->
             val albumKey = AlbumArtworkCacheKey.albumThumbnail(
@@ -46,20 +49,20 @@ class AlbumArtworkLoader(context: Context) {
                 targetPx = requestedSize,
                 revision = track.artworkRevision,
             )
-            loadCachedArtwork(albumKey) {
-                loadMediaStoreThumbnail(artworkUri, requestedSize)
+            cache.load(albumKey) {
+                cache.loadMediaStoreThumbnail(artworkUri, requestedSize)
             }?.let { return it }
         }
 
         // Some MediaStore implementations can thumbnail the media item even when their album
         // collection does not serve a row thumbnail. Keep this fallback per track rather than
         // sharing it by album: embedded art can legitimately vary between media items.
-        return loadCachedArtwork(
+        return cache.load(
             AlbumArtworkCacheKey.mediaThumbnail(track, requestedSize),
         ) {
             // #249: only a provider thumbnails; a file the whole-storage scan found has its embedded art.
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && !track.contentUri.startsWith(FILE_URI_PREFIX)) {
-                loadMediaStoreThumbnail(track.contentUri, requestedSize)
+                cache.loadMediaStoreThumbnail(track.contentUri, requestedSize)
                     ?: loadEmbeddedArtwork(track, requestedSize)
             } else {
                 loadEmbeddedArtwork(track, requestedSize)
@@ -67,48 +70,7 @@ class AlbumArtworkLoader(context: Context) {
         }
     }
 
-    /**
-     * Coalesces requests for the same artwork key. A long list should not decode the same album
-     * once per visible row, and a missing or rejected source should not be retried for every
-     * recomposition during the same MediaStore scan.
-     */
-    private fun loadCachedArtwork(key: String, loader: () -> Bitmap?): Bitmap? {
-        val requestEpoch = cacheEpoch.value
-        artworkCache.get(key)?.let { return it }
-        if (unavailableArtworkKeys.get(key) != null) return null
-
-        val task = FutureTask {
-            loader().also { artwork ->
-                artwork?.prepareToDraw()
-                // A rescan or permission revoke can happen while the provider/decode request is
-                // running. That older result may still serve its original caller, but it must not
-                // repopulate the new cache generation after the UI has discarded its source.
-                if (cacheEpoch.value == requestEpoch) {
-                    if (artwork == null) {
-                        unavailableArtworkKeys.put(key, true)
-                    } else {
-                        artworkCache.put(key, artwork)
-                    }
-                }
-            }
-        }
-        val activeTask = inFlightLoads.putIfAbsent(key, task) ?: task
-        val ownsTask = activeTask === task
-        if (ownsTask) task.run()
-
-        return try {
-            activeTask.get()
-        } catch (_: ExecutionException) {
-            null
-        } catch (_: InterruptedException) {
-            Thread.currentThread().interrupt()
-            null
-        } finally {
-            if (ownsTask) inFlightLoads.remove(key, task)
-        }
-    }
-
-    private fun loadMediaStoreThumbnail(contentUri: String, targetPx: Int): Bitmap? {
+    private fun ArtworkCacheGeneration.loadMediaStoreThumbnail(contentUri: String, targetPx: Int): Bitmap? {
         if (contentUri.isBlank()) return null
         // #249: a cover beside a file the whole-storage scan found is itself a file, read directly.
         if (contentUri.startsWith(FILE_URI_PREFIX)) {
@@ -134,7 +96,7 @@ class AlbumArtworkLoader(context: Context) {
      * decoded longest edge. This preserves the M1 memory boundary without allocating an
      * unbounded embedded APIC byte array.
      */
-    private fun loadLegacyProviderArtwork(uri: Uri, targetPx: Int): Bitmap? {
+    private fun ArtworkCacheGeneration.loadLegacyProviderArtwork(uri: Uri, targetPx: Int): Bitmap? {
         val albumArtStreamUri = legacyAlbumArtStreamUri(uri.toString())
         // A MediaStore `albums/{id}` URI is a metadata row, not an image stream. Opening it as a
         // stream crashes inside some old OEM providers before returning to the app. Directly
@@ -282,13 +244,9 @@ class AlbumArtworkLoader(context: Context) {
     companion object {
         private const val MIN_ARTWORK_SIZE_PX = 32
         private const val MAX_ARTWORK_SIZE_PX = 512
-        private const val MAX_CACHE_BYTES = 16 * 1024 * 1024
-        private val artworkCache = object : LruCache<String, Bitmap>(MAX_CACHE_BYTES) {
-            override fun sizeOf(key: String, value: Bitmap): Int = value.allocationByteCount
-        }
-        private val unavailableArtworkKeys = LruCache<String, Boolean>(256)
-        private val inFlightLoads = ConcurrentHashMap<String, FutureTask<Bitmap?>>()
-        private val blockedLegacyAlbumVolumes = ConcurrentHashMap.newKeySet<String>()
+        @Volatile
+        internal var imageCache = ArtworkCacheGeneration()
+            private set
         private val cacheEpoch = MutableStateFlow(0L)
         internal val imageCacheRevision = cacheEpoch.asStateFlow()
         private val mutableTintCacheRevision = MutableStateFlow(0L)
@@ -303,15 +261,59 @@ class AlbumArtworkLoader(context: Context) {
             mutableTintCacheRevision.update { it + 1 }
         }
 
+        @Synchronized
         private fun clearBitmapCaches() {
+            val previous = imageCache
+            imageCache = ArtworkCacheGeneration()
+            previous.releaseBitmaps()
             cacheEpoch.update { it + 1 }
-            artworkCache.evictAll()
-            unavailableArtworkKeys.evictAll()
-            blockedLegacyAlbumVolumes.clear()
-            // Do not try to cancel platform MediaStore/metadata reads. Clearing the map lets a
-            // subsequent generation start an independent request; the epoch prevents the old one
-            // from storing an obsolete positive or negative result when it eventually completes.
-            inFlightLoads.clear()
+        }
+    }
+}
+
+/** Old provider reads can finish, but can only register, publish and remove tasks in their own scan. */
+internal class ArtworkCacheGeneration {
+    @Volatile
+    private var bitmaps: LruCache<String, Bitmap>? = object : LruCache<String, Bitmap>(16 * 1024 * 1024) {
+        override fun sizeOf(key: String, value: Bitmap): Int = value.allocationByteCount
+    }
+    private val unavailable = LruCache<String, Boolean>(256)
+    private val inFlight = HashMap<String, FutureTask<Bitmap?>>()
+    val blockedLegacyAlbumVolumes = ConcurrentHashMap.newKeySet<String>()
+
+    // A stalled provider must not keep an entire obsolete bitmap cache alive.
+    fun releaseBitmaps() {
+        bitmaps = null
+    }
+
+    fun peek(key: String): Bitmap? = bitmaps?.get(key)
+
+    fun load(key: String, loader: () -> Bitmap?): Bitmap? {
+        var owner = false
+        val task = synchronized(inFlight) {
+            peek(key)?.let { return it }
+            if (unavailable.get(key) != null) return null
+            inFlight.getOrPut(key) {
+                owner = true
+                FutureTask {
+                    loader().also { bitmap ->
+                        bitmap?.prepareToDraw()
+                        if (bitmap == null) unavailable.put(key, true) else bitmaps?.put(key, bitmap)
+                    }
+                }
+            }
+        }
+        // Provider I/O, decoding, drawing preparation and waiting must not block unrelated keys.
+        if (owner) task.run()
+        return try {
+            task.get()
+        } catch (_: ExecutionException) {
+            null
+        } catch (_: InterruptedException) {
+            Thread.currentThread().interrupt()
+            null
+        } finally {
+            if (owner) synchronized(inFlight) { inFlight.remove(key) }
         }
     }
 }
@@ -332,14 +334,14 @@ internal fun extractBoundedFlacPicture(
     maxMetadataBytes: Int = MAX_FLAC_METADATA_BYTES,
 ): ByteArray? {
     if (maxPictureBytes <= 0 || maxMetadataBytes <= 0) return null
-    val magic = input.readExactly(4) ?: return null
+    val magic = input.readArtworkExact(4) ?: return null
     if (!magic.contentEquals(byteArrayOf('f'.code.toByte(), 'L'.code.toByte(), 'a'.code.toByte(), 'C'.code.toByte()))) {
         return null
     }
 
     var scannedBytes = 4L
     while (scannedBytes <= maxMetadataBytes.toLong()) {
-        val header = input.readExactly(4) ?: return null
+        val header = input.readArtworkExact(4) ?: return null
         scannedBytes += header.size
         val isLast = (header[0].toInt() and 0x80) != 0
         val blockType = header[0].toInt() and 0x7f
@@ -351,9 +353,9 @@ internal fun extractBoundedFlacPicture(
 
         if (blockType == 6) {
             if (blockLength.toLong() > maxPictureBytes.toLong() + MAX_FLAC_PICTURE_OVERHEAD_BYTES) return null
-            val block = input.readExactly(blockLength) ?: return null
+            val block = input.readArtworkExact(blockLength) ?: return null
             extractFlacPictureBlock(block, maxPictureBytes)?.let { return it }
-        } else if (!input.skipExactly(blockLength)) {
+        } else if (!input.skipArtworkExactly(blockLength.toLong())) {
             return null
         }
         if (isLast) return null
@@ -387,39 +389,6 @@ internal fun extractFlacPictureBlock(block: ByteArray, maxPictureBytes: Int): By
     val pictureEnd = cursor.toLong() + pictureLength.toLong()
     if (pictureEnd > block.size.toLong()) return null
     return block.copyOfRange(cursor, pictureEnd.toInt())
-}
-
-private fun InputStream.readExactly(size: Int): ByteArray? {
-    if (size < 0) return null
-    val bytes = ByteArray(size)
-    var offset = 0
-    while (offset < size) {
-        val read = read(bytes, offset, size - offset)
-        if (read < 0) return null
-        if (read == 0) {
-            val next = read()
-            if (next < 0) return null
-            bytes[offset++] = next.toByte()
-        } else {
-            offset += read
-        }
-    }
-    return bytes
-}
-
-private fun InputStream.skipExactly(size: Int): Boolean {
-    var remaining = size.toLong()
-    while (remaining > 0) {
-        val skipped = skip(remaining)
-        if (skipped > 0) {
-            remaining -= skipped
-        } else if (read() >= 0) {
-            remaining--
-        } else {
-            return false
-        }
-    }
-    return true
 }
 
 internal fun decodeSynchsafeInt(bytes: ByteArray, offset: Int): Int? {
