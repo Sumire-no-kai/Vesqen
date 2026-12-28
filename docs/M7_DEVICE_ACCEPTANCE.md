@@ -105,7 +105,7 @@ M7 的产品代码已分阶段合入 `master`，M7-4 和 M7-5 也已有真机记
 
 | 组合或项目 | 状态 | 关闭条件 |
 | --- | --- | --- |
-| iQOO 9 / Android 15 × 参考 DAC（G2） | `MISSING_DEVICE` | 44.1 kHz / 16 位、48 kHz / 24 位、96 kHz / 24 位，以及 DAC 支持时的 192 kHz / 24 位，实际显示 `BIT-PERFECT ACTIVE`。这是 2.0 开始收费的条件。 |
+| iQOO 9 / Android 15 × 参考 DAC（G2） | `MISSING_DEVICE` | 44.1 kHz / 16 位、48 kHz / 24 位、96 kHz / 24 位，以及 DAC 支持时的 192 kHz / 24 位，实际显示 `BIT-PERFECT ACTIVE`。原为 2.0 开始收费的条件，2026-12-28 所有者决定不再等它，到位后补测。 |
 | Android 16 手机 × 参考 DAC | `MISSING_DEVICE` | 同上格式。手机已有，缺参考 DAC（D1 待定）。 |
 | Honor STF-AL00 / Android 9 × 参考 DAC | `MISSING_DEVICE` | 同上格式。24 位音源被拒绝并说明原因（D10）。 |
 | 16 位音源送入只提供 24 位格式的 DAC（#65） | `MISSING_DEVICE` | 补零后高位与源样本一致，低 8 位为 0。JBL Flip 7 提供 16 位格式，不能用于这项测试。 |
@@ -119,7 +119,7 @@ M7 的产品代码已分阶段合入 `master`，M7-4 和 M7-5 也已有真机记
 ## 关闭条件
 
 - **G1：** 上文标有 G1 的各行通过。结论同时记入 M7 开发清单；结论不支持继续时，由所有者重新评估范围。
-- **G2：** iQOO 接参考 DAC 实测达到 `BIT-PERFECT ACTIVE`。
+- **G2：** iQOO 接参考 DAC 实测达到 `BIT-PERFECT ACTIVE`。2026-12-28 起不阻挡 2.0.0 发布和收费，仍未通过，不得写成已验证。
 - **M7：** M7-6 各行关闭，或由所有者明确暂缓并写入发布说明。合并和发布是独立的状态。
 
 ## 执行记录
