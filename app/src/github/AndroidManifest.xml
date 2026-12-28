@@ -23,16 +23,16 @@
              the website: Chrome keeps a link that stays on the current site in the browser, so the
              purchase page could not hand it to the app. vesqen-api serves the assetlinks.json that
              verifies it. Only the GitHub build takes website codes; Play sells through Google Play.
-             1.x sells nothing, so the filter is not auto-verified: verification makes Android fetch
-             that file at every install and update, a request the privacy policy does not list. Add
-             android:autoVerify="true" back, with a policy update, when sales open in 2.0 (#120). -->
+             The filter is auto-verified, or Android 12 and later open the link in the browser. Android
+             fetches that file for it at installs and updates, and from time to time since Android 15;
+             the privacy policy says so. 1.x sold nothing and left it out. -->
         <activity
             android:name="io.github.sumirenokai.vesqen.premium.ActivationLinkActivity"
             android:exported="true"
             android:excludeFromRecents="true"
             android:noHistory="true"
             android:theme="@android:style/Theme.Translucent.NoTitleBar">
-            <intent-filter>
+            <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />

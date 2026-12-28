@@ -1,7 +1,7 @@
 # Vesqen Privacy Policy
 
 - Effective date: September 26, 2026
-- Last updated: December 26, 2026
+- Last updated: December 28, 2026
 
 This policy explains what information the Vesqen Android app handles, where that information stays, what the app sends over the network, and what we receive when you contact us or join a test. It applies to every build of Vesqen we distribute, including Google Play and GitHub Releases, and to the Vesqen website.
 
@@ -30,6 +30,8 @@ The table lists every network request Vesqen makes. Google Play manages updates 
 | Revocation list (GitHub version) | During an update check if a license is stored locally | No purchase ID or installation information | Our licensing service on Cloudflare | We keep nothing | Turn off automatic checks in Settings → Updates. Manual checks still download the list |
 
 When usage statistics are on, the latest version information may arrive with the statistics reply, and then the GitHub version does not make a separate update check. The version from Google Play does not use this information.
+
+When the GitHub version is installed or updated, Android reads a public verification file from our licensing service on Cloudflare to confirm that Vesqen may open activation links. Android 15 and later read it again from time to time. The phone's system makes this request, on some phones possibly through a Google service, and it cannot be turned off in Vesqen. The file is the same for everyone. The receiving server sees your IP address here too, and our service does not store it. The version from Google Play does not cause this request.
 
 ## Who we are
 
