@@ -16,6 +16,7 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
@@ -36,6 +37,7 @@ class PremiumPageUiTest {
     @Test fun aBetaSaysItIsFreeAndCountsNoTrial() {
         show(PremiumAccess(Store(), enforced = false))
         assertStatus(string(R.string.settings_premium_not_charging), R.string.premium_status_not_charging)
+        compose.onNodeWithText(string(R.string.premium_strict_body)).assertIsDisplayed()
         compose.onNodeWithTag("vesqen.premium.terms").assertTextEquals(string(R.string.premium_terms_not_charging))
     }
 

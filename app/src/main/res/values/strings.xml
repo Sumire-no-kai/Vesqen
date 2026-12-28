@@ -1125,6 +1125,7 @@
     <string name="premium_status_all_available">All Pro features are available.</string>
     <string name="premium_status_unlocked">Pro features are unlocked.</string>
     <string name="premium_included_title">Included</string>
+    <string name="premium_strict_body">Plays to a USB DAC without system mixing or resampling.</string>
     <string name="premium_later_features">Pro features added later</string>
     <string name="premium_later_features_body">Part of the same purchase</string>
     <string name="premium_free_title">Always free</string>
@@ -1152,6 +1153,7 @@
     <string name="premium_activation_local_failure">Vesqen could not save or verify the license on this device. If it happens again, email vesqen@sumirenokai.com.</string>
     <string name="premium_buy">Buy Pro features</string>
     <string name="premium_buy_note">Opens the purchase page on the Vesqen website in your browser.</string>
+    <string name="premium_buy_note_try_first">Opens the purchase page on the Vesqen website in your browser. Before you buy, try Pro features with your own DAC.</string>
     <string name="premium_link_title">Unlock Pro features on this phone</string>
     <string name="premium_link_body">When you confirm, Vesqen goes online to check the purchase and issue a license for this phone. An issued license counts as one activation.</string>
     <string name="premium_link_body_replace">Pro features are already unlocked on this phone. When you confirm, it switches to the purchase in this link. An issued license counts as one activation of that purchase.</string>

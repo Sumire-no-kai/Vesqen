@@ -1094,6 +1094,7 @@
     <string name="premium_status_all_available">可以使用全部高级功能。</string>
     <string name="premium_status_unlocked">高级功能已解锁。</string>
     <string name="premium_included_title">包含的功能</string>
+    <string name="premium_strict_body">输出到 USB DAC，不经系统混音和重采样。</string>
     <string name="premium_later_features">日后加入的高级功能</string>
     <string name="premium_later_features_body">包含在同一次购买中</string>
     <string name="premium_free_title">始终免费</string>
@@ -1121,6 +1122,7 @@
     <string name="premium_activation_local_failure">Vesqen 无法在本机保存或核对许可证。如果问题持续存在，请发送邮件至 vesqen@sumirenokai.com。</string>
     <string name="premium_buy">购买高级功能</string>
     <string name="premium_buy_note">将在浏览器中打开 Vesqen 官网的购买页。</string>
+    <string name="premium_buy_note_try_first">将在浏览器中打开 Vesqen 官网的购买页。购买前，请先用自己的 DAC 试用。</string>
     <string name="premium_link_title">在这台手机上解锁高级功能</string>
     <string name="premium_link_body">确认后，Vesqen 会联网核对这笔购买，为这台手机签发许可证。签发成功后计为一次激活。</string>
     <string name="premium_link_body_replace">这台手机已解锁高级功能。确认后将改用链接中的这笔购买，签发成功后计为这笔购买的一次激活。</string>

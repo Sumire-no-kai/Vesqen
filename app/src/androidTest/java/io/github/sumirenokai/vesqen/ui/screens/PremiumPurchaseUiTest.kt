@@ -5,6 +5,10 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHasClickAction
@@ -32,6 +36,7 @@ import io.github.sumirenokai.vesqen.premium.PremiumAccess
 import io.github.sumirenokai.vesqen.premium.PremiumStore
 import io.github.sumirenokai.vesqen.premium.TrialRecord
 import io.github.sumirenokai.vesqen.premium.purchaseHelpUrl
+import io.github.sumirenokai.vesqen.premium.purchasePageUrl
 import io.github.sumirenokai.vesqen.ui.theme.VesqenTheme
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
@@ -49,6 +54,30 @@ class PremiumPurchaseUiTest {
         compose.onAllNodesWithTag("vesqen.premium.buy").assertCountEquals(0)
         compose.onAllNodesWithTag("vesqen.premium.steps").assertCountEquals(0)
         compose.onAllNodesWithTag("vesqen.premium.help").assertCountEquals(0)
+    }
+
+    /** Not every DAC has been tested, so the note by Buy asks to try first, until the trial is over (2026-12-28). */
+    @Test fun theBuyNoteAsksToTryFirstOnlyWhileTheTrialCanBeUsed() {
+        if (purchasePageUrl(compose.activity) == null) return // Google Play sells nothing here.
+        val started = TrialRecord(startedAtEpochMs = 0, latestSeenEpochMs = 0)
+        var trial by mutableStateOf(TrialRecord())
+        var now = 0L
+        val licenses = Licenses()
+        compose.setContent {
+            val access = remember(trial) { PremiumAccess(FixedTrial(trial), enforced = true, clock = { now }) }
+            VesqenTheme(darkTheme = false) {
+                Box(Modifier.size(360.dp, 640.dp)) { PremiumScreen(access, onBack = {}, licenseAccess = licenses) }
+            }
+        }
+        val tryFirst = string(R.string.premium_buy_note_try_first)
+        scrollTo("buy.note").assertTextEquals(tryFirst)
+        compose.runOnIdle { trial = started }
+        scrollTo("buy.note").assertTextEquals(tryFirst)
+        compose.runOnIdle {
+            now = 8 * 24 * 60 * 60_000L
+            trial = started.copy(latestSeenEpochMs = now)
+        }
+        scrollTo("buy.note").assertTextEquals(string(R.string.premium_buy_note))
     }
 
     /** A lost code or used-up activations had only an email address (2026-12-26). */
@@ -323,7 +352,7 @@ class PremiumPurchaseUiTest {
     }
 
     private fun accessWith(licenses: Licenses) =
-        PremiumAccess(EndedTrial, enforced = true, isUnlocked = { licenses.state.value is LicenseState.Active })
+        PremiumAccess(FixedTrial(TrialRecord(startedAtEpochMs = 0, latestSeenEpochMs = 0)), enforced = true, isUnlocked = { licenses.state.value is LicenseState.Active })
 
     private fun string(id: Int) = compose.activity.getString(id)
 
@@ -352,8 +381,8 @@ class PremiumPurchaseUiTest {
         }
     }
 
-    private object EndedTrial : PremiumStore {
-        override fun readTrial() = TrialRecord(startedAtEpochMs = 0, latestSeenEpochMs = 0)
+    private class FixedTrial(private val trial: TrialRecord) : PremiumStore {
+        override fun readTrial() = trial
         override fun writeTrial(record: TrialRecord) = Unit
         override fun strictIntroductionShown() = true
         override fun markStrictIntroductionShown() = Unit

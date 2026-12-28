@@ -1094,6 +1094,7 @@
     <string name="premium_status_all_available">すべての Pro 機能を利用できます。</string>
     <string name="premium_status_unlocked">Pro 機能はロック解除済みです。</string>
     <string name="premium_included_title">含まれる機能</string>
+    <string name="premium_strict_body">システムのミキシングやリサンプリングを経ずに USB DAC へ出力します。</string>
     <string name="premium_later_features">今後追加される Pro 機能</string>
     <string name="premium_later_features_body">同じ購入に含まれます</string>
     <string name="premium_free_title">常に無料</string>
@@ -1121,6 +1122,7 @@
     <string name="premium_activation_local_failure">この端末でライセンスを保存または確認できませんでした。問題が続く場合は、vesqen@sumirenokai.com までメールでご連絡ください。</string>
     <string name="premium_buy">Pro 機能を購入</string>
     <string name="premium_buy_note">ブラウザで Vesqen ウェブサイトの購入ページを開きます。</string>
+    <string name="premium_buy_note_try_first">ブラウザで Vesqen ウェブサイトの購入ページを開きます。購入前に、お使いの DAC でお試しください。</string>
     <string name="premium_link_title">このスマートフォンで Pro 機能のロックを解除</string>
     <string name="premium_link_body">確認すると、Vesqen はインターネットに接続して購入を確認し、このスマートフォン用のライセンスを発行します。発行に成功すると、有効化 1 回として数えます。</string>
     <string name="premium_link_body_replace">このスマートフォンでは Pro 機能のロックが解除されています。確認すると、リンクの購入に切り替えます。発行に成功すると、その購入の有効化 1 回として数えます。</string>

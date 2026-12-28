@@ -154,10 +154,10 @@ fun PremiumScreen(
             // Nothing is sold that this build could not unlock (#533). Someone arriving with a purchase
             // link has bought already: one primary action, Confirm.
             val offersPurchase = licenseAccess?.canRedeem == true && state.forSale && !awaitingLicense && link == null
-            if (offersPurchase) item { BuyEntry() }
+            if (offersPurchase) item { BuyEntry(canTryFirst = state != PremiumState.TrialEnded) }
             item {
                 SettingsGroup(stringResource(R.string.premium_included_title), Modifier.testTag("vesqen.premium.included")) {
-                    PremiumFeatureRow(stringResource(R.string.settings_strict_usb_output))
+                    PremiumFeatureRow(stringResource(R.string.settings_strict_usb_output), stringResource(R.string.premium_strict_body))
                     PaperDivider()
                     PremiumFeatureRow(stringResource(R.string.premium_later_features), stringResource(R.string.premium_later_features_body))
                 }
@@ -402,9 +402,12 @@ private fun ActivationOutcome(remaining: Int, modifier: Modifier = Modifier, say
     }
 }
 
-/** Opens the website's purchase page in the app's language; the website returns to Vesqen. */
+/**
+ * Opens the website's purchase page in the app's language; the website returns to Vesqen. Not every
+ * DAC has been tested, so while the trial can still be used the note asks to try one's own first.
+ */
 @Composable
-private fun BuyEntry() {
+private fun BuyEntry(canTryFirst: Boolean) {
     val context = LocalContext.current
     val url = purchasePageUrl(context) ?: return
     var browserUnavailable by rememberSaveable { mutableStateOf(false) }
@@ -420,9 +423,10 @@ private fun BuyEntry() {
                 .testTag("vesqen.premium.buy"),
         ) { Text(stringResource(R.string.premium_buy)) }
         Text(
-            text = stringResource(R.string.premium_buy_note),
+            text = stringResource(if (canTryFirst) R.string.premium_buy_note_try_first else R.string.premium_buy_note),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.testTag("vesqen.premium.buy.note"),
         )
         if (browserUnavailable) {
             Text(
