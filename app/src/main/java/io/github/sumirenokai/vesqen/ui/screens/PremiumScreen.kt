@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Button
@@ -26,12 +28,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -44,6 +50,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.sumirenokai.vesqen.R
@@ -62,6 +69,7 @@ import io.github.sumirenokai.vesqen.ui.components.ScrollableDialogBody
 import io.github.sumirenokai.vesqen.ui.components.hangTextButton
 import io.github.sumirenokai.vesqen.ui.theme.VesqenIcons
 import io.github.sumirenokai.vesqen.ui.theme.VesqenSpacing
+import kotlinx.coroutines.flow.first
 
 /**
  * #119: where the trial stands, what Pro features include, what is always free and, last, the terms
@@ -629,7 +637,11 @@ private fun CodeEntry(busy: Boolean, redeeming: Boolean, result: LicenseResult?,
     }
 }
 
-/** Progress while redeeming, then any failure; success is told by [ActivationOutcome]. */
+/**
+ * Progress while redeeming, then any failure; success is told by [ActivationOutcome]. Each new message
+ * scrolls into view once, clear of the fade at the page's lower edge: the button above it can stand at
+ * the bottom of the screen, and a wrong code then only turned the field red.
+ */
 @Composable
 private fun RedeemStatus(redeeming: Boolean, result: LicenseResult?) {
     val message = when {
@@ -637,11 +649,25 @@ private fun RedeemStatus(redeeming: Boolean, result: LicenseResult?) {
         result == null || result == LicenseResult.ACTIVATED -> return
         else -> result.message()
     }
+    // Saved, so a message read before does not pull the page back when its card is scrolled in again.
+    var shown by rememberSaveable { mutableStateOf<Int?>(null) }
+    val requester = remember { BringIntoViewRequester() }
+    var size by remember(message) { mutableStateOf(IntSize.Zero) }
+    val margin = with(LocalDensity.current) { VesqenSpacing.lg.toPx() }
+    LaunchedEffect(message) {
+        if (shown == message) return@LaunchedEffect
+        shown = message
+        // Not a key of this effect: the size arrives with the first layout and would restart the scroll.
+        val laidOut = snapshotFlow { size }.first { it != IntSize.Zero }
+        requester.bringIntoView(Rect(0f, 0f, laidOut.width.toFloat(), laidOut.height + margin))
+    }
     Text(
         text = stringResource(message),
         style = MaterialTheme.typography.bodyMedium,
         color = if (redeeming) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
+        onTextLayout = { size = it.size },
         modifier = Modifier
+            .bringIntoViewRequester(requester)
             .semantics { liveRegion = LiveRegionMode.Polite }
             .testTag(if (redeeming) "vesqen.premium.activation.status" else "vesqen.premium.activation.error"),
     )

@@ -10,13 +10,16 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -24,6 +27,7 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
 import io.github.sumirenokai.vesqen.R
@@ -40,6 +44,7 @@ import io.github.sumirenokai.vesqen.premium.purchasePageUrl
 import io.github.sumirenokai.vesqen.ui.theme.VesqenTheme
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
@@ -78,6 +83,30 @@ class PremiumPurchaseUiTest {
             trial = started.copy(latestSeenEpochMs = now)
         }
         scrollTo("buy.note").assertTextEquals(string(R.string.premium_buy_note))
+    }
+
+    /** With the button at the bottom of the screen, a wrong code only turned the field red: the reason stood below the edge. */
+    @Test fun whyACodeWasRefusedIsInViewWithoutScrolling() {
+        val licenses = Licenses()
+        show(licenses)
+        scrollTo("restore.enter").performClick()
+        scrollTo("activation.input").performTextInput(First)
+        scrollTo("activation.activate").performClick()
+        for (refusal in listOf(LicenseResult.NOT_GENUINE, LicenseResult.ACTIVATION_LIMIT)) {
+            compose.runOnIdle { licenses.redeeming.value = true }
+            compose.runOnIdle { licenses.finish(refusal) }
+            val reason = compose.onNodeWithTag("vesqen.premium.activation.error").assertIsDisplayed().getUnclippedBoundsInRoot()
+            assertTrue("$refusal ends at ${reason.bottom}, in the fade of the lower edge", reason.bottom <= (640 - 24).dp)
+        }
+        // Read once, it does not pull the page down when a screen reader scrolls away and returns.
+        scrollTo("status")
+        compose.onNodeWithTag("vesqen.premium.restore").assertDoesNotExist()
+        var swipes = 0
+        while (compose.onAllNodesWithTag("vesqen.premium.restore").fetchSemanticsNodes().isEmpty()) {
+            assertTrue("the restore card did not come back", swipes++ < 40)
+            compose.onNodeWithTag("vesqen.premium").performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, 120f) }
+        }
+        compose.onNodeWithTag("vesqen.premium.activation.error").assertIsNotDisplayed()
     }
 
     /** A lost code or used-up activations had only an email address (2026-12-26). */
