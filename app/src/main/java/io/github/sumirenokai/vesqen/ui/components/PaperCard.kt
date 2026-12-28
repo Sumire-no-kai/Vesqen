@@ -23,17 +23,24 @@ internal fun PaperCard(modifier: Modifier = Modifier, content: @Composable Colum
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(VesqenRadii.surface),
         color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, LocalVesqenColors.current.hairline),
+        border = hairlineBorder(),
     ) {
         Column(content = content)
     }
 }
 
-/** The hairline between rows of a [PaperCard], inset like the row text. */
+/** The outline of cards and secondary buttons. */
+@Composable
+internal fun hairlineBorder(): BorderStroke = BorderStroke(1.dp, LocalVesqenColors.current.hairline)
+
+/**
+ * The hairline between rows of a [PaperCard], inset like the row text. It ends at the card's outline:
+ * both are translucent, so a line across the other shows a darker dot.
+ */
 @Composable
 internal fun PaperDivider() {
     HorizontalDivider(
-        modifier = Modifier.padding(start = VesqenSpacing.md),
+        modifier = Modifier.padding(start = VesqenSpacing.md, end = 1.dp),
         thickness = 1.dp,
         color = LocalVesqenColors.current.hairline,
     )

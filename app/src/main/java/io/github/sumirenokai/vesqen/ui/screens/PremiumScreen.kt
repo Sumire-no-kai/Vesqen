@@ -367,7 +367,7 @@ private fun LinkConfirmation(
                 enabled = !busy && canEnterLicenseCode(activation),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 52.dp)
+                    .heightIn(min = 48.dp)
                     .testTag("vesqen.premium.confirm.unlock"),
             ) { Text(stringResource(R.string.premium_link_confirm)) }
             TextButton(
@@ -416,7 +416,7 @@ private fun BuyEntry() {
             onClick = { browserUnavailable = !openInBrowser(context, url) },
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 52.dp)
+                .heightIn(min = 48.dp)
                 .testTag("vesqen.premium.buy"),
         ) { Text(stringResource(R.string.premium_buy)) }
         Text(
@@ -617,7 +617,7 @@ private fun CodeEntry(busy: Boolean, redeeming: Boolean, result: LicenseResult?,
             enabled = input.isNotBlank() && !busy,
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 52.dp)
+                .heightIn(min = 48.dp)
                 .testTag("vesqen.premium.activation.activate"),
         ) { Text(stringResource(R.string.premium_unlock)) }
         PremiumNote(stringResource(R.string.premium_activation_connection))

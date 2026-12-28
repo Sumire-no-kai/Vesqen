@@ -1523,8 +1523,15 @@ private fun VesqenDestinationFrame(
                     Modifier
                         .padding(innerPadding)
                         .padding(bottom = miniPlayerContentClearance)
-                        // Without the bar under the mini player a list would end in a hard cut beside it.
-                        .then(if (showMiniPlayer && !showCompactNavigation) Modifier.fadesInto(pageColor) else Modifier)
+                        // Only the bar's own line ends a list cleanly; above the mini-player and the system's
+                        // gesture area it would end in a hard cut. The device report keeps its buttons there.
+                        .then(
+                            if ((showMiniPlayer || !showCompactNavigation) && activeDestination != VesqenDestination.DEVICE_REPORT) {
+                                Modifier.fadesInto(pageColor)
+                            } else {
+                                Modifier
+                            },
+                        )
                 }
                 when (activeDestination) {
                     VesqenDestination.LIBRARY -> destinationStateHolder.SaveableStateProvider(

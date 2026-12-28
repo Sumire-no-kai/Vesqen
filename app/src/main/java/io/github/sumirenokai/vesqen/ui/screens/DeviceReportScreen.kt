@@ -63,6 +63,7 @@ import io.github.sumirenokai.vesqen.ui.components.PaperDialog
 import io.github.sumirenokai.vesqen.ui.components.PaperDivider
 import io.github.sumirenokai.vesqen.ui.components.ScrollableDialogBody
 import io.github.sumirenokai.vesqen.ui.components.EqualButtons
+import io.github.sumirenokai.vesqen.ui.components.hairlineBorder
 import io.github.sumirenokai.vesqen.ui.components.scrollEdgeFade
 import io.github.sumirenokai.vesqen.ui.theme.LocalVesqenColors
 import io.github.sumirenokai.vesqen.ui.theme.VesqenSpacing
@@ -128,7 +129,7 @@ fun DeviceReportScreen(
                                 enabled = state !is DeviceReportState.Generating,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .heightIn(min = 52.dp)
+                                    .heightIn(min = 48.dp)
                                     .testTag("vesqen.report.create"),
                             ) { Text(stringResource(R.string.report_create)) }
                         }
@@ -348,12 +349,14 @@ private fun ReportActions(
                 onClick = { onSend(DeviceReportDelivery.SHARE) },
                 enabled = idle,
                 modifier = button.testTag("vesqen.report.share"),
+                border = hairlineBorder(),
                 contentPadding = padding,
             ) { Text(stringResource(R.string.report_share)) }
             OutlinedButton(
                 onClick = { onSend(DeviceReportDelivery.EMAIL) },
                 enabled = idle,
                 modifier = button.testTag("vesqen.report.email"),
+                border = hairlineBorder(),
                 contentPadding = padding,
             ) { Text(stringResource(R.string.report_email)) }
         }

@@ -46,6 +46,7 @@ import io.github.sumirenokai.vesqen.ui.components.SheetCloseButton
 import io.github.sumirenokai.vesqen.ui.components.SheetCloseEnd
 import io.github.sumirenokai.vesqen.ui.components.SheetHeading
 import io.github.sumirenokai.vesqen.ui.components.SheetWithoutNavigationBand
+import io.github.sumirenokai.vesqen.ui.components.hairlineBorder
 import io.github.sumirenokai.vesqen.ui.components.underSheetHandle
 import io.github.sumirenokai.vesqen.ui.theme.LocalVesqenColors
 import io.github.sumirenokai.vesqen.ui.theme.VesqenSpacing
@@ -236,5 +237,6 @@ private fun LyricsTimingStep(@StringRes label: Int, tag: String, enabled: Boolea
         enabled = enabled,
         contentPadding = PaddingValues(horizontal = VesqenSpacing.xs, vertical = VesqenSpacing.xs),
         modifier = Modifier.heightIn(min = 48.dp).testTag("vesqen.now.lyrics-timing.$tag"),
+        border = hairlineBorder(),
     ) { Text(stringResource(label)) }
 }

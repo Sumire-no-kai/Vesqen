@@ -17,6 +17,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -44,7 +45,8 @@ import io.github.sumirenokai.vesqen.service.ServiceState
 import io.github.sumirenokai.vesqen.ui.components.BulletText
 import io.github.sumirenokai.vesqen.ui.components.PageWidth
 import io.github.sumirenokai.vesqen.ui.components.PaperCard
-import io.github.sumirenokai.vesqen.ui.components.PaperDivider
+import io.github.sumirenokai.vesqen.ui.components.hairlineBorder
+import io.github.sumirenokai.vesqen.ui.theme.LocalVesqenColors
 import io.github.sumirenokai.vesqen.ui.theme.VesqenSpacing
 import io.github.sumirenokai.vesqen.ui.theme.pageTitle
 import io.github.sumirenokai.vesqen.usage.UsageRegionPolicy
@@ -154,7 +156,7 @@ fun UsageIntroductionScreen(usageStatistics: UsageStatistics, modifier: Modifier
                     onClick = { usageStatistics.completeIntroduction(send, region) },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 52.dp)
+                        .heightIn(min = 48.dp)
                         .testTag("vesqen.usage-intro.continue"),
                 ) { Text(stringResource(R.string.usage_continue)) }
             }
@@ -173,8 +175,10 @@ fun UsageIntroductionScreen(usageStatistics: UsageStatistics, modifier: Modifier
                 if (pinAnswer) {
                     Column(Modifier.fillMaxHeight()) {
                         Box(Modifier.weight(1f).verticalScroll(scroll)) { explanation() }
-                        // A hairline only while more explanation sits under the answer.
-                        if (scroll.canScrollForward) PaperDivider()
+                        // A hairline only while more explanation sits under the answer; a page rule, as in the device report.
+                        if (scroll.canScrollForward) {
+                            HorizontalDivider(Modifier.padding(horizontal = VesqenSpacing.lg), color = LocalVesqenColors.current.hairline)
+                        }
                         answer()
                     }
                 } else {
@@ -197,8 +201,9 @@ private fun UsageChoice(@StringRes label: Int, tag: String, onClick: () -> Unit)
         onClick = onClick,
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 52.dp)
+            .heightIn(min = 48.dp)
             .testTag(tag),
+        border = hairlineBorder(),
     ) { Text(stringResource(label)) }
 }
 

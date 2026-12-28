@@ -15,11 +15,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -45,13 +43,15 @@ import androidx.core.net.toUri
 import io.github.sumirenokai.vesqen.R
 import io.github.sumirenokai.vesqen.ui.components.BulletText
 import io.github.sumirenokai.vesqen.ui.components.PageWidth
+import io.github.sumirenokai.vesqen.ui.components.PaperCard
+import io.github.sumirenokai.vesqen.ui.components.hairlineBorder
 import io.github.sumirenokai.vesqen.ui.privacy.PolicyBlock
 import io.github.sumirenokai.vesqen.ui.privacy.PolicyMarkdown
 import io.github.sumirenokai.vesqen.ui.privacy.PolicySpan
 import io.github.sumirenokai.vesqen.ui.privacy.PolicyTableCell
 import io.github.sumirenokai.vesqen.ui.privacy.bodyRows
 import io.github.sumirenokai.vesqen.ui.privacy.withoutDocumentTitle
-import io.github.sumirenokai.vesqen.ui.theme.VesqenRadii
+import io.github.sumirenokai.vesqen.ui.theme.LocalVesqenColors
 import io.github.sumirenokai.vesqen.ui.theme.VesqenSpacing
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
@@ -82,7 +82,7 @@ fun PrivacyPolicyScreen(
                 .testTag("vesqen.privacy"),
             // #416 L-13: the header sits outside the page margin, where every other secondary page
             // has its back arrow and title.
-            contentPadding = PaddingValues(bottom = VesqenSpacing.md),
+            contentPadding = PaddingValues(bottom = VesqenSpacing.xl),
             verticalArrangement = Arrangement.spacedBy(VesqenSpacing.md),
         ) {
             item {
@@ -102,6 +102,7 @@ fun PrivacyPolicyScreen(
                             modifier = Modifier
                                 .heightIn(min = 48.dp)
                                 .testTag("vesqen.privacy.web"),
+                            border = hairlineBorder(),
                         ) {
                             Text(stringResource(R.string.privacy_policy_open_web))
                         }
@@ -159,11 +160,7 @@ private fun PolicyBlockView(block: PolicyBlock) {
                 BulletText(item.toAnnotatedString())
             }
         }
-        is PolicyBlock.Note -> Surface(
-            shape = RoundedCornerShape(VesqenRadii.surface),
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
+        is PolicyBlock.Note -> PaperCard {
             Text(
                 text = block.content.toAnnotatedString(),
                 style = MaterialTheme.typography.bodyMedium,
@@ -175,7 +172,7 @@ private fun PolicyBlockView(block: PolicyBlock) {
         is PolicyBlock.Table -> Column {
             val separator = stringResource(R.string.privacy_policy_table_separator)
             block.bodyRows().forEachIndexed { index, row ->
-                if (index > 0) HorizontalDivider()
+                if (index > 0) HorizontalDivider(color = LocalVesqenColors.current.hairline)
                 Column(
                     modifier = Modifier.padding(vertical = VesqenSpacing.sm),
                     verticalArrangement = Arrangement.spacedBy(VesqenSpacing.xs),

@@ -7,7 +7,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -27,7 +26,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
@@ -80,6 +78,7 @@ import io.github.sumirenokai.vesqen.playback.dsdOutputRate
 import io.github.sumirenokai.vesqen.ui.LocalScreenOffKeepAlive
 import io.github.sumirenokai.vesqen.ui.components.OutputStatusChip
 import io.github.sumirenokai.vesqen.ui.components.PageWidth
+import io.github.sumirenokai.vesqen.ui.components.PaperCard
 import io.github.sumirenokai.vesqen.ui.components.PaperDialog
 import io.github.sumirenokai.vesqen.ui.components.PaperDivider
 import io.github.sumirenokai.vesqen.ui.components.ScrollableDialogBody
@@ -90,7 +89,6 @@ import io.github.sumirenokai.vesqen.ui.components.hangTextButton
 import io.github.sumirenokai.vesqen.ui.openBackgroundPowerSettings
 import io.github.sumirenokai.vesqen.ui.theme.LocalVesqenColors
 import io.github.sumirenokai.vesqen.ui.theme.VesqenDataStyle
-import io.github.sumirenokai.vesqen.ui.theme.VesqenRadii
 import io.github.sumirenokai.vesqen.ui.theme.VesqenSpacing
 import io.github.sumirenokai.vesqen.ui.theme.rememberVesqenMotionPolicy
 import java.util.Locale
@@ -138,6 +136,7 @@ fun AudioOutputScreen(
                 SettingsGroup(
                     title = stringResource(R.string.player_output_mode),
                     modifier = Modifier.testTag("vesqen.audio-output.section.output-mode"),
+                    top = VesqenSpacing.md,
                     footer = {
                         if (!outputModeSelectionEnabled) SettingsNote(stringResource(R.string.playback_controls_connecting))
                         AnimatedVisibility(
@@ -535,27 +534,33 @@ private fun OutputModeStatusBox(
     canChangeMode: Boolean,
     onRetrySystem: () -> Unit,
 ) {
-    Column(
-        modifier = Modifier
-            .padding(top = VesqenSpacing.sm)
-            .fillMaxWidth()
-            .border(1.dp, LocalVesqenColors.current.hairline, RoundedCornerShape(VesqenRadii.control))
-            .padding(VesqenSpacing.md)
-            .testTag("vesqen.settings.output.strict-status"),
-        verticalArrangement = Arrangement.spacedBy(VesqenSpacing.xs),
-    ) {
-        status.declaration?.let { OutputStatusChip(declaration = it) }
-        Text(text = strictUsbOutputBody(status), style = MaterialTheme.typography.bodySmall)
-        if (status.systemOutputBlocked && status.phase == UsbOutputPhase.FAILED) {
-            TextButton(onClick = onRetrySystem, enabled = canChangeMode, modifier = Modifier.hangTextButton()) {
-                Text(stringResource(R.string.retry))
+    val canRetry = status.systemOutputBlocked && status.phase == UsbOutputPhase.FAILED
+    val offersPremium = onOpenPremium != null && status.failure == UsbOutputFailure.TRIAL_ENDED
+    // A text button at the end brings most of the space under its label itself.
+    val bottom = if (canRetry || offersPremium) VesqenSpacing.xxs else VesqenSpacing.md
+    PaperCard(Modifier.padding(top = VesqenSpacing.sm)) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = VesqenSpacing.md, end = VesqenSpacing.md, top = VesqenSpacing.md, bottom = bottom)
+                .testTag("vesqen.settings.output.strict-status"),
+            verticalArrangement = Arrangement.spacedBy(VesqenSpacing.xs),
+        ) {
+            status.declaration?.let { OutputStatusChip(declaration = it) }
+            Text(text = strictUsbOutputBody(status), style = MaterialTheme.typography.bodySmall)
+            if (canRetry) {
+                TextButton(
+                    onClick = onRetrySystem,
+                    enabled = canChangeMode,
+                    modifier = Modifier.hangTextButton().heightIn(min = 48.dp),
+                ) { Text(stringResource(R.string.retry)) }
             }
-        }
-        if (onOpenPremium != null && status.failure == UsbOutputFailure.TRIAL_ENDED) {
-            TextButton(
-                onClick = onOpenPremium,
-                modifier = Modifier.hangTextButton().heightIn(min = 48.dp).testTag("vesqen.audio-output.open-premium"),
-            ) { Text(stringResource(R.string.premium_open)) }
+            if (offersPremium) {
+                TextButton(
+                    onClick = onOpenPremium,
+                    modifier = Modifier.hangTextButton().heightIn(min = 48.dp).testTag("vesqen.audio-output.open-premium"),
+                ) { Text(stringResource(R.string.premium_open)) }
+            }
         }
     }
 }

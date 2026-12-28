@@ -93,7 +93,8 @@ internal fun LibraryAlphabetIndex(sections: Map<String, Int>, listState: LazyLis
             // #221: a keyboard, or Switch Access without touch exploration, cannot drag along it, so
             // it is also one focusable button that opens the same picker as the "A-Z" button.
             var focused by remember { mutableStateOf(false) }
-            Canvas(Modifier.width(IndexWidth).fillMaxHeight().testTag("vesqen.library.alphabet")
+            // Ends where the list's last row does: past that the page fades out above the mini-player.
+            Canvas(Modifier.width(IndexWidth).fillMaxHeight().padding(bottom = VesqenSpacing.md).testTag("vesqen.library.alphabet")
                 .semantics {
                     contentDescription = jumpLabel
                     role = Role.Button

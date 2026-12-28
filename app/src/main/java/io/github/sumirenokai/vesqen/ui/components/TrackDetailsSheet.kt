@@ -4,6 +4,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -47,6 +48,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import io.github.sumirenokai.vesqen.R
 import io.github.sumirenokai.vesqen.library.formatKilohertz
 import io.github.sumirenokai.vesqen.ui.theme.rememberVesqenMotionPolicy
@@ -107,10 +109,14 @@ fun TrackDetailsSheet(
                 .underSheetHandle()
                 .fillMaxWidth()
                 .testTag("vesqen.track-details.layout"),
+            // The small label belongs to the title below it, which the 48 dp button holds apart from it.
+            verticalArrangement = Arrangement.spacedBy(-VesqenSpacing.xs),
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    // Above the content that reaches under it, so the button keeps its whole touch target.
+                    .zIndex(1f)
                     .padding(start = VesqenSpacing.lg, end = SheetCloseEnd)
                     .testTag("vesqen.track-details.header"),
                 verticalAlignment = Alignment.CenterVertically,
@@ -128,12 +134,14 @@ fun TrackDetailsSheet(
                 }
                 SheetCloseButton(onDismiss)
             }
+            val scroll = rememberScrollState()
             Column(
                 // Takes only the height it needs; scrolls once the sheet reaches its maximum.
                 modifier = Modifier
                     .weight(1f, fill = false)
                     .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
+                    .scrollEdgeFade(scroll, Orientation.Vertical, length = VesqenSpacing.md)
+                    .verticalScroll(scroll)
                     .padding(start = VesqenSpacing.lg, end = VesqenSpacing.lg, bottom = VesqenSpacing.md)
                     .testTag("vesqen.track-details.content"),
                 verticalArrangement = Arrangement.spacedBy(VesqenSpacing.md),
@@ -168,11 +176,11 @@ fun TrackDetailsSheet(
                 onPlay?.let { play ->
                     // Side by side while both labels fit; large text or a narrow window stacks them (#35).
                     EqualButtons(Modifier.fillMaxWidth()) {
-                        Button(onClick = play, modifier = Modifier.heightIn(min = 52.dp)) {
+                        Button(onClick = play, modifier = Modifier.heightIn(min = 48.dp)) {
                             Text(stringResource(R.string.play_this_track))
                         }
                         onToggleFavorite?.let { toggle ->
-                            OutlinedButton(onClick = toggle, modifier = Modifier.heightIn(min = 52.dp)) {
+                            OutlinedButton(onClick = toggle, modifier = Modifier.heightIn(min = 48.dp), border = hairlineBorder()) {
                                 Text(stringResource(if (track.isFavorite) R.string.remove_favorite else R.string.favorite))
                             }
                         }
@@ -341,7 +349,7 @@ private fun TrackFacts(track: AudioTrack, lyrics: TrackLyrics?) {
             // The card's full width and a little air set the groups apart from the inset lines between rows.
             if (group > 0) {
                 HorizontalDivider(
-                    modifier = Modifier.padding(vertical = VesqenSpacing.xxs),
+                    modifier = Modifier.padding(horizontal = 1.dp, vertical = VesqenSpacing.xxs),
                     color = LocalVesqenColors.current.hairline,
                 )
             }
@@ -440,7 +448,8 @@ private fun FullInfoGroup(title: String, rows: List<Pair<String, String>>) {
         text = title,
         style = MaterialTheme.typography.labelMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.semantics { heading() },
+        // Nearer to its own card than to the one above.
+        modifier = Modifier.padding(top = VesqenSpacing.xs).semantics { heading() },
     )
     PaperCard {
         rows.forEachIndexed { index, (label, value) ->

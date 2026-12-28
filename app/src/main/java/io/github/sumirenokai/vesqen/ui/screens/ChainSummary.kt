@@ -137,6 +137,7 @@ import io.github.sumirenokai.vesqen.ui.components.BluetoothCodecPermissionButton
 import io.github.sumirenokai.vesqen.ui.components.FirstLineBox
 import io.github.sumirenokai.vesqen.ui.components.OutputStatusChip
 import io.github.sumirenokai.vesqen.ui.components.PageWidth
+import io.github.sumirenokai.vesqen.ui.components.hairlineBorder
 import io.github.sumirenokai.vesqen.ui.theme.LargestFirstAutoSize
 import io.github.sumirenokai.vesqen.ui.theme.LocalVesqenColors
 import io.github.sumirenokai.vesqen.ui.theme.VesqenIcons
@@ -552,6 +553,7 @@ internal fun ChainDeclarationCard(playback: PlaybackSnapshot, onUseSystemOutput:
                     modifier = Modifier
                         .heightIn(min = 48.dp)
                         .testTag("vesqen.chain.use-system"),
+                    border = hairlineBorder(),
                 ) { Text(stringResource(if (playback.usbOutputStatus.systemOutputBlocked) R.string.retry else R.string.player_use_system_output)) }
             }
         }
@@ -595,7 +597,7 @@ private fun ChainPath(
                 },
             ),
             note = if (state == ChainPageState.OUT_OF_DATE) stringResource(R.string.chain_data_out_of_date) else null,
-            modifier = Modifier.padding(bottom = VesqenSpacing.sm),
+            modifier = Modifier.padding(bottom = VesqenSpacing.xs),
         )
         Column(
             Modifier.drawWithContent {
@@ -1233,7 +1235,7 @@ private fun ChainPinnedMetrics(
     refreshInterval: TelemetryRefreshInterval,
 ) {
     val context = LocalContext.current
-    Column(Modifier.fillMaxWidth().testTag("vesqen.chain.pinned"), verticalArrangement = Arrangement.spacedBy(VesqenSpacing.sm)) {
+    Column(Modifier.fillMaxWidth().testTag("vesqen.chain.pinned"), verticalArrangement = Arrangement.spacedBy(VesqenSpacing.xs)) {
         ChainHeading(
             title = stringResource(R.string.chain_pinned_metrics),
             note = when (state) {

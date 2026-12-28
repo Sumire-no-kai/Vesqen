@@ -1,7 +1,6 @@
 package io.github.sumirenokai.vesqen.ui.screens
 
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -66,10 +65,10 @@ fun AboutScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = VesqenSpacing.lg, vertical = VesqenSpacing.md),
+                        .padding(start = VesqenSpacing.lg, end = VesqenSpacing.lg, top = VesqenSpacing.xs, bottom = VesqenSpacing.md),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(VesqenSpacing.sm),
                 ) {
+                    // The mark leaves a quarter of its size free on every side, which is all the space it needs here.
                     Image(
                         painter = painterResource(R.drawable.ic_brand_mark),
                         contentDescription = null,
@@ -81,6 +80,7 @@ fun AboutScreen(
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(top = VesqenSpacing.xs),
                     )
                 }
             }

@@ -23,6 +23,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -76,6 +77,7 @@ import io.github.sumirenokai.vesqen.R
 import io.github.sumirenokai.vesqen.playback.PlaybackQueueItem
 import io.github.sumirenokai.vesqen.playback.PlaybackSnapshot
 import io.github.sumirenokai.vesqen.ui.theme.VesqenIcons
+import io.github.sumirenokai.vesqen.ui.theme.VesqenRadii
 import io.github.sumirenokai.vesqen.ui.theme.VesqenSpacing
 import io.github.sumirenokai.vesqen.ui.theme.rememberVesqenMotionPolicy
 import kotlinx.coroutines.delay
@@ -303,9 +305,10 @@ private fun QueueList(
                             translationY = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == key }
                                 ?.let { dragY - it.offset - it.size / 2f } ?: 0f
                             shadowElevation = liftPx
+                            shape = LiftedRowShape
                         }
                     }
-                    .background(if (lifted) MaterialTheme.colorScheme.surfaceContainerHigh else Color.Transparent),
+                    .background(if (lifted) MaterialTheme.colorScheme.surfaceContainerHigh else Color.Transparent, LiftedRowShape),
             ) {
                 if (index > 0 && !lifted) PaperDivider()
                 QueueRow(
@@ -332,6 +335,9 @@ private fun QueueList(
         }
     }
 }
+
+/** A lifted row lies flush with the queue's card, so it takes the card's own corners. */
+private val LiftedRowShape = RoundedCornerShape(VesqenRadii.surface)
 
 /** Entry ids stay with a row as the queue moves. A queue restored without them falls back to positions. */
 internal fun queueRowKeys(queue: List<PlaybackQueueItem>): List<String> {

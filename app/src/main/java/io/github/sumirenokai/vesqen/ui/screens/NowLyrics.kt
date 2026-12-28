@@ -98,6 +98,7 @@ import io.github.sumirenokai.vesqen.lyrics.TrackLyrics
 import io.github.sumirenokai.vesqen.lyrics.UnreadableReason
 import io.github.sumirenokai.vesqen.lyrics.lineIndexAt
 import io.github.sumirenokai.vesqen.lyrics.lyricsKey
+import io.github.sumirenokai.vesqen.ui.components.hairlineBorder
 import io.github.sumirenokai.vesqen.ui.formatDuration
 import io.github.sumirenokai.vesqen.ui.theme.LocalVesqenColors
 import io.github.sumirenokai.vesqen.ui.theme.VesqenDataStyle
@@ -632,6 +633,7 @@ private fun LyricsMessage(
                 OutlinedButton(
                     onClick = importLyrics,
                     modifier = Modifier.heightIn(min = 48.dp).testTag("vesqen.now.lyrics.import"),
+                    border = hairlineBorder(),
                 ) { Text(buttonLabel) }
             }
         }

@@ -75,7 +75,7 @@ class PageAlignmentUiTest {
         val title = text(R.string.player_output_mode)
         assertEquals(24f, title.left.value, .5f)
         // The header is 56 dp tall.
-        assertEquals(56f + 24f, title.top.value, .5f)
+        assertEquals(56f + 16f, title.top.value, .5f)
         assertEquals(8f, (tagged("vesqen.settings.output.system").top - title.bottom).value, .5f)
     }
 

@@ -38,6 +38,7 @@ import io.github.sumirenokai.vesqen.ui.LocalStorageScan
 import io.github.sumirenokai.vesqen.ui.StorageScanDialogs
 import io.github.sumirenokai.vesqen.ui.components.PageWidth
 import io.github.sumirenokai.vesqen.ui.components.PaperDialog
+import io.github.sumirenokai.vesqen.ui.components.hairlineBorder
 import io.github.sumirenokai.vesqen.ui.components.hangTextButton
 import io.github.sumirenokai.vesqen.ui.components.pageColumn
 import io.github.sumirenokai.vesqen.ui.storageScanNeedsPermissionText
@@ -57,10 +58,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.snapshotFlow
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.geometry.Offset
 import io.github.sumirenokai.vesqen.ui.theme.LocalVesqenColors
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -678,7 +677,8 @@ fun LibraryScreen(
             enter = rowEnter,
             exit = rowExit,
         ) {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
+            val scroll = rememberScrollState()
+            Column(Modifier.scrollEdgeFade(scroll, Orientation.Vertical, length = VesqenSpacing.md).verticalScroll(scroll)) {
                 LibrarySourcesCard(
                     state = state,
                     onManageSources = { showSourceManager = true },
@@ -1320,7 +1320,8 @@ private fun CollectionList(
     val shelfFallback = rememberTwinPathsPainter()
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(top = VesqenSpacing.xs, bottom = VesqenSpacing.md),
+        // The shelf's label brings the space under the tabs itself.
+        contentPadding = PaddingValues(top = if (shelf.isEmpty()) VesqenSpacing.xs else 0.dp, bottom = VesqenSpacing.md),
     ) {
         if (shelf.isNotEmpty()) {
             item(key = "shelf-label", contentType = "label") {
@@ -1332,7 +1333,7 @@ private fun CollectionList(
                     val margin = ((maxWidth - PageWidth.list) / 2).coerceAtLeast(0.dp) + VesqenSpacing.lg
                     LazyRow(
                         modifier = Modifier.testTag("vesqen.library.shelf"),
-                        contentPadding = PaddingValues(horizontal = margin, vertical = VesqenSpacing.sm),
+                        contentPadding = PaddingValues(start = margin, top = VesqenSpacing.xxs, end = margin, bottom = VesqenSpacing.xs),
                         horizontalArrangement = Arrangement.spacedBy(VesqenSpacing.md),
                     ) {
                         items(shelf, key = { "shelf:${it.key}" }) { album ->
@@ -1528,12 +1529,12 @@ private fun AlbumPage(
     onPlayQueue: (List<AudioTrack>, Int) -> Unit,
     onTrackMore: (AudioTrack) -> Unit,
 ) {
-    val card = MaterialTheme.colorScheme.surface
     // Shared by every row, as in LibraryTrackList: a painter per row drew its own icon bitmap.
     val moreIcon = rememberVectorPainter(VesqenIcons.More)
     LazyColumn(
         modifier = Modifier.fillMaxSize().testTag("vesqen.library.album"),
-        contentPadding = PaddingValues(top = VesqenSpacing.xxs, bottom = VesqenSpacing.md),
+        // As tall as the fade at the page's end, which would wash out the card's last edge.
+        contentPadding = PaddingValues(top = VesqenSpacing.xxs, bottom = VesqenSpacing.lg),
     ) {
         onBack?.let { item(key = "back") { AlbumBackRow(it) } }
         item(key = "card-head") {
@@ -1543,11 +1544,15 @@ private fun AlbumPage(
                 modifier = Modifier
                     .pageColumn(PageWidth.list)
                     .padding(horizontal = AlbumCardMargin)
-                    .background(card, RoundedCornerShape(topStart = VesqenRadii.surface, topEnd = VesqenRadii.surface))
+                    .paperCardPart(
+                        cardPart(first = true, last = album.tracks.isEmpty()),
+                        if (album.tracks.isEmpty()) RowRule.None else RowRule.Inset,
+                    )
                     .padding(VesqenSpacing.md),
             )
         }
         itemsIndexed(album.tracks, key = { _, track -> track.id }, contentType = { _, _ -> "album-track" }) { index, track ->
+            val last = index == album.tracks.lastIndex
             AlbumTrackRow(
                 number = track.trackNumber ?: (index + 1),
                 track = track,
@@ -1559,18 +1564,7 @@ private fun AlbumPage(
                 modifier = Modifier
                     .pageColumn(PageWidth.list)
                     .padding(horizontal = AlbumCardMargin)
-                    .background(card)
-                    .padding(horizontal = VesqenSpacing.md),
-            )
-        }
-        item(key = "card-foot") {
-            Spacer(
-                Modifier
-                    .pageColumn(PageWidth.list)
-                    .padding(horizontal = AlbumCardMargin)
-                    // At least as tall as the corner radius, or the shape shrinks the corners to fit.
-                    .height(VesqenRadii.surface)
-                    .background(card, RoundedCornerShape(bottomStart = VesqenRadii.surface, bottomEnd = VesqenRadii.surface)),
+                    .paperCardPart(cardPart(first = false, last), if (last) RowRule.None else RowRule.Inset),
             )
         }
     }
@@ -1669,18 +1663,17 @@ private fun AlbumTrackRow(
     val title = track.title.ifBlank { stringResource(R.string.unknown_title) }
     val subtitle = remember(track.artist, track.album) { track.displaySubtitle() }
         .ifBlank { stringResource(R.string.unknown_artist) }
-    val hairline = LocalVesqenColors.current.hairline
     // Only the title's color marks the current track, so say it for TalkBack too (#35).
     val playbackState = if (!isCurrent) null else stringResource(if (isPlaying) R.string.playing else R.string.paused)
     Row(
         modifier = modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp)
-            .drawBehind { drawLine(hairline, Offset(0f, .5.dp.toPx()), Offset(size.width, .5.dp.toPx()), 1.dp.toPx()) }
             .testTag("vesqen.library.track.${track.id}")
             .clickable(onClick = onPlay)
             .semantics { playbackState?.let { stateDescription = it } }
-            .padding(start = VesqenSpacing.xxs),
+            // The button's own 12 dp brings its icon to the 16 dp the number starts at.
+            .padding(start = VesqenSpacing.md, end = VesqenSpacing.xxs),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(VesqenSpacing.sm),
     ) {
@@ -2064,7 +2057,8 @@ private fun DeviceMusicAccessNotice(
                 .testTag("vesqen.library.music-access-notice")
                 .semantics { contentDescription = "$title. $detail" },
             shape = androidx.compose.foundation.shape.RoundedCornerShape(VesqenRadii.control),
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            color = MaterialTheme.colorScheme.surface,
+            border = hairlineBorder(),
         ) {
             Row(
                 modifier = Modifier
@@ -2163,10 +2157,11 @@ private fun LibrarySourcesCard(
     Surface(
         modifier = Modifier
             .pageColumn(PageWidth.list)
-            .padding(horizontal = VesqenSpacing.lg, vertical = VesqenSpacing.xs)
+            .padding(start = VesqenSpacing.lg, end = VesqenSpacing.lg, top = VesqenSpacing.xs, bottom = VesqenSpacing.xxs)
             .testTag("vesqen.library.sources"),
         shape = androidx.compose.foundation.shape.RoundedCornerShape(VesqenRadii.control),
-        color = MaterialTheme.colorScheme.surfaceContainer,
+        color = MaterialTheme.colorScheme.surface,
+        border = hairlineBorder(),
     ) {
         Column(modifier = Modifier.padding(start = VesqenSpacing.md, end = VesqenSpacing.xxs)) {
             val progress = state.scanProgress
@@ -2493,7 +2488,7 @@ internal fun UnmatchedRecordsList(
                 onAssign = { trackId -> onAssign(item.record.id, trackId) },
                 onDiscard = { onDiscard(item.record) },
             )
-            HorizontalDivider(Modifier.padding(horizontal = VesqenSpacing.lg))
+            HorizontalDivider(Modifier.padding(horizontal = VesqenSpacing.lg), color = LocalVesqenColors.current.hairline)
         }
     }
 }

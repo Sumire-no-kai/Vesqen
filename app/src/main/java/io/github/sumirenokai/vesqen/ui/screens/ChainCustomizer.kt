@@ -60,6 +60,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -884,7 +885,7 @@ internal fun Modifier.paperCardPart(part: CardPart, rule: RowRule): Modifier {
     val radius: Dp = VesqenRadii.surface
     val top = part == CardPart.Top || part == CardPart.Single
     val bottom = part == CardPart.Bottom || part == CardPart.Single
-    val shape = RoundedCornerShape(
+    val shape = if (part == CardPart.Middle) RectangleShape else RoundedCornerShape(
         topStart = if (top) radius else 0.dp,
         topEnd = if (top) radius else 0.dp,
         bottomEnd = if (bottom) radius else 0.dp,
@@ -895,21 +896,28 @@ internal fun Modifier.paperCardPart(part: CardPart, rule: RowRule): Modifier {
         val half = stroke / 2
         val r = radius.toPx()
         drawRect(fill)
-        // The card's outline, stretched past the edges this slice continues across, so only its
-        // own sides and corners land inside the clip.
-        val outlineTop = if (top) half else -r - stroke
-        val outlineBottom = if (bottom) size.height - half else size.height + r + stroke
-        drawRoundRect(
-            color = line,
-            topLeft = Offset(half, outlineTop),
-            size = Size(size.width - stroke, outlineBottom - outlineTop),
-            cornerRadius = CornerRadius(r - half),
-            style = Stroke(stroke),
-        )
+        if (part == CardPart.Middle) {
+            // Most rows of a long album: two straight sides, no rounded path to stroke.
+            drawLine(line, Offset(half, 0f), Offset(half, size.height), stroke)
+            drawLine(line, Offset(size.width - half, 0f), Offset(size.width - half, size.height), stroke)
+        } else {
+            // The card's outline, stretched past the edges this slice continues across, so only its
+            // own sides and corners land inside the clip.
+            val outlineTop = if (top) half else -r - stroke
+            val outlineBottom = if (bottom) size.height - half else size.height + r + stroke
+            drawRoundRect(
+                color = line,
+                topLeft = Offset(half, outlineTop),
+                size = Size(size.width - stroke, outlineBottom - outlineTop),
+                cornerRadius = CornerRadius(r - half),
+                style = Stroke(stroke),
+            )
+        }
         if (rule != RowRule.None) {
-            val inset = if (rule == RowRule.Inset) VesqenSpacing.md.toPx() else 0f
+            // Up to the outline, as PaperDivider.
+            val inset = if (rule == RowRule.Inset) VesqenSpacing.md.toPx() else stroke
             val y = size.height - half
-            val (startX, endX) = if (layoutDirection == LayoutDirection.Rtl) 0f to size.width - inset else inset to size.width
+            val (startX, endX) = if (layoutDirection == LayoutDirection.Rtl) stroke to size.width - inset else inset to size.width - stroke
             drawLine(line, Offset(startX, y), Offset(endX, y), stroke)
         }
     }

@@ -161,13 +161,13 @@ Labels on filled Moss buttons: 6.0:1 (white on `moss-deep`), 11.4:1 (`night` on 
 
 - **The scale** is 4, 8, 12, 16, 24 and 32 dp (`VesqenSpacing`). Lines of one text block may stand 1 or 2 dp apart. Icon optics and drawn geometry have named constants. `DesignScaleTest` finds loose numbers in paddings, gaps and spacers.
 - **The page margin** is 24 dp on both sides: titles, text, cards, rows and their hairlines start and end there, and text inside a card stands 16 dp further in. What reaches past it is a touch target, never something drawn: a text button hangs its own 12 dp of padding outside the margin (`hangTextButton`), and the last icon of a song row or a sheet ends on it. The icons at both ends of a page's header stand 16 dp from the edge, as in Android's own app bars, and the mini-player floats there too.
-- **Under a header** a page that opens with a group title leaves 24 dp, and one that opens with a card or text 16 dp. Groups stand 24 dp apart, with 8 dp between a title and its card.
+- **Under a header** the page begins 16 dp below it, whether with a group title, a card or text. Groups stand 24 dp apart, with 8 dp between a title and its card.
 - **Wide windows** (`PageWidth`): the page stays in a centred column, 840 dp for the Library's lists, 720 dp for Settings and the Chain summary, and 568 dp for pages of running text (privacy policy, usage statistics, licenses), which gives a 520 dp line. The header stands in the same column as what it heads. Only the shelf of album covers uses the whole window, and it starts at the column's edge. A drag beside the Library's column scrolls it.
-- **A list above the mini-player** runs into the page colour over 24 dp where no navigation bar covers its end, so it has no hard edge beside the capsule.
+- **The end of a page** runs into the page colour over 24 dp above the mini-player and above the system's gesture area, so no list has a hard edge there. It ends without a fade only on the navigation bar, whose hairline closes it, and on the device report, whose buttons stand there.
 
 ## Elevation and surfaces
 
-Flat paper by default. Grouping comes from one paper-raised card with a 1 dp hairline border; rows inside are separated by inset hairlines. Shadows appear only on surfaces that physically float: the mini-player (2 dp, warm; it ends in the gap above the navigation, so the bar's edge stays clean, #490), menus, dialogs, bottom sheets and the cover in Now.
+Flat paper by default. Grouping comes from one paper-raised card with a 1 dp hairline border; rows inside are separated by inset hairlines that end at the border. Shadows appear only on surfaces that physically float: the mini-player (2 dp, warm; it ends in the gap above the navigation, so the bar's edge stays clean, #490), menus, dialogs, bottom sheets and the cover in Now.
 
 **The cover's shadow** falls 26 dp and blurs over 50 dp, warm at 24 % in light and black at 45 % in dark. `coverShadow` draws it, because Android's elevation shadow comes out much fainter than its colour says.
 
@@ -182,7 +182,7 @@ Flat paper by default. Grouping comes from one paper-raised card with a 1 dp hai
 ### Buttons
 
 - Primary: filled Moss, 48 dp minimum height, fully rounded. One primary action per screen.
-- Secondary: outlined or text buttons in Moss or ink. Destructive actions use Error and confirm first.
+- Secondary: outlined or text buttons in Moss or ink; the outline is the hairline of the cards. Destructive actions use Error and confirm first.
 
 ### Icons
 

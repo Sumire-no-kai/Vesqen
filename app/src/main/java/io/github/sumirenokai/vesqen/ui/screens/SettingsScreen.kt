@@ -41,6 +41,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.sumirenokai.vesqen.R
@@ -125,6 +126,7 @@ fun SettingsScreen(
                 // #249: the output settings live on Audio output; Settings keeps the way in.
                 SettingsGroup(
                     title = stringResource(R.string.settings_playback_output),
+                    top = VesqenSpacing.md,
                     modifier = Modifier.testTag("vesqen.settings.section.playback-output"),
                 ) {
                     SettingsAudioOutputRow(outputStatus, outputModeSelectionEnabled, onOpenAudioOutput)
@@ -204,7 +206,7 @@ fun SettingsScreen(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier
-                        .padding(horizontal = VesqenSpacing.lg, vertical = VesqenSpacing.lg)
+                        .padding(start = VesqenSpacing.lg, end = VesqenSpacing.lg, top = VesqenSpacing.lg)
                         .testTag("vesqen.settings.footer"),
                 )
             }
@@ -518,18 +520,22 @@ internal fun SettingsDetailHeader(
     }
 }
 
-/** A serif group title over one paper-raised card; [footer] sits under the card. */
+/**
+ * A serif group title over one paper-raised card; [footer] sits under the card. [top] sets the group
+ * apart from the one above; the first group of a page stands closer to the header it belongs to.
+ */
 @Composable
 internal fun SettingsGroup(
     title: String,
     modifier: Modifier = Modifier,
+    top: Dp = VesqenSpacing.lg,
     footer: @Composable ColumnScope.() -> Unit = {},
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(start = VesqenSpacing.lg, end = VesqenSpacing.lg, top = VesqenSpacing.lg),
+            .padding(start = VesqenSpacing.lg, end = VesqenSpacing.lg, top = top),
     ) {
         Text(
             text = title,

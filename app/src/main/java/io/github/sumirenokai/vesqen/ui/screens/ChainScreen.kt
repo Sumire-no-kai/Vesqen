@@ -122,10 +122,12 @@ import io.github.sumirenokai.vesqen.ui.chain.telemetrySourceLabelResource
 import io.github.sumirenokai.vesqen.ui.chain.segmentChartHistory
 import io.github.sumirenokai.vesqen.ui.components.FirstLineBox
 import io.github.sumirenokai.vesqen.ui.components.PageWidth
+import io.github.sumirenokai.vesqen.ui.components.PaperCard
 import io.github.sumirenokai.vesqen.ui.components.PaperDialog
 import io.github.sumirenokai.vesqen.ui.components.VesqenEmptyState
 import io.github.sumirenokai.vesqen.ui.components.PaperMenu
 import io.github.sumirenokai.vesqen.ui.components.PaperMenuItem
+import io.github.sumirenokai.vesqen.ui.components.hairlineBorder
 import io.github.sumirenokai.vesqen.ui.components.pageColumn
 import io.github.sumirenokai.vesqen.ui.theme.VesqenDataStyle
 import io.github.sumirenokai.vesqen.ui.theme.LocalVesqenColors
@@ -834,13 +836,7 @@ private fun ChainRecentEventsPanel(
     val context = LocalContext.current
     val visibleEvents = events.asReversed().take(8)
     val hairline = LocalVesqenColors.current.hairline
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("vesqen.chain.recent-events"),
-        shape = RoundedCornerShape(VesqenRadii.surface),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-    ) {
+    PaperCard(Modifier.testTag("vesqen.chain.recent-events")) {
         Column(modifier = Modifier.padding(VesqenSpacing.md)) {
             Text(
                 text = stringResource(R.string.chain_recent_events_title),
@@ -1002,13 +998,7 @@ private fun ChainDiagnosticPanel(
         if (!hasRetainedRecording) showClearConfirmation = false
     }
 
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("vesqen.chain.diagnostics"),
-        shape = RoundedCornerShape(VesqenRadii.surface),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-    ) {
+    PaperCard(Modifier.testTag("vesqen.chain.diagnostics")) {
         Column(
             modifier = Modifier.padding(VesqenSpacing.md),
             verticalArrangement = Arrangement.spacedBy(VesqenSpacing.sm),
@@ -1204,6 +1194,7 @@ private fun ChainDiagnosticPanel(
                             onClick = { showClearConfirmation = true },
                             enabled = !isExporting,
                             modifier = Modifier.heightIn(min = 48.dp).testTag("vesqen.chain.diagnostics.clear"),
+                            border = hairlineBorder(),
                         ) {
                             Icon(VesqenIcons.Delete, contentDescription = null)
                             Spacer(Modifier.width(VesqenSpacing.xs))
@@ -1378,6 +1369,7 @@ private fun ChainControlButton(label: String, onClick: () -> Unit, modifier: Mod
         onClick = onClick,
         modifier = modifier.heightIn(min = ChainControlHeight),
         shape = RoundedCornerShape(VesqenRadii.control),
+        border = hairlineBorder(),
         contentPadding = PaddingValues(horizontal = VesqenSpacing.sm, vertical = VesqenSpacing.xs),
     ) {
         Text(label, style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
@@ -1404,6 +1396,7 @@ private fun <T> ChainOptionMenuButton(
                 .testTag(testTag)
                 .semantics { stateDescription = value },
             shape = RoundedCornerShape(VesqenRadii.control),
+            border = hairlineBorder(),
             contentPadding = PaddingValues(
                 horizontal = VesqenSpacing.sm,
                 vertical = VesqenSpacing.xs,
@@ -1516,7 +1509,7 @@ private fun ChainSectionHeading(text: String, pinned: Boolean) {
             Text(text, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                 modifier = Modifier.semantics { heading() })
         }
-        HorizontalDivider(Modifier.weight(1f), color = MaterialTheme.colorScheme.outlineVariant)
+        HorizontalDivider(Modifier.weight(1f), color = LocalVesqenColors.current.hairline)
     }
 }
 
