@@ -38,6 +38,7 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -100,6 +101,7 @@ fun PremiumScreen(
     val result = licenseAccess?.lastResult?.collectAsStateWithLifecycle()?.value
         ?.takeUnless { it == LicenseResult.ACTIVATED && activation !is LicenseState.Active }
     val listState = rememberLazyListState()
+    val focusManager = LocalFocusManager.current
     LaunchedEffect(incoming, redeeming) {
         // A link opened during a redemption waits for it to end: it would take the place of the code
         // being redeemed, and that redemption's success would then remove the new link (#536).
@@ -108,6 +110,8 @@ fun PremiumScreen(
         // The card now holds another code. What was typed below keeps its own outcome.
         if (origin == RedeemOrigin.LINK) origin = null
         // The page may still be down at Restore purchase, which sent the user to the email; the card is at the top.
+        // A code field left in focus would call the list back to itself when the keyboard resizes the page.
+        focusManager.clearFocus()
         listState.requestScrollToItem(0)
         licenseAccess.clearLinkInput(incoming)
     }

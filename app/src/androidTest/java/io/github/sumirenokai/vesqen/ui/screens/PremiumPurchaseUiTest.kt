@@ -1,5 +1,6 @@
 package io.github.sumirenokai.vesqen.ui.screens
 
+import android.os.Build
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Box
@@ -10,11 +11,15 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.DeviceConfigurationOverride
+import androidx.compose.ui.test.WindowInsets
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
@@ -22,6 +27,8 @@ import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.isDisplayed
+import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -30,6 +37,8 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
+import androidx.core.graphics.Insets
+import androidx.core.view.WindowInsetsCompat
 import io.github.sumirenokai.vesqen.R
 import io.github.sumirenokai.vesqen.playback.UsbOutputStatus
 import io.github.sumirenokai.vesqen.premium.LicenseAccess
@@ -41,10 +50,14 @@ import io.github.sumirenokai.vesqen.premium.PremiumStore
 import io.github.sumirenokai.vesqen.premium.TrialRecord
 import io.github.sumirenokai.vesqen.premium.purchaseHelpUrl
 import io.github.sumirenokai.vesqen.premium.purchasePageUrl
+import io.github.sumirenokai.vesqen.ui.VesqenAppContent
+import io.github.sumirenokai.vesqen.ui.VesqenUiState
+import io.github.sumirenokai.vesqen.ui.theme.VesqenMotionPolicy
 import io.github.sumirenokai.vesqen.ui.theme.VesqenTheme
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
 
@@ -100,13 +113,51 @@ class PremiumPurchaseUiTest {
         }
         // Read once, it does not pull the page down when a screen reader scrolls away and returns.
         scrollTo("status")
-        compose.onNodeWithTag("vesqen.premium.restore").assertDoesNotExist()
+        val card = compose.onNodeWithTag("vesqen.premium.restore").assertIsNotDisplayed()
         var swipes = 0
-        while (compose.onAllNodesWithTag("vesqen.premium.restore").fetchSemanticsNodes().isEmpty()) {
+        while (compose.onAllNodesWithTag("vesqen.premium.restore").fetchSemanticsNodes().isEmpty() || !card.isDisplayed()) {
             assertTrue("the restore card did not come back", swipes++ < 40)
             compose.onNodeWithTag("vesqen.premium").performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, 120f) }
         }
         compose.onNodeWithTag("vesqen.premium.activation.error").assertIsNotDisplayed()
+    }
+
+    /** The app draws behind the keyboard, so nobody saw the code they were typing (2026-12-29). */
+    @Test fun theCodeIsInViewAboveTheKeyboard() {
+        // Before Android 11 WindowInsetsCompat.Builder drops the keyboard's insets.
+        assumeTrue(Build.VERSION.SDK_INT >= Build.VERSION_CODES.R)
+        val licenses = Licenses()
+        val access = accessWith(licenses)
+        var keyboard by mutableStateOf(0.dp)
+        compose.setContent {
+            val insets = with(LocalDensity.current) {
+                WindowInsetsCompat.Builder()
+                    .setInsets(WindowInsetsCompat.Type.navigationBars(), Insets.of(0, 0, 0, 24.dp.roundToPx()))
+                    .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, keyboard.roundToPx()))
+                    .build()
+            }
+            DeviceConfigurationOverride(DeviceConfigurationOverride.WindowInsets(insets)) {
+                VesqenTheme(darkTheme = false) {
+                    Box(Modifier.size(360.dp, 640.dp)) {
+                        VesqenAppContent(
+                            state = VesqenUiState(),
+                            onRequestMusicAccess = {}, onOpenAppSettings = {}, onOpenNotificationSettings = {}, onRescan = {},
+                            onTrackSelected = {}, onPrevious = {}, onPlayPause = {}, onNext = {}, onSeek = { _, _ -> },
+                            onCyclePlaybackOrder = {}, motionPolicy = VesqenMotionPolicy(reduceMotion = true),
+                            premiumAccess = access, licenseAccess = licenses, openPremiumRequest = 1,
+                        )
+                    }
+                }
+            }
+        }
+        scrollTo("restore.enter").performClick()
+        scrollTo("activation.input").performClick()
+        compose.runOnIdle { keyboard = 300.dp }
+        compose.waitForIdle()
+        val page = compose.onNodeWithTag("vesqen.premium").getUnclippedBoundsInRoot()
+        assertEquals("the page ends where the keyboard starts", 340f, page.bottom.value, 1f)
+        val field = compose.onNodeWithTag("vesqen.premium.activation.input").assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertTrue("the field ends at ${field.bottom}", field.bottom <= 340.dp)
     }
 
     /** A lost code or used-up activations had only an email address (2026-12-26). */
@@ -277,8 +328,12 @@ class PremiumPurchaseUiTest {
         show(licenses)
         scrollTo("restore.enter").performClick()
         scrollTo("activation.input").performTextInput("CDEF")
+        compose.onNodeWithTag("vesqen.premium.activation.input").assertIsFocused()
         compose.runOnIdle { licenses.offerLinkCode(First) }
-        compose.onNodeWithTag("vesqen.premium.confirm.unlock").assertIsDisplayed()
+        // The keyboard goes, or the list would move back to the field when it next resizes the page.
+        compose.onAllNodes(isFocused() and hasTestTag("vesqen.premium.activation.input")).assertCountEquals(0)
+        // On a short screen the closing keyboard still covers or moves the card for a moment.
+        compose.waitUntil(5_000) { compose.onNodeWithTag("vesqen.premium.confirm.unlock").isDisplayed() }
         // What was typed is still there below the card.
         scrollTo("activation.input").assertTextContains("CDEF")
     }

@@ -37,6 +37,7 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.updateTransition
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
@@ -44,10 +45,12 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imeAnimationTarget
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.ScaffoldDefaults
@@ -1321,6 +1324,7 @@ private fun SettingsStack(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun VesqenDestinationFrame(
     state: VesqenUiState,
@@ -1523,6 +1527,17 @@ private fun VesqenDestinationFrame(
                     Modifier
                         .padding(innerPadding)
                         .padding(bottom = miniPlayerContentClearance)
+                        // The app draws behind the keyboard. The code field stands in the middle of this
+                        // page, so the page ends above the keyboard and the list keeps the field in view.
+                        // imePadding() follows the animation, which can stop halfway on Android 9 when a
+                        // link returns to the app: the keyboard was gone and half the page stayed empty.
+                        .then(
+                            if (activeDestination == VesqenDestination.PREMIUM) {
+                                Modifier.consumeWindowInsets(innerPadding).windowInsetsPadding(WindowInsets.imeAnimationTarget)
+                            } else {
+                                Modifier
+                            },
+                        )
                         // Only the bar's own line ends a list cleanly; above the mini-player and the system's
                         // gesture area it would end in a hard cut. The device report keeps its buttons there.
                         .then(
