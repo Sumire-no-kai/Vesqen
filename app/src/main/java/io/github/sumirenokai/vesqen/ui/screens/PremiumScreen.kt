@@ -137,7 +137,10 @@ fun PremiumScreen(
             contentPadding = PaddingValues(bottom = VesqenSpacing.xl),
         ) {
             item { SettingsDetailHeader(stringResource(R.string.settings_premium), "vesqen.premium.back", onBack) }
-            if (activation == LicenseState.Unavailable) item { UnreadableLicense() }
+            // Why Pro features are locked and nothing can be unlocked now; Vesqen reads the license again whenever it is opened.
+            if (activation == LicenseState.Unavailable) item {
+                LicenseNotice(stringResource(R.string.premium_activation_local_failure), "vesqen.premium.unreadable")
+            }
             val link = pendingLink
             if (activation != null && link != null) item {
                 LinkConfirmation(
@@ -149,6 +152,11 @@ fun PremiumScreen(
                     onConfirm = { redeem(RedeemOrigin.LINK, link) },
                     onDismiss = { pendingLink = null },
                 )
+            }
+            // Why the page is back to the trial, before anyone buys again. An open link asks for one thing, and
+            // its card says why when the code is refused.
+            if (activation == LicenseState.Revoked && link == null) item {
+                LicenseNotice(stringResource(R.string.premium_activation_revoked), "vesqen.premium.revoked")
             }
             val awaitingLicense = state.awaits(activation)
             if (!awaitingLicense) item { PremiumStatusCard(state) }
@@ -201,9 +209,7 @@ fun PremiumScreen(
                 // Keyed: cards come and go above, and an unkeyed item would lose the open field and its text.
                 if (activation is LicenseState.Active) item(key = "manage") {
                     ManagePurchase(activation, licenseAccess.canRedeem, redeeming, entryRedeeming, entryResult, onEntry)
-                } else if (licenseAccess.canRedeem || activation == LicenseState.Revoked ||
-                    activation == LicenseState.OtherInstallation
-                ) item(key = "restore") {
+                } else if (licenseAccess.canRedeem || activation == LicenseState.OtherInstallation) item(key = "restore") {
                     RestorePurchase(activation, licenseAccess.canRedeem, redeeming, entryRedeeming, entryResult, onEntry)
                 }
                 // Without a way to redeem and without a purchase on this phone there is nothing to help with.
@@ -227,17 +233,17 @@ private val PremiumState.forSale: Boolean
 internal fun PremiumState.awaits(license: LicenseState?): Boolean =
     forSale && (license == LicenseState.Checking || license == LicenseState.Unavailable)
 
-/** Why Pro features are locked and nothing can be unlocked now; Vesqen reads the license again whenever it is opened. */
+/** What is wrong with the license kept on this phone, at the top of the page. */
 @Composable
-private fun UnreadableLicense() {
+private fun LicenseNotice(text: String, tag: String) {
     PaperCard(Modifier.padding(start = VesqenSpacing.lg, end = VesqenSpacing.lg, top = VesqenSpacing.md)) {
         Text(
-            text = stringResource(R.string.premium_activation_local_failure),
+            text = text,
             style = MaterialTheme.typography.bodyLarge,
             modifier = Modifier
                 .fillMaxWidth()
                 .semantics { liveRegion = LiveRegionMode.Polite }
-                .testTag("vesqen.premium.unreadable")
+                .testTag(tag)
                 .padding(VesqenSpacing.md),
         )
     }
@@ -511,13 +517,8 @@ private fun RestorePurchase(
 ) {
     var entering by rememberSaveable { mutableStateOf(false) }
     SettingsGroup(stringResource(R.string.premium_restore_title), Modifier.testTag("vesqen.premium.restore")) {
-        val problem = when (activation) {
-            LicenseState.Revoked -> R.string.premium_activation_revoked
-            LicenseState.OtherInstallation -> R.string.premium_activation_other_installation
-            else -> null
-        }
-        if (problem != null) {
-            CardText(stringResource(problem))
+        if (activation == LicenseState.OtherInstallation) {
+            CardText(stringResource(R.string.premium_activation_other_installation))
             PaperDivider()
         }
         CardText(stringResource(R.string.premium_restore_body))

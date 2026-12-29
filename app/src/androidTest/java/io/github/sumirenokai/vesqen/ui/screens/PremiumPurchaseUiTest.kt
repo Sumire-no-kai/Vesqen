@@ -27,11 +27,14 @@ import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
@@ -203,6 +206,25 @@ class PremiumPurchaseUiTest {
         scrollTo("confirm.already").assertExists()
         scrollTo("status").assertTextContains(string(R.string.settings_premium_unlocked))
         compose.onAllNodesWithTag("vesqen.premium.unreadable").assertCountEquals(0)
+    }
+
+    /** After a refund the page opened on the trial and Buy; the reason stood two screens further down (#555 X35). */
+    @Test fun aCancelledPurchaseIsExplainedAboveTheTrialAndOnlyThere() {
+        val licenses = Licenses(state = LicenseState.Revoked)
+        show(licenses)
+        val reason = string(R.string.premium_activation_revoked)
+        val notice = compose.onNodeWithText(reason).assertIsDisplayed().getUnclippedBoundsInRoot()
+        val status = compose.onNodeWithTag("vesqen.premium.status").assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertTrue("the reason ends at ${notice.bottom}, the trial starts at ${status.top}", notice.bottom <= status.top)
+        scrollTo("restore")
+        compose.onAllNodes(hasText(reason) and hasAnyAncestor(hasTestTag("vesqen.premium.restore"))).assertCountEquals(0)
+
+        // With another purchase's link open, the card above asks for one thing; a refusal gives its own reason there.
+        compose.runOnIdle { licenses.offerLinkCode(Second) }
+        compose.onNodeWithTag("vesqen.premium.confirm.unlock").assertIsDisplayed()
+        compose.onAllNodesWithText(reason).assertCountEquals(0)
+        compose.onNodeWithTag("vesqen.premium.confirm.cancel").performClick()
+        compose.onNodeWithText(reason).assertIsDisplayed()
     }
 
     @Test fun onlyTheLatestLinkCanBeRedeemedAndOnlyAfterConfirmation() {
