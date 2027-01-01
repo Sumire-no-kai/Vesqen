@@ -34,3 +34,7 @@ file keeps what checks cannot decide.
   separately. Device-dependent claims need the evidence the `docs/M*_DEVICE_ACCEPTANCE.md` files describe.
 - End each turn's final user-facing response with a sentence naming the current model version, as
   specific as the session states; if it does not state one, say so instead of guessing.
+
+## Cross-review
+
+When two coding agents work on the same task, limit cross-review to two rounds in total. The initial review of the implementation counts as round one. If it passes, stop. Otherwise, the implementer may fix the issues and send the work back once for round two. The second-round reviewer must fix any remaining or newly found issues, verify the final result independently against the task’s acceptance criteria, and report the outcome. Do not hand the work back for a third review. Switching roles does not reset the count.
