@@ -40,17 +40,43 @@ private fun SQLiteDatabase.playlistPositions(playlistId: Long): Map<Long, Int> =
  * [shown] is the part of the playlist the person saw: two visible neighbors at its ends and the hidden
  * songs between them. The neighbors trade slots, just as in a drag, and every other slot stays,
  * gaps left by a merge included. The move is stale, and changes nothing, once either neighbor is gone,
- * the pair is reversed, or another song has come between them.
+ * the pair is reversed, or another song has come between them. Only the neighbors and the rows between
+ * them are read, as a playlist can be long and this runs for every step.
  */
 internal fun SQLiteDatabase.swapPlaylistPositions(playlistId: Long, shown: List<Long>): Boolean {
-    val current = playlistPositions(playlistId)
-    val earlier = current[shown.first()] ?: return false
-    val later = current[shown.last()] ?: return false
+    val earlier = playlistPosition(playlistId, shown.first()) ?: return false
+    val later = playlistPosition(playlistId, shown.last()) ?: return false
     if (earlier >= later) return false
-    if (current.any { (trackId, position) -> position > earlier && position < later && trackId !in shown }) return false
+    val hidden = shown.subList(1, shown.lastIndex).toHashSet()
+    if (playlistTracksBetween(playlistId, earlier, later).any { it !in hidden }) return false
     setPlaylistPosition(playlistId, shown.first(), later)
     setPlaylistPosition(playlistId, shown.last(), earlier)
     return true
+}
+
+private fun SQLiteDatabase.playlistPosition(playlistId: Long, trackId: Long): Int? = query(
+    PLAYLIST_ITEMS_TABLE,
+    arrayOf(PLAYLIST_ITEM_POSITION),
+    "$PLAYLIST_ITEM_PLAYLIST_ID = ? AND $PLAYLIST_ITEM_TRACK_ID = ?",
+    arrayOf(playlistId.toString(), trackId.toString()),
+    null,
+    null,
+    null,
+).use { cursor -> if (cursor.moveToFirst()) cursor.getInt(0) else null }
+
+/** In no particular order. */
+private fun SQLiteDatabase.playlistTracksBetween(playlistId: Long, earlier: Int, later: Int): List<Long> = query(
+    PLAYLIST_ITEMS_TABLE,
+    arrayOf(PLAYLIST_ITEM_TRACK_ID),
+    "$PLAYLIST_ITEM_PLAYLIST_ID = ? AND $PLAYLIST_ITEM_POSITION > ? AND $PLAYLIST_ITEM_POSITION < ?",
+    arrayOf(playlistId.toString(), earlier.toString(), later.toString()),
+    null,
+    null,
+    null,
+).use { cursor ->
+    buildList(cursor.count) {
+        while (cursor.moveToNext()) add(cursor.getLong(0))
+    }
 }
 
 private fun SQLiteDatabase.setPlaylistPosition(playlistId: Long, trackId: Long, position: Int) {
