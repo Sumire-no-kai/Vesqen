@@ -31,8 +31,13 @@ internal class DefaultUsageStatistics(
     private val mutex = Mutex()
     private val pending = AtomicBoolean(false)
     @Volatile private var preferences: UsagePreferences? = null
-    /** The latest answer, set before it is saved: once the person says no, a prepared ping is not sent. */
-    @Volatile private var latestAnswer: Boolean? = null
+    /** [introduction] is the region policy of the introduction that was answered; null for the settings switch. */
+    private class Answer(val enabled: Boolean, val introduction: UsageRegionPolicy?)
+    /**
+     * The latest answer, set before it is saved: once the person says no, a prepared ping is not sent. The saves run on
+     * several threads in any order, so each one first checks that its answer, this very object, is still the latest.
+     */
+    @Volatile private var latestAnswer: Answer? = null
     private val mutable = MutableStateFlow(UsageStatisticsSnapshot(endpointConfigured = endpointConfigured))
     override val snapshot = mutable.asStateFlow()
 
@@ -52,22 +57,23 @@ internal class DefaultUsageStatistics(
         return next
     }
 
-    override fun completeIntroduction(enabled: Boolean, shownFor: UsageRegionPolicy) = save(enabled, shownFor)
-    override fun setEnabled(enabled: Boolean) = save(enabled, introduction = null)
+    override fun completeIntroduction(enabled: Boolean, shownFor: UsageRegionPolicy) = save(Answer(enabled, shownFor))
+    override fun setEnabled(enabled: Boolean) = save(Answer(enabled, introduction = null))
 
-    /** [introduction] is the region policy of the introduction that was answered; null for the settings switch. */
-    private fun save(enabled: Boolean, introduction: UsageRegionPolicy?) {
-        latestAnswer = enabled
+    private fun save(answer: Answer) {
+        latestAnswer = answer
         scope.launch { initialization.join(); mutex.withLock { storage {
+            // Nothing of it is lost: an answer replaces everything an earlier one saved.
+            if (answer !== latestAnswer) return@storage
             // After a failed first read the switch would otherwise stay dead until the next start.
             val saved = preferences ?: load()
             val policy = region()
             // The default-on introduction has its switch on already. If the phone has entered a consent region since,
             // leaving it on is no consent; the page for that region asks instead.
-            val askAgain = enabled && introduction == UsageRegionPolicy.DEFAULT_ENABLED && policy != introduction
+            val askAgain = answer.enabled && answer.introduction == UsageRegionPolicy.DEFAULT_ENABLED && policy != answer.introduction
             val next = if (askAgain) saved.copy(enabled = false, consent = UsageConsent.UNDECIDED, introductionCompleted = false)
-            else saved.copy(enabled = enabled,
-                consent = if (!enabled) UsageConsent.DECLINED else if (policy == UsageRegionPolicy.DEFAULT_ENABLED && introduction != null)
+            else saved.copy(enabled = answer.enabled,
+                consent = if (!answer.enabled) UsageConsent.DECLINED else if (policy == UsageRegionPolicy.DEFAULT_ENABLED && answer.introduction != null)
                     UsageConsent.DEFAULT_ENABLED else UsageConsent.ACCEPTED,
                 // The settings page gives the same explanation, so a choice there answers the introduction too.
                 introductionCompleted = true)
@@ -156,7 +162,7 @@ internal class DefaultUsageStatistics(
     }
 
     private fun sendingAllowed() =
-        latestAnswer != false && mutable.value.enabled && mutable.value.status == UsageSettingsStatus.READY
+        latestAnswer?.enabled != false && mutable.value.enabled && mutable.value.status == UsageSettingsStatus.READY
 
     private fun publish(policy: UsageRegionPolicy) {
         val saved = requireNotNull(preferences)

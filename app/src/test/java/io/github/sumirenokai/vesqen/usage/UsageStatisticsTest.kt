@@ -9,6 +9,7 @@ import io.github.sumirenokai.vesqen.service.StoredServiceSwitch
 import io.github.sumirenokai.vesqen.ui.screens.usageIntroductionDue
 import java.io.IOException
 import java.time.Instant
+import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.*
 import org.junit.Assert.*
 import org.junit.Test
@@ -158,6 +159,64 @@ class UsageStatisticsTest {
         assertEquals(UsageConsent.DECLINED, store.value!!.consent)
         release.complete(Unit)
         assertEquals(1, sends)
+    }
+
+    @Test fun theLastAnswerIsKeptWhateverOrderTheSavesRunIn() = runBlocking {
+        val asks = UsageRegionPolicy.EXPLICIT_CONSENT
+        val defaultOn = UsageRegionPolicy.DEFAULT_ENABLED
+        val introduction = { policy: UsageRegionPolicy, yes: Boolean -> { engine: DefaultUsageStatistics -> engine.completeIntroduction(yes, policy) } }
+        val switch = { yes: Boolean -> { engine: DefaultUsageStatistics -> engine.setEnabled(yes) } }
+        val cases = listOf(
+            Triple(asks, listOf(introduction(asks, true), introduction(asks, false)), UsageConsent.DECLINED),
+            Triple(asks, listOf(introduction(asks, false), introduction(asks, true)), UsageConsent.ACCEPTED),
+            Triple(asks, listOf(introduction(asks, true), introduction(asks, false), introduction(asks, true)), UsageConsent.ACCEPTED),
+            Triple(asks, listOf(introduction(asks, false), introduction(asks, true), introduction(asks, false)), UsageConsent.DECLINED),
+            Triple(asks, listOf(switch(true), switch(false)), UsageConsent.DECLINED),
+            Triple(asks, listOf(introduction(asks, true), switch(false)), UsageConsent.DECLINED),
+            // The same word twice: an answer to the default-on page is no consent here, the one in Settings is.
+            Triple(asks, listOf(introduction(defaultOn, true), switch(true)), UsageConsent.ACCEPTED),
+            Triple(asks, listOf(switch(true), introduction(defaultOn, true)), UsageConsent.UNDECIDED),
+            Triple(defaultOn, listOf(switch(true), introduction(defaultOn, true)), UsageConsent.DEFAULT_ENABLED),
+        )
+        for ((index, case) in cases.withIndex()) for (newestFirst in listOf(false, true)) {
+            val (policy, answers, consent) = case
+            val name = "case $index, newest first: $newestFirst"
+            val queue = TaskQueue()
+            val store = MemoryStore()
+            var sends = 0
+            val engine = DefaultUsageStatistics(CoroutineScope(coroutineContext + queue), store, { policy }, true, { true },
+                { facts }, UsageTransport { sends++; null }, clock = { USAGE_DAY_MS * 10 })
+            queue.runAll()
+            answers.forEach { it(engine) }
+            queue.runAll(newestFirst)
+            assertEquals(name, consent, store.value!!.consent)
+            assertEquals(name, consent, engine.snapshot.value.consent)
+            val sending = consent == UsageConsent.ACCEPTED || consent == UsageConsent.DEFAULT_ENABLED
+            assertEquals(name, sending, store.value!!.enabled)
+            assertEquals(name, sending, engine.snapshot.value.enabled)
+            assertEquals(name, sending, engine(store, region = { policy }, transport = UsageTransport { sends++; null }).onForeground())
+            assertEquals(name, if (sending) 1 else 0, sends)
+        }
+    }
+
+    @Test fun anOlderAnswerDoesNotReplaceTheNewestOneThatCouldNotBeSaved() = runBlocking {
+        val queue = TaskQueue()
+        val store = MemoryStore()
+        val engine = DefaultUsageStatistics(CoroutineScope(coroutineContext + queue), store, { UsageRegionPolicy.EXPLICIT_CONSENT }, true,
+            { true }, { facts }, UsageTransport { null }, clock = { USAGE_DAY_MS * 10 })
+        queue.runAll()
+        engine.completeIntroduction(true, UsageRegionPolicy.EXPLICIT_CONSENT)
+        engine.completeIntroduction(false, UsageRegionPolicy.EXPLICIT_CONSENT)
+        store.fail = true
+        queue.runNewest()
+        store.fail = false
+        queue.runAll()
+        assertEquals(UsageSettingsStatus.STORAGE_UNAVAILABLE, engine.snapshot.value.status)
+        assertEquals(UsageConsent.UNDECIDED, store.value!!.consent)
+        engine.completeIntroduction(false, UsageRegionPolicy.EXPLICIT_CONSENT)
+        queue.runAll()
+        assertEquals(UsageSettingsStatus.READY, engine.snapshot.value.status)
+        assertEquals(UsageConsent.DECLINED, store.value!!.consent)
     }
 
     @Test fun changedRegionRequiresConsentButPreviousExplicitChoiceSurvivesRestart() = runBlocking {
@@ -472,6 +531,15 @@ class UsageStatisticsTest {
         var onWrite: () -> Unit = {}
         override fun read() = value
         override fun write(value: UsagePreferences) { if (fail) throw IOException("storage"); onWrite(); this.value = value }
+    }
+    /** Dispatchers.IO may run two queued saves in either order; here the test decides. */
+    private class TaskQueue : CoroutineDispatcher() {
+        private val tasks = ArrayDeque<Runnable>()
+        override fun dispatch(context: CoroutineContext, block: Runnable) { tasks.addLast(block) }
+        fun runNewest() = tasks.removeLast().run()
+        fun runAll(newestFirst: Boolean = false) {
+            while (tasks.isNotEmpty()) if (newestFirst) runNewest() else tasks.removeFirst().run()
+        }
     }
     private val ready = UsagePreferences(true, UsageConsent.ACCEPTED, true)
     private fun switch(usage: ServiceState) = ServiceStatus(usage, ServiceState.ENABLED)
