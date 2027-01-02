@@ -1,11 +1,14 @@
 package io.github.sumirenokai.vesqen.library
 
+import android.database.sqlite.SQLiteCursor
+import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteException
 import android.net.Uri
 import android.provider.DocumentsContract
 import io.github.sumirenokai.vesqen.playback.PlaybackHistoryRecorder
 import io.github.sumirenokai.vesqen.playback.PlaybackTrackMerges
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -228,6 +231,45 @@ class CatalogEditsTest {
             val inserted = store.readPlaylists()
             store.swapPlaylistTracks(playlist, shown)
             assertEquals(inserted, store.readPlaylists())
+        }
+    }
+
+    @Test
+    fun `moving a song reads only the two neighbors and what is between them`() {
+        val size = 400L
+        val playlist = LibraryCatalogStore(context, databaseName).use { store ->
+            val database = store.writableDatabase
+            val playlist = store.playlist("Long", emptyList())
+            // Only the order matters here; real songs would take a scan of 400 files.
+            database.execSQL("PRAGMA foreign_keys = OFF")
+            for (track in 1..size) {
+                database.execSQL("INSERT INTO $PLAYLIST_ITEMS_TABLE VALUES ($playlist, $track, ${track - 1}, 0)")
+            }
+            playlist
+        }
+        val rows = AtomicInteger()
+        val counting = SQLiteDatabase.CursorFactory { _, driver, table, query ->
+            object : SQLiteCursor(driver, table, query) {
+                override fun close() {
+                    if (!isClosed) rows.addAndGet(count)
+                    super.close()
+                }
+            }
+        }
+        SQLiteDatabase.openDatabase(context.getDatabasePath(databaseName).path, counting, SQLiteDatabase.OPEN_READWRITE).use { database ->
+            assertTrue(database.swapPlaylistPositions(playlist, listOf(200, 201)))
+            assertEquals("the two songs, and nothing between them", 2, rows.getAndSet(0))
+
+            // The whole playlist apart from its ends is hidden.
+            val reads = AtomicInteger()
+            val order = (1..size).toMutableList().apply { this[199] = 201; this[200] = 200 }
+            val shown = object : AbstractList<Long>() {
+                override val size get() = order.size
+                override fun get(index: Int) = order[index].also { reads.incrementAndGet() }
+            }
+            assertTrue(database.swapPlaylistPositions(playlist, shown))
+            assertEquals(size.toInt(), rows.get())
+            assertTrue("${reads.get()} looks at $size songs", reads.get() <= 3 * size)
         }
     }
 
